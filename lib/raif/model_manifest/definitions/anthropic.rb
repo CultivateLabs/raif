@@ -2,7 +2,7 @@
 
 provider :anthropic do |p|
   p.references(
-    models_doc: "https://platform.claude.com/docs/en/about-claude/models",
+    models_doc: "https://platform.claude.com/docs/en/models/overview",
     pricing: "https://claude.com/pricing",
     deprecations: "https://platform.claude.com/docs/en/about-claude/model-deprecations",
     api_versions: "https://platform.claude.com/docs/en/api/versioning"
