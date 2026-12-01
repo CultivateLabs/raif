@@ -232,6 +232,9 @@ def rails_env(root, env, rails_env_name)
     # A DATABASE_URL inherited from the caller's shell would win over
     # RAIF_DB_PREFIX and point schema:load at someone else's database.
     "DATABASE_URL" => nil,
+    # db:migrate would re-annotate models, rewriting tracked files under
+    # whoever works in the checkout.
+    "ANNOTATERB_SKIP_ON_DB_TASKS" => "1",
     # In development, db:create and db:schema:load also act on the test
     # database. Each environment gets its own run below.
     "SKIP_TEST_DATABASE" => "1",
@@ -270,6 +273,7 @@ end
 # db:migrate would also dump spec/dummy/db/schema.rb, rewriting a tracked file
 # under whoever works in the checkout, so the dump goes to tmp/.
 def migrate_env(root, renv)
+  FileUtils.mkdir_p(File.join(root, "tmp"))
   renv.merge("SCHEMA" => File.join(root, "tmp", "worktree_schema_dump.rb"))
 end
 
