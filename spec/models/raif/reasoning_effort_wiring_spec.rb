@@ -19,6 +19,9 @@ end
 RSpec.describe "Reasoning effort wiring" do
   let(:creator) { FB.create(:raif_test_user) }
 
+  # The warning is once per process; clear it so each example sees its own.
+  before { Raif::Concerns::LlmReasoningEffort::WARNED.clear }
+
   def run_task(task_class, llm_model_key, **args)
     stub_raif_task(task_class) { |_messages| "A joke" }
     task_class.run(creator: creator, llm_model_key: llm_model_key, **args)
