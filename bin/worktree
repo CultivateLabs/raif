@@ -204,9 +204,10 @@ def write_envrc(root, main, env)
 
   main_envrc = File.join(main, ".envrc")
   main_content = File.exist?(main_envrc) ? File.read(main_envrc) : ""
-  # Without this line direnv never loads the isolation block.
-  main_content += "\n#{FALLBACK_ENVRC}" unless main_content.include?(".envrc.local")
-  File.write(envrc, main_content.lstrip)
+  # The copied file may source .envrc.local early, or only name it in a
+  # comment, so the isolation block is always loaded again at the end, where
+  # it wins. Sourcing it twice does no harm.
+  File.write(envrc, "#{main_content.rstrip}\n\n#{FALLBACK_ENVRC}".lstrip)
   # Only an .envrc this run wrote is approved here. An existing one is the
   # developer's to approve.
   run!("direnv", "allow", root, quiet: true) if command?("direnv")
@@ -365,11 +366,13 @@ def with_setup_lock(root, &)
 end
 
 # The target check runs before anything is written, so a checkout whose
-# database.yml ignores RAIF_DB_PREFIX gets no .envrc.local and no node_modules.
+# database.yml ignores RAIF_DB_PREFIX gets no slot, no .envrc.local and no
+# node_modules.
 def prepare_env(root, main)
+  existing = with_registry { |registry| registry[root] }
+  verify_database_targets!(root, "RAIF_DB_PREFIX" => existing ? existing["db_prefix"] : db_prefix_for(root))
   entry = with_registry { |registry| allocate(registry, root) }
   env = isolation_env(slot: entry["slot"], db_prefix: entry["db_prefix"])
-  verify_database_targets!(root, env)
   write_envrc(root, main, env)
   copy_local_files(root, main)
   [entry, env]
@@ -409,20 +412,24 @@ def print_ready(env)
   puts "DB     #{env["RAIF_DB_PREFIX"]}_development, #{env["RAIF_DB_PREFIX"]}_test"
 end
 
-# Every database the prefix starts: parallel test databases and `raif evals`
-# databases (<prefix>_raif_evals, _raif_evals_2, ...) as well as the two setup
-# creates. The prefix ends in a path hash, so no other worktree's names match,
-# and it holds only [a-z0-9_], so it is safe in the regex.
+# The two databases setup creates, parallel test databases (_test2, _test-2)
+# and `raif evals` databases (_raif_evals, _raif_evals_2, ...). Only these
+# suffixes match, because another worktree's prefix can start with this one:
+# raifwt_foo_abc123 is a prefix of raifwt_foo_abc123_x_def456. The prefix holds
+# only [a-z0-9_], so it is safe in the regex.
 def worktree_databases(prefix)
-  psql_value("SELECT datname FROM pg_database WHERE datname ~ '^#{prefix}_'").lines.map(&:strip).reject(&:empty?)
+  pattern = "^#{prefix}_(development|test(-?[0-9]+)?|raif_evals(_[0-9]+)?)$"
+  psql_value("SELECT datname FROM pg_database WHERE datname ~ '#{pattern}'").lines.map(&:strip).reject(&:empty?)
 end
 
 # The slot is released only after its databases are gone, so a failed run
 # leaves the entry for the next attempt instead of orphaning the databases.
 def release(root, entry)
-  drop_databases(worktree_databases(entry["db_prefix"]))
+  names = worktree_databases(entry["db_prefix"])
+  drop_databases(names)
   with_registry { |registry| registry.delete(root) }
-  puts "Released slot #{entry["slot"]}, dropped #{entry["db_prefix"]}_*"
+  dropped = names.empty? ? "found no #{entry["db_prefix"]}_* databases on this Postgres server" : "dropped #{names.join(", ")}"
+  puts "Released slot #{entry["slot"]}, #{dropped}"
 end
 
 # Most ways to delete a worktree (`git worktree remove`, rm, a terminal app)
@@ -483,12 +490,15 @@ def cmd_add(args)
   default_root = ENV.fetch("RAIF_WORKTREE_ROOT", File.join(File.dirname(main), "#{File.basename(main)}-worktrees"))
   path = File.expand_path(path || File.join(default_root, branch.tr("/", "-")))
 
-  run!("git", "fetch", "origin", chdir: main, quiet: true) unless base
   local = capture("git", "show-ref", "--verify", "--quiet", "refs/heads/#{branch}", chdir: main).last
-  remote = capture("git", "show-ref", "--verify", "--quiet", "refs/remotes/origin/#{branch}", chdir: main).last
-  if local || remote
-    # For a branch only on origin, git creates a local branch that tracks it.
+  # A local branch needs nothing from origin, so `add` for one works offline.
+  run!("git", "fetch", "origin", chdir: main, quiet: true) unless base || local
+  remote = !local && capture("git", "show-ref", "--verify", "--quiet", "refs/remotes/origin/#{branch}", chdir: main).last
+  if local
     run!("git", "worktree", "add", path, branch, chdir: main)
+  elsif remote
+    # Named in full, so another remote with the same branch cannot win.
+    run!("git", "worktree", "add", "--track", "-b", branch, path, "origin/#{branch}", chdir: main)
   else
     base ||= "origin/main"
     run!("git", "worktree", "add", "--no-track", "-b", branch, path, base, chdir: main)
@@ -532,7 +542,9 @@ USAGE = <<~TEXT
     env [<path>]       Allocate the worktree's environment, write its
                        .envrc.local, and print the isolation variables as
                        KEY=VALUE lines. The process you start must also
-                       unset DATABASE_URL and PRIMARY_DATABASE_URL
+                       unset DATABASE_URL and PRIMARY_DATABASE_URL. Like
+                       setup, it evaluates the checkout's database.yml
+                       (ERB included), so run it only for a trusted branch
     teardown [<path>] [--remove]
                        Drop its databases, free its slot, and with --remove
                        also delete the checkout

@@ -11,7 +11,8 @@ RSpec.describe "bin/worktree" do
     Class.new do
       include worktree_script
       public :db_prefix_for, :isolation_env, :render_envrc_local, :next_free_slot, :allocate, :prune_missing, :release,
-        :cmd_teardown, :copy_local_files, :write_envrc, :database_exists?, :rails_env, :link_node_modules, :cmd_env
+        :cmd_teardown, :copy_local_files, :write_envrc, :database_exists?, :rails_env, :link_node_modules, :cmd_env,
+        :prepare_env, :worktree_databases, :cmd_add
     end.new
   end
 
@@ -70,15 +71,16 @@ RSpec.describe "bin/worktree" do
 
     after { FileUtils.rm_rf(dirs) }
 
-    it "copies the main checkout's .envrc and makes sure it loads .envrc.local" do
+    it "copies the main checkout's .envrc and makes it load .envrc.local last" do
       sourcing, plain = dirs[1], dirs[2]
-      File.write(File.join(main, ".envrc"), "export A=1\nsource_env .envrc.local\n")
+      File.write(File.join(main, ".envrc"), "source_env .envrc.local\nexport PORT=3000\n")
       worktree.write_envrc(sourcing, main, env)
       File.write(File.join(main, ".envrc"), "export A=1\n")
       worktree.write_envrc(plain, main, env)
 
-      expect(File.read(File.join(sourcing, ".envrc"))).to eq("export A=1\nsource_env .envrc.local\n")
-      expect(File.read(File.join(plain, ".envrc"))).to include("export A=1", "source_env .envrc.local")
+      expect(File.read(File.join(sourcing, ".envrc")))
+        .to eq("source_env .envrc.local\nexport PORT=3000\n\n[[ -f .envrc.local ]] && source_env .envrc.local\n")
+      expect(File.read(File.join(plain, ".envrc"))).to eq("export A=1\n\n[[ -f .envrc.local ]] && source_env .envrc.local\n")
       expect(File.read(File.join(plain, ".envrc.local"))).to include("export PORT=3301")
       expect(allowed).to eq([sourcing, plain])
     end
@@ -168,6 +170,17 @@ RSpec.describe "bin/worktree" do
     end
   end
 
+  describe "prepare_env" do
+    it "takes no slot for a checkout whose database.yml ignores RAIF_DB_PREFIX" do
+      registry = {}
+      worktree.define_singleton_method(:with_registry) { |&block| block.call(registry) }
+      worktree.define_singleton_method(:verify_database_targets!) { |_root, _env| raise worktree_script::WorktreeError, "Refusing" }
+
+      expect { worktree.prepare_env("/wt/old", "/main") }.to raise_error(worktree_script::WorktreeError, /Refusing/)
+      expect(registry).to be_empty
+    end
+  end
+
   describe "allocate" do
     it "skips taken slots and busy ports" do
       worktree.define_singleton_method(:port_free?) { |port| port != 3302 }
@@ -213,9 +226,64 @@ RSpec.describe "bin/worktree" do
 
       expect { worktree.release("/wt/x", "slot" => 1, "db_prefix" => "raifwt_x_abc123") }.to output(/Released slot 1/).to_stdout
 
-      expect(queries.first).to include("'^raifwt_x_abc123_'")
+      expect(queries.first).to include("'^raifwt_x_abc123_(development|")
       expect(commands.select { |cmd| cmd.first == "dropdb" }.map(&:last))
         .to eq(%w[raifwt_x_abc123_development raifwt_x_abc123_test raifwt_x_abc123_test2 raifwt_x_abc123_raif_evals_2])
+    end
+  end
+
+  describe "worktree_databases" do
+    it "leaves another worktree's databases whose prefix starts with this one" do
+      names = %w[raifwt_foo_abc123_development raifwt_foo_abc123_test-2 raifwt_foo_abc123_raif_evals
+        raifwt_foo_abc123_x_def456_development raifwt_foo_abc123_x_def456_test]
+      worktree.define_singleton_method(:psql_value) do |sql|
+        pattern = Regexp.new(sql[/~ '(.*)'/, 1])
+        names.grep(pattern).join("\n")
+      end
+
+      expect(worktree.worktree_databases("raifwt_foo_abc123"))
+        .to eq(%w[raifwt_foo_abc123_development raifwt_foo_abc123_test-2 raifwt_foo_abc123_raif_evals])
+    end
+
+    it "says so when it finds no databases to drop" do
+      worktree.define_singleton_method(:psql_value) { |_sql| "" }
+      worktree.define_singleton_method(:with_registry) { |&block| block.call({}) }
+
+      expect { worktree.release("/wt/x", "slot" => 1, "db_prefix" => "raifwt_x_abc123") }
+        .to output(/found no raifwt_x_abc123_\* databases/).to_stdout
+    end
+  end
+
+  describe "cmd_add" do
+    let(:commands) { [] }
+
+    def stub_git(local:, remote:)
+      calls = commands
+      worktree.define_singleton_method(:main_checkout) { |_path| "/main" }
+      worktree.define_singleton_method(:run!) { |*cmd, **| calls << cmd }
+      worktree.define_singleton_method(:capture) do |*cmd, **|
+        ref = cmd.last
+        ["", ref.start_with?("refs/heads/") ? local : remote]
+      end
+    end
+
+    it "uses a local branch without fetching from origin" do
+      stub_git(local: true, remote: false)
+
+      expect { worktree.cmd_add(["feature/x", "--path", "/wt/x", "--no-setup"]) }.to output.to_stdout
+
+      expect(commands).to eq([["git", "worktree", "add", "/wt/x", "feature/x"]])
+    end
+
+    it "tracks origin by name for a branch that exists only on a remote" do
+      stub_git(local: false, remote: true)
+
+      expect { worktree.cmd_add(["feature/x", "--path", "/wt/x", "--no-setup"]) }.to output.to_stdout
+
+      expect(commands).to eq([
+        ["git", "fetch", "origin"],
+        ["git", "worktree", "add", "--track", "-b", "feature/x", "/wt/x", "origin/feature/x"]
+      ])
     end
   end
 
