@@ -46,6 +46,7 @@ module Raif
       :inference_cost_event_metadata,
       :inference_cost_events_enabled,
       :llm_api_requests_enabled,
+      :llm_reasoning_effort_defaults,
       :llm_request_max_retries,
       :llm_request_retriable_exceptions,
       :model_completion_authorizer,
@@ -185,6 +186,9 @@ module Raif
       # model completion that reaches a terminal state (completed or failed).
       @inference_cost_events_enabled = true
       @llm_api_requests_enabled = !default_disable_llm_api_requests?
+      # Model key => Raif::ReasoningEffort level, applied when nothing more specific
+      # (a chat argument or a task, conversation or agent declaration) sets one.
+      @llm_reasoning_effort_defaults = {}
       @llm_request_max_retries = 2
       @llm_request_retriable_exceptions = [
         Faraday::ConnectionFailed,

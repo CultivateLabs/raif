@@ -759,6 +759,76 @@ RSpec.describe Raif::Llm, type: :model do
     end
   end
 
+  describe "reasoning effort resolution" do
+    let(:llm) { Raif.llm(:google_gemini_4_carbon) }
+
+    before do
+      allow(Raif.config).to receive(:llm_api_requests_enabled).and_return(true)
+      allow(llm).to receive(:perform_model_completion!) do |model_completion|
+        model_completion.raw_response = "ok"
+        model_completion
+      end
+    end
+
+    def saved_level(**args)
+      llm.chat(message: "Hi", **args).reasoning_effort
+    end
+
+    it "saves an explicit level, given as a symbol or a string" do
+      expect(saved_level(reasoning_effort: :low)).to eq(:low)
+      expect(saved_level(reasoning_effort: "HIGH")).to eq(:high)
+    end
+
+    it "uses the host default when the argument is nil, under a string or symbol key" do
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ "google_gemini_4_carbon" => "low" })
+      expect(saved_level).to eq(:low)
+
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :medium })
+      expect(saved_level).to eq(:medium)
+    end
+
+    it "lets the argument win over the host default" do
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :low })
+      expect(saved_level(reasoning_effort: :high)).to eq(:high)
+    end
+
+    it "saves no level when there is no argument and no host default" do
+      model_completion = llm.chat(message: "Hi")
+      expect(model_completion.reasoning_effort).to be_nil
+      expect(model_completion.request_settings).not_to have_key("reasoning_effort")
+    end
+
+    it "raises before creating a completion for a level the model does not accept" do
+      expect do
+        expect { llm.chat(message: "Hi", reasoning_effort: :none) }
+          .to raise_error(ArgumentError, /google_gemini_4_carbon does not accept reasoning effort :none.*low, medium, high/)
+      end.not_to change(Raif::ModelCompletion, :count)
+    end
+
+    it "raises for an unknown level" do
+      expect { llm.chat(message: "Hi", reasoning_effort: :extreme) }.to raise_error(ArgumentError, /extreme/)
+    end
+
+    it "raises for an unsupported host default too" do
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :xhigh })
+      expect { llm.chat(message: "Hi") }.to raise_error(ArgumentError, /does not accept reasoning effort :xhigh/)
+    end
+
+    it "raises even when API requests are disabled" do
+      allow(Raif.config).to receive(:llm_api_requests_enabled).and_return(false)
+      expect { llm.chat(message: "Hi", reasoning_effort: :none) }.to raise_error(ArgumentError, /does not accept/)
+    end
+
+    it "applies to completions built for later submission" do
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :low })
+      model_completion = llm.build_pending_model_completion(messages: [{ "role" => "user", "content" => "Hi" }])
+      expect(model_completion.reasoning_effort).to eq(:low)
+
+      expect { llm.build_pending_model_completion(messages: [{ "role" => "user", "content" => "Hi" }], reasoning_effort: :none) }
+        .to raise_error(ArgumentError, /does not accept/)
+    end
+  end
+
   describe "manifest metadata readers" do
     it "does not expose writers for lifecycle, pricing, or capabilities" do
       llm = Raif::Llms::TestLlm.new(key: :raif_test_llm, api_name: "t")
