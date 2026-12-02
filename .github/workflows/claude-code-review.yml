@@ -5,7 +5,11 @@
 # that carries the "not ready" label is not reviewed. Can also be run by
 # hand for one PR:
 #   gh workflow run claude-code-review.yml -f pr_number=<n>
+#
+# The job sets ai-review:running when it starts. pr-state.yml sets the outcome label
+# when this run ends, and finds a dispatched run's PR from its run-name.
 name: Claude Code Review
+run-name: "Claude Code Review (#${{ inputs.pr_number || github.event.pull_request.number }})"
 
 on:
   pull_request:
@@ -37,12 +41,21 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.pr_number && format('refs/pull/{0}/head', inputs.pr_number) || '' }}
           # Full history so the prompt's "git history of the changed lines" is
           # actually available to git log and git blame.
           fetch-depth: 0
+
+      - name: Mark the AI review as running
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
+        run: |
+          gh issue edit "$PR_NUMBER" -R "$REPO" --add-label ai-review:running \
+            --remove-label ai-review:issues-found,ai-review:complete
 
       - name: Run Claude Code Review
         id: claude-review
@@ -110,7 +123,7 @@ jobs:
       # continue-on-error: a diagnostic must never decide the job result.
       - name: Upload Claude transcript
         if: always() && steps.claude-review.outcome != 'skipped'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         continue-on-error: true
         with:
           name: claude-transcript

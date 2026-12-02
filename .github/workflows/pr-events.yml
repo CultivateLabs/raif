@@ -1,0 +1,30 @@
+# Does nothing but finish, so that pr-state.yml can start from its workflow_run.
+#
+# A fork PR's own events get a read-only GITHUB_TOKEN, and a label written with
+# GITHUB_TOKEN raises no event, so pr-state.yml cannot listen to these events
+# directly. workflow_run runs in this repo's context with a write token, whoever
+# opened the PR. New commits need no entry here: ci.yml starting covers them.
+name: PR Events
+run-name: "PR event (#${{ github.event.pull_request.number }})"
+
+on:
+  pull_request:
+    types: [labeled, unlabeled, ready_for_review, converted_to_draft, reopened]
+  pull_request_review:
+    types: [submitted, dismissed]
+  # GitHub has no workflow trigger for resolving a thread. A reply in the thread is
+  # the nearest event; a thread resolved with no reply waits for the next event.
+  pull_request_review_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: echo "Relayed ${EVENT} for PR ${PR_NUMBER}."

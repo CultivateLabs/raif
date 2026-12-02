@@ -1,0 +1,27 @@
+# Fails when .github/workflows/actions.lock is out of sync with the workflows, or a
+# locked pin no longer verifies upstream. After changing any `uses:`, run
+# `gh actions-lock` locally and commit the regenerated lockfile. Dependabot updates
+# the lockfile in its own action bumps.
+name: Verify Actions Lockfile
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: gh extension install github/gh-actions-lock --pin v0.4.1
+      - run: gh actions-lock --verify
