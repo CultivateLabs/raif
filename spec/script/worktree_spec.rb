@@ -11,7 +11,7 @@ RSpec.describe "bin/worktree" do
     Class.new do
       include worktree_script
       public :db_prefix_for, :isolation_env, :render_envrc_local, :next_free_slot, :allocate, :prune_missing, :release,
-        :cmd_teardown, :copy_local_files, :write_envrc
+        :cmd_teardown, :copy_local_files, :write_envrc, :database_exists?, :rails_env, :link_node_modules, :cmd_env
     end.new
   end
 
@@ -20,7 +20,7 @@ RSpec.describe "bin/worktree" do
       prefix = worktree.db_prefix_for("/Users/me/worktrees/feature-1234-#{"a" * 120}")
 
       expect("#{prefix}_development".bytesize).to be <= 63
-      expect("#{prefix}_test99".bytesize).to be <= 63
+      expect("#{prefix}_raif_evals_99".bytesize).to be <= 63
     end
 
     it "gives two checkouts with the same directory name different databases" do
@@ -35,7 +35,17 @@ RSpec.describe "bin/worktree" do
       content = worktree.render_envrc_local("export PORT=3000\n", env)
 
       expect(content.index("PORT=3000")).to be < content.index("PORT=3302")
-      expect(content).to include("export RAIF_DB_PREFIX=raifwt_x_abc123", "export RAIF_WORKTREE=1", "unset DATABASE_URL")
+      expect(content).to include("export RAIF_DB_PREFIX=raifwt_x_abc123", "export RAIF_WORKTREE=1", "unset DATABASE_URL PRIMARY_DATABASE_URL")
+    end
+
+    it "rebuilds the whole file from the main checkout's settings, and says so at the top" do
+      worktree_file = worktree.render_envrc_local("export FOO=1\n", env).sub("export FOO=1", "export FOO=1\nexport MINE=1")
+
+      rebuilt = worktree.render_envrc_local("export FOO=1\n", env)
+
+      expect(rebuilt).not_to include("MINE")
+      expect(rebuilt.lines.first).to start_with("# Rebuilt by `bin/worktree setup`")
+      expect(worktree_file).to include("MINE")
     end
 
     it "replaces an earlier isolation block rather than stacking a second one" do
@@ -47,23 +57,114 @@ RSpec.describe "bin/worktree" do
   end
 
   describe "write_envrc" do
-    it "copies the main checkout's .envrc, or writes one that loads .envrc.local" do
+    let(:env) { worktree.isolation_env(slot: 1, db_prefix: "raifwt_x_abc123") }
+    let(:allowed) { [] }
+    let(:dirs) { Array.new(3) { Dir.mktmpdir } }
+    let(:main) { dirs[0] }
+
+    before do
+      calls = allowed
+      worktree.define_singleton_method(:command?) { |_name| true }
+      worktree.define_singleton_method(:run!) { |*cmd, **| calls << cmd.last if cmd.first(2) == ["direnv", "allow"] }
+    end
+
+    after { FileUtils.rm_rf(dirs) }
+
+    it "copies the main checkout's .envrc and makes sure it loads .envrc.local" do
+      sourcing, plain = dirs[1], dirs[2]
+      File.write(File.join(main, ".envrc"), "export A=1\nsource_env .envrc.local\n")
+      worktree.write_envrc(sourcing, main, env)
+      File.write(File.join(main, ".envrc"), "export A=1\n")
+      worktree.write_envrc(plain, main, env)
+
+      expect(File.read(File.join(sourcing, ".envrc"))).to eq("export A=1\nsource_env .envrc.local\n")
+      expect(File.read(File.join(plain, ".envrc"))).to include("export A=1", "source_env .envrc.local")
+      expect(File.read(File.join(plain, ".envrc.local"))).to include("export PORT=3301")
+      expect(allowed).to eq([sourcing, plain])
+    end
+
+    it "writes an .envrc that loads .envrc.local when the main checkout has none" do
+      worktree.write_envrc(dirs[1], main, env)
+
+      expect(File.read(File.join(dirs[1], ".envrc"))).to eq("[[ -f .envrc.local ]] && source_env .envrc.local\n")
+    end
+
+    it "leaves an existing .envrc for the developer to approve" do
+      File.write(File.join(dirs[1], ".envrc"), "mine\n")
+
+      worktree.write_envrc(dirs[1], main, env)
+
+      expect(File.read(File.join(dirs[1], ".envrc"))).to eq("mine\n")
+      expect(allowed).to be_empty
+    end
+
+    it "replaces a symlinked .envrc.local instead of writing through it" do
+      File.write(File.join(main, ".envrc.local"), "export MAIN=1\n")
+      File.symlink(File.join(main, ".envrc.local"), File.join(dirs[1], ".envrc.local"))
+
+      worktree.write_envrc(dirs[1], main, env)
+
+      expect(File.symlink?(File.join(dirs[1], ".envrc.local"))).to be(false)
+      expect(File.read(File.join(main, ".envrc.local"))).to eq("export MAIN=1\n")
+    end
+  end
+
+  describe "database_exists?" do
+    it "refuses output other than 1 or nothing, so stray psql output cannot look like a missing database" do
+      worktree.define_singleton_method(:psql_value) { |_sql| "Timing is on.\n1" }
+
+      expect { worktree.database_exists?("x") }.to raise_error(worktree_script::WorktreeError, /Unexpected psql output/)
+    end
+  end
+
+  describe "rails_env" do
+    it "clears inherited database URLs and pins the schema file" do
+      renv = worktree.rails_env("/wt", { "RAIF_DB_PREFIX" => "p" }, "test")
+
+      expect(renv).to include("DATABASE_URL" => nil, "PRIMARY_DATABASE_URL" => nil, "SCHEMA" => "/wt/spec/dummy/db/schema.rb",
+        "SCHEMA_FORMAT" => "ruby", "RAILS_ENV" => "test", "RAIF_DB_PREFIX" => "p")
+    end
+  end
+
+  describe "cmd_env" do
+    it "warns on stderr when an inherited database URL would win over the prefix" do
+      worktree.define_singleton_method(:linked_worktree!) { |path| path }
+      worktree.define_singleton_method(:main_checkout) { |_path| "/main" }
+      worktree.define_singleton_method(:with_setup_lock) { |_root, &block| block.call }
+      worktree.define_singleton_method(:prepare_env) { |_root, _main| [{}, { "PORT" => "3301" }] }
+      stub_const("ENV", ENV.to_h.merge("DATABASE_URL" => "postgres://shared"))
+
+      expect { worktree.cmd_env(["/wt"]) }.to output("PORT=3301\n").to_stdout.and output(/DATABASE_URL is set/).to_stderr
+    end
+  end
+
+  describe "link_node_modules" do
+    it "replaces a link that points somewhere other than the main checkout's node_modules" do
       main = Dir.mktmpdir
-      with_main_envrc = Dir.mktmpdir
-      without = Dir.mktmpdir
-      worktree.define_singleton_method(:command?) { |_name| false }
-      env = worktree.isolation_env(slot: 1, db_prefix: "raifwt_x_abc123")
+      root = Dir.mktmpdir
+      ["package.json", "yarn.lock"].each { |f| [main, root].each { |d| File.write(File.join(d, f), "same") } }
+      FileUtils.mkdir_p(File.join(main, "node_modules"))
+      File.symlink("/moved/node_modules", File.join(root, "node_modules"))
 
-      File.write(File.join(main, ".envrc"), "main envrc\n")
-      worktree.write_envrc(with_main_envrc, main, env)
-      File.delete(File.join(main, ".envrc"))
-      worktree.write_envrc(without, main, env)
+      expect { worktree.link_node_modules(root, main) }.to output(/linked/).to_stdout
 
-      expect(File.read(File.join(with_main_envrc, ".envrc"))).to eq("main envrc\n")
-      expect(File.read(File.join(without, ".envrc"))).to include("source_env .envrc.local")
-      expect(File.read(File.join(without, ".envrc.local"))).to include("export PORT=3301")
+      expect(File.readlink(File.join(root, "node_modules"))).to eq(File.join(main, "node_modules"))
     ensure
-      FileUtils.rm_rf([main, with_main_envrc, without].compact)
+      FileUtils.rm_rf([main, root].compact)
+    end
+
+    it "installs when the main checkout has no node_modules" do
+      main = Dir.mktmpdir
+      root = Dir.mktmpdir
+      ["package.json", "yarn.lock"].each { |f| [main, root].each { |d| File.write(File.join(d, f), "same") } }
+      commands = []
+      worktree.define_singleton_method(:run!) { |*cmd, **| commands << cmd }
+
+      expect { worktree.link_node_modules(root, main) }.to output(/installing/).to_stdout
+
+      expect(commands).to eq([["yarn", "install", "--frozen-lockfile"]])
+    ensure
+      FileUtils.rm_rf([main, root].compact)
     end
   end
 
@@ -90,6 +191,7 @@ RSpec.describe "bin/worktree" do
       registry = { Dir.pwd => { "slot" => 1 }, "/no/such/worktree" => { "slot" => 2 } }
       released = []
       worktree.define_singleton_method(:with_registry) { |&block| block.call(registry) }
+      worktree.define_singleton_method(:with_setup_lock) { |_root, &block| block.call }
       worktree.define_singleton_method(:release) { |path, _entry| released << path }
 
       worktree.prune_missing
@@ -99,21 +201,21 @@ RSpec.describe "bin/worktree" do
   end
 
   describe "release" do
-    it "drops every database the prefix owns, parallel test databases included" do
+    it "drops every database the prefix starts, parallel test and evals databases included" do
       queries = []
       commands = []
       worktree.define_singleton_method(:psql_value) do |sql|
         queries << sql
-        "raifwt_x_abc123_development\nraifwt_x_abc123_test\nraifwt_x_abc123_test2\n"
+        "raifwt_x_abc123_development\nraifwt_x_abc123_test\nraifwt_x_abc123_test2\nraifwt_x_abc123_raif_evals_2\n"
       end
       worktree.define_singleton_method(:run!) { |*cmd, **| commands << cmd }
       worktree.define_singleton_method(:with_registry) { |&block| block.call({}) }
 
       expect { worktree.release("/wt/x", "slot" => 1, "db_prefix" => "raifwt_x_abc123") }.to output(/Released slot 1/).to_stdout
 
-      expect(queries.first).to include("'^raifwt_x_abc123_(development|test[0-9]*)$'")
+      expect(queries.first).to include("'^raifwt_x_abc123_'")
       expect(commands.select { |cmd| cmd.first == "dropdb" }.map(&:last))
-        .to eq(%w[raifwt_x_abc123_development raifwt_x_abc123_test raifwt_x_abc123_test2])
+        .to eq(%w[raifwt_x_abc123_development raifwt_x_abc123_test raifwt_x_abc123_test2 raifwt_x_abc123_raif_evals_2])
     end
   end
 
@@ -127,6 +229,7 @@ RSpec.describe "bin/worktree" do
       worktree.define_singleton_method(:main_checkout) { |_path| main }
       worktree.define_singleton_method(:run!) { |*cmd, **| FileUtils.rm_rf(cmd.last) if cmd.first(3) == ["git", "worktree", "remove"] }
       worktree.define_singleton_method(:with_registry) { |&block| block.call(root => { "slot" => 1 }) }
+      worktree.define_singleton_method(:with_setup_lock) { |_root, &block| block.call }
       worktree.define_singleton_method(:release) { |_root, _entry| released_from = Dir.pwd }
 
       Dir.chdir(root)
