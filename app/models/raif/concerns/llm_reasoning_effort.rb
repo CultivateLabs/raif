@@ -16,8 +16,7 @@
 module Raif::Concerns::LlmReasoningEffort
   extend ActiveSupport::Concern
 
-  # Keyed by class rather than kept in a class_attribute, whose default every subclass
-  # would share: each class gets its own warnings.
+  # Keyed by class, not a class_attribute whose default every subclass would share.
   WARNED = Concurrent::Set.new
 
   included do
@@ -82,11 +81,9 @@ module Raif::Concerns::LlmReasoningEffort
 
 private
 
-  # Runs on the class's first resolve rather than at class load, because eager loading
-  # happens before the registry is built. Checks every entry, so a bad one fails the
-  # first run on any model instead of waiting for a run on the model it names. The
-  # checked declaration is remembered in a plain class ivar, which subclasses do not
-  # inherit, so a subclass or a later re-declaration is checked again.
+  # Runs on first resolve, not at class load, because eager loading precedes the registry.
+  # Checks every entry, so a bad one fails on any model, not just the one it names. The
+  # class ivar is not inherited, so subclasses and re-declarations are checked again.
   def check_reasoning_effort_declaration!(declaration)
     return if self.class.instance_variable_get(:@checked_reasoning_effort_declaration).equal?(declaration)
 

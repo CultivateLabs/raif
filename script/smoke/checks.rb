@@ -482,8 +482,7 @@ module Smoke
       fail_result(e)
     end
 
-    # One request per declared level, every level even after a failure, so the detail carries a
-    # verdict for each level rather than stopping at the first rejection.
+    # Every level runs even after one fails, so the detail has a verdict for each level.
     def self.check_reasoning_effort(entry)
       levels = Array(entry.capabilities[:reasoning_effort_levels])
       return { status: :skip, detail: "declares no reasoning effort levels" } if levels.empty?

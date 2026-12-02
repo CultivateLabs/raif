@@ -188,8 +188,8 @@ Raif.configure do |config|
   # A reasoning effort level per model key, used when no task, conversation, agent,
   # or Raif::Llm#chat call sets one. Levels are :none, :minimal, :low, :medium,
   # :high, and :xhigh; each model accepts only the levels its manifest entry
-  # declares, and an unsupported key or level raises at boot. Models without an
-  # entry send no level, so the provider's default applies. Defaults to {}.
+  # declares, and an unknown key or unsupported level raises at boot. Models not
+  # listed here send no level, so the provider's default applies. Defaults to {}.
   # config.llm_reasoning_effort_defaults = { google_gemini_4_carbon: :low }
 
   # Whether LLM API requests are enabled. Defaults to true.

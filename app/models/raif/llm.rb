@@ -493,8 +493,6 @@ module Raif
 
   private
 
-    # The argument wins; nil falls back to the host default for this key. Raises before any
-    # completion is created if the result is not a level this model accepts.
     def resolve_reasoning_effort!(reasoning_effort)
       level = Raif::ReasoningEffort.normalize(reasoning_effort) ||
         Raif::ReasoningEffort.lookup(Raif.config.llm_reasoning_effort_defaults, key)

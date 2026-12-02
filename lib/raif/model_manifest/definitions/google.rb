@@ -27,7 +27,7 @@ provider :google do |p|
       images: true,
       pdfs: true,
       provider_managed_tools: %i[web_search code_execution],
-      # Thinking levels per Google's thinking guide (https://aistudio.google.com/docs/thinking), checked 2026-12-02.
+      # Per https://aistudio.google.com/docs/thinking, checked 2026-12-02.
       reasoning_effort_levels: %i[low medium high xhigh]
     },
     lifecycle: {
@@ -56,7 +56,7 @@ provider :google do |p|
       images: true,
       pdfs: true,
       provider_managed_tools: %i[web_search code_execution],
-      # Thinking levels per Google's thinking guide (https://aistudio.google.com/docs/thinking), checked 2026-12-02.
+      # Per https://aistudio.google.com/docs/thinking, checked 2026-12-02.
       reasoning_effort_levels: %i[low medium high xhigh]
     },
     lifecycle: {
@@ -89,7 +89,7 @@ provider :google do |p|
       images: true,
       pdfs: true,
       provider_managed_tools: %i[web_search code_execution],
-      # Thinking levels per Google's thinking guide (https://aistudio.google.com/docs/thinking), checked 2026-12-02.
+      # Per https://aistudio.google.com/docs/thinking, checked 2026-12-02.
       reasoning_effort_levels: %i[low medium high]
     },
     lifecycle: {
@@ -122,7 +122,7 @@ provider :google do |p|
       images: true,
       pdfs: true,
       provider_managed_tools: %i[web_search code_execution],
-      # Thinking levels per Google's thinking guide (https://aistudio.google.com/docs/thinking), checked 2026-12-02.
+      # Per https://aistudio.google.com/docs/thinking, checked 2026-12-02.
       reasoning_effort_levels: %i[low medium high]
     },
     lifecycle: {
