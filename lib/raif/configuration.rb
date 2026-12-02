@@ -335,7 +335,7 @@ module Raif
       # which is the permissive one for both providers.
       validate_provider_data_retention_config!
 
-      if Raif.llm_registry.blank?
+      if Raif.available_llm_keys(eval_judges: false).empty?
         puts <<~EOS
 
           !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -349,9 +349,10 @@ module Raif
         return
       end
 
-      unless Raif.available_llm_keys.include?(default_llm_model_key.to_sym)
+      model_keys = Raif.available_llm_keys(eval_judges: false)
+      unless model_keys.include?(default_llm_model_key.to_sym)
         raise Raif::Errors::InvalidConfigError,
-          "Raif.config.default_llm_model_key was set to #{default_llm_model_key}, but must be one of: #{Raif.available_llm_keys.join(", ")}"
+          "Raif.config.default_llm_model_key was set to #{default_llm_model_key}, but must be one of: #{model_keys.join(", ")}"
       end
 
       default_llm_config = Raif.llm_config(default_llm_model_key.to_sym)

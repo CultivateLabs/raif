@@ -15,7 +15,10 @@ class FakeCli
     File.write(executable, <<~SH)
       #!/bin/sh
       DIR="#{dir}"
-      if [ "$1" = "--version" ]; then cat "$DIR/version"; exit 0; fi
+      if [ "$1" = "--version" ]; then
+        if [ -f "$DIR/version_sleep" ]; then sleep "$(cat "$DIR/version_sleep")"; fi
+        cat "$DIR/version"; exit 0
+      fi
       : > "$DIR/argv"
       for arg in "$@"; do printf '%s\\0' "$arg" >> "$DIR/argv"; done
       env > "$DIR/env"
@@ -30,6 +33,7 @@ class FakeCli
       if [ -f "$DIR/sleep" ]; then sleep "$(cat "$DIR/sleep")"; fi
       cat "$DIR/stdout"
       cat "$DIR/stderr" >&2
+      if [ -f "$DIR/orphan" ]; then sleep "$(cat "$DIR/orphan")" & fi
       exit "$(cat "$DIR/exit")"
     SH
     FileUtils.chmod("+x", executable)
@@ -40,17 +44,23 @@ class FakeCli
   end
 
   # output_file: what the CLI writes to the path after -o (codex), or nil for no file.
-  def respond(stdout:, stderr: "", exit_status: 0, output_file: nil, sleep_seconds: nil, sleep_before_stdin: nil)
+  # orphan_seconds: leave a child running that holds stdout and stderr open after the CLI exits.
+  def respond(stdout:, stderr: "", exit_status: 0, output_file: nil, sleep_seconds: nil, sleep_before_stdin: nil, orphan_seconds: nil)
     File.write(File.join(dir, "stdout"), stdout)
     File.write(File.join(dir, "stderr"), stderr)
     File.write(File.join(dir, "exit"), exit_status.to_s)
     output_file.nil? ? FileUtils.rm_f(File.join(dir, "output_file")) : File.write(File.join(dir, "output_file"), output_file)
     sleep_seconds.nil? ? FileUtils.rm_f(File.join(dir, "sleep")) : File.write(File.join(dir, "sleep"), sleep_seconds.to_s)
+    orphan_seconds.nil? ? FileUtils.rm_f(File.join(dir, "orphan")) : File.write(File.join(dir, "orphan"), orphan_seconds.to_s)
     if sleep_before_stdin.nil?
       FileUtils.rm_f(File.join(dir, "sleep_before_stdin"))
     else
       File.write(File.join(dir, "sleep_before_stdin"), sleep_before_stdin.to_s)
     end
+  end
+
+  def stall_version(seconds)
+    File.write(File.join(dir, "version_sleep"), seconds.to_s)
   end
 
   def called?

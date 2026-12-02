@@ -17,6 +17,9 @@ module Raif
 
         def self.executable = "claude"
 
+        # The login a headless or container setup passes in the environment (`claude setup-token`).
+        def self.kept_env = ["CLAUDE_CODE_OAUTH_TOKEN"]
+
         # The oldest version the flags in #argv were checked against.
         def self.minimum_version = "2.1.334"
 
@@ -47,7 +50,8 @@ module Raif
           usage = result["usage"] || {}
           prompt_tokens = usage.values_at("input_tokens", "cache_creation_input_tokens",
             "cache_read_input_tokens").compact.sum if usage["input_tokens"]
-          Result.new(data: result["structured_output"], prompt_tokens:, completion_tokens: usage["output_tokens"])
+          Result.new(data: result["structured_output"], prompt_tokens:, completion_tokens: usage["output_tokens"],
+            cache_read_input_tokens: usage["cache_read_input_tokens"], cache_creation_input_tokens: usage["cache_creation_input_tokens"])
         end
 
         # No setting sources, hooks, memory or MCP servers: the operator's own settings would add

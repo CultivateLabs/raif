@@ -48,8 +48,13 @@ module Raif
     llm_registry.values
   end
 
-  def self.available_llm_keys
-    llm_registry.keys
+  # eval_judges: false leaves out keys that serve only Raif::Evals::LlmJudge tasks (see
+  # Raif::Llm.eval_judge_only?): pass it wherever a key is offered or validated as a model for
+  # ordinary tasks. The default stays inclusive because task and completion validations use it.
+  def self.available_llm_keys(eval_judges: true)
+    return llm_registry.keys if eval_judges
+
+    llm_registry.reject { |_key, config| config[:llm_class].eval_judge_only? }.keys
   end
 
   def self.llm_config(model_key)

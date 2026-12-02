@@ -359,6 +359,12 @@ module Raif
     # Whether this provider supports submitting model completions via a Batch API.
     # Override in subclasses by including Raif::Concerns::Llms::SupportsBatchInference,
     # which sets this to true.
+    # True for adapters that may only serve Raif::Evals::LlmJudge tasks. See
+    # Raif.available_llm_keys(eval_judges: false).
+    def self.eval_judge_only?
+      false
+    end
+
     def self.supports_batch_inference?
       false
     end

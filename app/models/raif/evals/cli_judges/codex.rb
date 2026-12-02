@@ -52,7 +52,8 @@ module Raif
           rescue JSON::ParserError => e
             raise Raif::Errors::CliJudgeFailedError, "codex wrote output that is not JSON: #{e.message}"
           end
-          Result.new(data:, prompt_tokens: usage["input_tokens"], completion_tokens: usage["output_tokens"])
+          Result.new(data:, prompt_tokens: usage["input_tokens"], completion_tokens: usage["output_tokens"],
+            cache_read_input_tokens: usage["cached_input_tokens"])
         end
 
         # Codex reports a config key it does not recognise as an error item and carries on with its

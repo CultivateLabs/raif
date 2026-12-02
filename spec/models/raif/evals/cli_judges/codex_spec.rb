@@ -5,7 +5,7 @@ require "rails_helper"
 RSpec.describe Raif::Evals::CliJudges::Codex do
   let(:cli) { FakeCli.new(version: "codex-cli 0.172.0") }
   let(:judgment) { { "passes" => false, "reasoning" => "It is in French.", "confidence" => 1.0 } }
-  let(:completed) { { "type" => "turn.completed", "usage" => { "input_tokens" => 12_000, "cached_input_tokens" => 0, "output_tokens" => 46 } } }
+  let(:completed) { { "type" => "turn.completed", "usage" => { "input_tokens" => 12_000, "cached_input_tokens" => 3_000, "output_tokens" => 46 } } }
 
   def stream(*events)
     events.map { |event| JSON.generate(event) }.join("\n") + "\n"
@@ -52,6 +52,16 @@ RSpec.describe Raif::Evals::CliJudges::Codex do
     expect(completion.prompt_tokens).to eq(12_000)
     expect(completion.completion_tokens).to eq(46)
     expect(completion.total_cost).to eq(0)
+    expect(completion.cache_read_input_tokens).to eq(3_000)
+  end
+
+  it "does not pass the claude CLI's login token to codex" do
+    cli.respond(stdout: stream(completed), output_file: JSON.generate(judgment))
+    stub_const("ENV", ENV.to_h.merge("CLAUDE_CODE_OAUTH_TOKEN" => "x", "OPENAI_API_KEY" => "x"))
+
+    run_judge
+
+    expect(cli.env_names).not_to include("CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY")
   end
 
   it "reads the prompt from stdin, ignores the user's config and passes the judge's instructions and schema" do

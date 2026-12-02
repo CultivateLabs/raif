@@ -14,11 +14,8 @@ module Raif
       class Base < Raif::Llm
         include Raif::Concerns::Llms::NativeJsonResponseValidation
 
-        Result = Struct.new(:data, :prompt_tokens, :completion_tokens, keyword_init: true)
-
-        # The CLI's own login, which a headless or container setup passes in the environment
-        # (`claude setup-token`). Checked before STRIPPED_ENV, which would otherwise match it.
-        KEPT_ENV = ["CLAUDE_CODE_OAUTH_TOKEN"].freeze
+        Result = Struct.new(:data, :prompt_tokens, :completion_tokens, :cache_read_input_tokens, :cache_creation_input_tokens,
+          keyword_init: true)
 
         # Provider keys would make a CLI bill an API account instead of using its own login, and the
         # variables of a Claude Code session that starts an eval run would make the child join it.
@@ -29,6 +26,10 @@ module Raif
         /xi
 
         class << self
+          def eval_judge_only?
+            true
+          end
+
           # Each entry is a model config for Raif.register_llm, plus the effort the CLI is run at.
           def models
             raise NotImplementedError, "#{name} must define .models"
@@ -41,6 +42,13 @@ module Raif
           def minimum_version
             raise NotImplementedError, "#{name} must define .minimum_version"
           end
+
+          # Variables STRIPPED_ENV would remove that this CLI needs, such as a login token.
+          def kept_env
+            []
+          end
+
+          attr_accessor :version_checked
 
           def llm_configs
             models.map do |model|
@@ -56,25 +64,8 @@ module Raif
             end
           end
 
-          # Checked once per process: a CLI too old for the flags the adapter passes fails every call
-          # the same way, and the message should say why.
-          def check_version!
-            return if @version_checked
-
-            output, status = Open3.capture2e(executable, "--version")
-            found = output[/\d+\.\d+\.\d+/]
-            unless status.success? && found && Gem::Version.new(found) >= Gem::Version.new(minimum_version)
-              raise Raif::Errors::CliJudgeUnavailableError,
-                "#{executable} #{minimum_version} or later is required for #{name} (found #{found || "none"})"
-            end
-
-            @version_checked = true
-          rescue Errno::ENOENT
-            raise Raif::Errors::CliJudgeUnavailableError, "#{executable} is not installed or not on PATH"
-          end
-
           def reset_version_check!
-            @version_checked = false
+            self.version_checked = false
           end
         end
 
@@ -89,9 +80,8 @@ module Raif
             raise Raif::Errors::CliJudgeSourceError, "#{key} needs a JSON response format with a response schema"
           end
 
-          self.class.check_version!
-
           result = Dir.mktmpdir("raif-cli-judge") do |dir|
+            check_version!(dir)
             perform_cli_call(prompt: prompt_from(model_completion), system_prompt: model_completion.system_prompt.to_s, schema:, dir:)
           end
 
@@ -103,6 +93,10 @@ module Raif
           model_completion.response_finish_reason = "stop"
           model_completion.prompt_tokens = result.prompt_tokens
           model_completion.completion_tokens = result.completion_tokens
+          model_completion.cache_read_input_tokens = result.cache_read_input_tokens
+          model_completion.cache_creation_input_tokens = result.cache_creation_input_tokens
+          # The CLIs take no temperature, so the judge's requested one was never sent.
+          model_completion.temperature = nil
           if result.prompt_tokens || result.completion_tokens
             model_completion.total_tokens = result.prompt_tokens.to_i + result.completion_tokens.to_i
           end
@@ -133,6 +127,23 @@ module Raif
           provider_settings.fetch(:effort)
         end
 
+        # Checked once per process: a CLI too old for the flags the adapter passes fails every call
+        # the same way, and the message should say why.
+        def check_version!(dir)
+          return if self.class.version_checked
+
+          executable = self.class.executable
+          output, error, status = run_process([executable, "--version"], dir:)
+          found = "#{output}#{error}"[/\d+\.\d+\.\d+/]
+          minimum = self.class.minimum_version
+          unless status.success? && found && Gem::Version.new(found) >= Gem::Version.new(minimum)
+            raise Raif::Errors::CliJudgeUnavailableError,
+              "#{executable} #{minimum} or later is required for #{self.class.name} (found #{found || "none"})"
+          end
+
+          self.class.version_checked = true
+        end
+
         def retriable_exceptions
           super + [Raif::Errors::CliJudgeRateLimitError, Raif::Errors::CliJudgeTimeoutError]
         end
@@ -156,7 +167,13 @@ module Raif
           timeout = Raif.config.evals_cli_judge_timeout
           child_env = child_env(env)
           Open3.popen3(child_env, *argv, chdir: dir, pgroup: true, unsetenv_others: true) do |input, output, error, wait|
-            readers = [Thread.new { output.read }, Thread.new { error.read }]
+            readers = [output, error].map do |io|
+              Thread.new do
+                io.read
+              rescue IOError
+                "" # closed when popen3 exits after a timeout
+              end
+            end
             # Written from a thread so the timeout covers it: a prompt larger than the pipe buffer
             # blocks the write until the CLI reads, and a CLI that hangs first never does.
             writer = Thread.new do
@@ -166,9 +183,12 @@ module Raif
             ensure
               input.close unless input.closed?
             end
+            deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
             finished = false
             begin
-              finished = wait.join(timeout)
+              # The pipes close when every process holding them exits, which can be after the CLI
+              # itself if it left a child running, so the reads are held to the same deadline.
+              finished = wait.join(timeout) && readers.all? { |reader| reader.join([deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max) }
             ensure
               kill_group(wait) unless finished
               writer.join
@@ -182,12 +202,18 @@ module Raif
         end
 
         def child_env(extra)
-          ENV.to_h.reject { |name, _| !KEPT_ENV.include?(name) && name.match?(STRIPPED_ENV) }.merge(extra)
+          kept = self.class.kept_env
+          ENV.to_h.reject { |name, _| !kept.include?(name) && name.match?(STRIPPED_ENV) }.merge(extra)
         end
 
+        # Waits on the group, not the CLI: a child it left behind keeps the group (and the pipes) alive.
         def kill_group(wait)
           Process.kill("-TERM", wait.pid)
-          Process.kill("-KILL", wait.pid) unless wait.join(2)
+          20.times do
+            Process.kill(0, -wait.pid)
+            sleep 0.1
+          end
+          Process.kill("-KILL", wait.pid)
         rescue Errno::ESRCH, Errno::EPERM
           nil
         end

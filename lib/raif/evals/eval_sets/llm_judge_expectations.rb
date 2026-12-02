@@ -81,8 +81,8 @@ module Raif
             judge_task.passes?
           end
 
-          if expectation_result && judge_task.errors.any?
-            expectation_result.error_message = judge_task.errors.full_messages.join(", ")
+          if expectation_result && (message = judge_failure_message(judge_task))
+            expectation_result.error_message = message
           end
 
           expectation_result
@@ -209,8 +209,8 @@ module Raif
             judge_task.completed? && judge_task.judgment_score && judge_task.judgment_score >= min_passing_score
           end
 
-          if expectation_result && judge_task.errors.any?
-            expectation_result.error_message = judge_task.errors.full_messages.join(", ")
+          if expectation_result && (message = judge_failure_message(judge_task))
+            expectation_result.error_message = message
           end
 
           expectation_result
@@ -297,8 +297,8 @@ module Raif
             judge_task.completed? && judge_task.correct_expected_winner?
           end
 
-          if expectation_result && judge_task.errors.any?
-            expectation_result.error_message = judge_task.errors.full_messages.join(", ")
+          if expectation_result && (message = judge_failure_message(judge_task))
+            expectation_result.error_message = message
           end
 
           expectation_result
@@ -311,6 +311,18 @@ module Raif
         # fails and takes the eval's transaction with it.
         def resolved_judge_attributes(judge_attributes)
           judge_task_attributes.merge(judge_attributes || {})
+        end
+
+        # Task.run records a failed model call on the completion and returns the task, so the
+        # reason (a provider error, or a CLI judge's "run `codex login`") is there, not in errors.
+        def judge_failure_message(judge_task)
+          return judge_task.errors.full_messages.join(", ") if judge_task.errors.any?
+          return unless judge_task.failed?
+
+          completion = judge_task.raif_model_completion
+          return "LLM judge failed before calling the model" unless completion&.failure_reason
+
+          "LLM judge failed: #{completion.failure_error}: #{completion.failure_reason}"
         end
       end
     end

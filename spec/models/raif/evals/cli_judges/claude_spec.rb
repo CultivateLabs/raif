@@ -62,6 +62,9 @@ RSpec.describe Raif::Evals::CliJudges::Claude do
     expect(completion.prompt_tokens).to eq(1015)
     expect(completion.completion_tokens).to eq(40)
     expect(completion.total_cost).to eq(0)
+    expect(completion.cache_read_input_tokens).to eq(5)
+    expect(completion.cache_creation_input_tokens).to eq(1000)
+    expect(completion.temperature).to be_nil
   end
 
   it "sends the prompt on stdin and turns off tools, settings, hooks, MCP servers and session persistence" do
@@ -153,6 +156,25 @@ RSpec.describe Raif::Evals::CliJudges::Claude do
     expect(task).to be_failed
     expect(Raif::ModelCompletion.last.failure_error).to eq("Raif::Errors::CliJudgeTimeoutError")
     expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 10
+  end
+
+  it "times out a CLI that exits but leaves a child holding its output open" do
+    cli.respond(stdout: stream(result_event), orphan_seconds: 30)
+    allow(Raif.config).to receive_messages(evals_cli_judge_timeout: 1, llm_request_max_retries: 0)
+
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    expect_failure(Raif::Errors::CliJudgeTimeoutError)
+    expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 10
+  end
+
+  it "times out a version check that hangs" do
+    cli.stall_version(30)
+    allow(Raif.config).to receive_messages(evals_cli_judge_timeout: 1, llm_request_max_retries: 0)
+
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    expect_failure(Raif::Errors::CliJudgeTimeoutError)
+    expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 10
+    expect(cli).not_to be_called
   end
 
   it "fails when the CLI finishes without structured output" do
