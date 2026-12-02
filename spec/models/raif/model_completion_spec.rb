@@ -296,8 +296,8 @@ RSpec.describe Raif::ModelCompletion, type: :model do
           # Anthropic: prompt_tokens does NOT include cached tokens
           # Cache read multiplier is 0.1x, cache creation multiplier is 1.25x
           model_completion = described_class.new(
-            llm_model_key: "anthropic_claude_4_5_sonnet",
-            model_api_name: "claude-sonnet-4-5",
+            llm_model_key: "anthropic_claude_4_6_sonnet",
+            model_api_name: "claude-sonnet-4-6",
             prompt_tokens: 400,
             cache_read_input_tokens: 600,
             cache_creation_input_tokens: 200
