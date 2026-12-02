@@ -996,6 +996,12 @@ RSpec.describe Raif::ModelCompletion, type: :model do
       expect(model_completion.reasoning_effort).to eq(:low)
     end
 
+    it "reads an absent reasoning_effort as nil, never as a host default" do
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ model_completion.llm_model_key => :high })
+
+      expect(model_completion.reasoning_effort).to be_nil
+    end
+
     it "clears reasoning_effort when assigned nil" do
       model_completion.reasoning_effort = :high
       model_completion.reasoning_effort = nil

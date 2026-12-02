@@ -21,6 +21,21 @@ module Raif
       key.to_s.to_sym
     end
 
+    # The levels a model key accepts: the registered config when the key is registered,
+    # else its manifest entry, so a key whose provider is not enabled on this machine still
+    # validates. nil when the key is neither, which callers treat as a typo.
+    def self.accepted_levels_for(model_key)
+      key = normalize_key(model_key)
+      capabilities = if (config = Raif.llm_config(key))
+        config[:capabilities] || {}
+      else
+        Raif.model_manifest.llm_entries.find { |entry| entry.key == key }&.capabilities
+      end
+      return if capabilities.nil?
+
+      Array(capabilities[:reasoning_effort_levels]).map { |level| level.to_s.downcase.to_sym }
+    end
+
     # Hosts may write either string or symbol keys, so look up both.
     def self.lookup(hash, model_key)
       return if hash.blank?

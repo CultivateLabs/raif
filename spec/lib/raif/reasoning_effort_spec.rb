@@ -37,6 +37,22 @@ RSpec.describe Raif::ReasoningEffort do
     end
   end
 
+  describe ".accepted_levels_for" do
+    it "reads a registered model's levels" do
+      expect(described_class.accepted_levels_for("google_gemini_4_carbon")).to eq([:low, :medium, :high])
+      expect(described_class.accepted_levels_for(:anthropic_claude_4_5_haiku)).to eq([])
+    end
+
+    it "falls back to the manifest for a key whose provider is not enabled" do
+      allow(Raif).to receive(:llm_registry).and_return({})
+      expect(described_class.accepted_levels_for(:google_gemini_4_neon)).to eq([:low, :medium, :high, :xhigh])
+    end
+
+    it "returns nil for a key that is neither registered nor in the manifest" do
+      expect(described_class.accepted_levels_for(:google_gemini_4_carbn)).to be_nil
+    end
+  end
+
   describe ".lookup" do
     it "finds a level under a symbol or string key and normalizes it" do
       expect(described_class.lookup({ google_gemini_4_carbon: "low" }, :google_gemini_4_carbon)).to eq(:low)

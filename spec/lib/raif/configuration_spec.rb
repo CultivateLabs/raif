@@ -145,6 +145,69 @@ RSpec.describe Raif::Configuration do
       end
     end
 
+    describe "llm_reasoning_effort_defaults" do
+      around do |example|
+        original = Raif.config.llm_reasoning_effort_defaults
+        example.run
+      ensure
+        Raif.config.llm_reasoning_effort_defaults = original
+      end
+
+      it "defaults to no levels" do
+        expect(Raif::Configuration.new.llm_reasoning_effort_defaults).to eq({})
+      end
+
+      it "accepts a supported level under a string or symbol key" do
+        Raif.config.llm_reasoning_effort_defaults = { google_gemini_4_carbon: :low, "google_gemini_4_hydrogen" => "xhigh" }
+        expect { Raif.config.validate! }.to_not raise_error
+      end
+
+      it "raises for a key that is neither registered nor in the manifest" do
+        Raif.config.llm_reasoning_effort_defaults = { google_gemini_4_carbn: :low }
+        expect { Raif.config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /google_gemini_4_carbn.*not a known model key/)
+      end
+
+      it "raises for a level outside the shared list" do
+        Raif.config.llm_reasoning_effort_defaults = { google_gemini_4_carbon: :extreme }
+        expect { Raif.config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /extreme/)
+      end
+
+      it "raises for a level the model does not accept" do
+        Raif.config.llm_reasoning_effort_defaults = { google_gemini_4_carbon: :xhigh }
+        expect { Raif.config.validate! }.to raise_error(
+          Raif::Errors::InvalidConfigError,
+          /google_gemini_4_carbon does not accept :xhigh.*low, medium, high/
+        )
+      end
+
+      it "raises when it is not a hash" do
+        Raif.config.llm_reasoning_effort_defaults = [:low]
+        expect { Raif.config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /must be a Hash/)
+      end
+
+      context "with no LLMs enabled" do
+        before do
+          allow(Raif).to receive(:llm_registry).and_return({})
+          allow(Raif.config).to receive(:puts)
+        end
+
+        it "still raises for a misspelled key" do
+          Raif.config.llm_reasoning_effort_defaults = { google_gemini_4_carbn: :low }
+          expect { Raif.config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /not a known model key/)
+        end
+
+        it "still raises for a level the manifest entry does not accept" do
+          Raif.config.llm_reasoning_effort_defaults = { google_gemini_4_carbon: :none }
+          expect { Raif.config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /does not accept :none/)
+        end
+
+        it "allows a manifest key whose provider is not enabled" do
+          Raif.config.llm_reasoning_effort_defaults = { google_gemini_4_carbon: :low }
+          expect { Raif.config.validate! }.to_not raise_error
+        end
+      end
+    end
+
     describe "default_llm_model_key deprecation" do
       around do |example|
         original_default_llm_model_key = Raif.config.default_llm_model_key
