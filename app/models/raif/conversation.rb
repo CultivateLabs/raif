@@ -42,6 +42,7 @@ class Raif::Conversation < Raif::ApplicationRecord
   include Raif::Concerns::LlmResponseParsing
   include Raif::Concerns::LlmPromptCaching
   include Raif::Concerns::LlmDataRetention
+  include Raif::Concerns::LlmReasoningEffort
 
   belongs_to :creator, polymorphic: true
   belongs_to :source, polymorphic: true, optional: true

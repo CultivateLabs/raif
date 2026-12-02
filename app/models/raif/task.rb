@@ -52,6 +52,7 @@ module Raif
     include Raif::Concerns::LlmOutputLimits
     include Raif::Concerns::LlmPromptCaching
     include Raif::Concerns::LlmDataRetention
+    include Raif::Concerns::LlmReasoningEffort
     include Raif::Concerns::JsonSchemaDefinition
     include Raif::Concerns::RunWith
 

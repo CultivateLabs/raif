@@ -45,6 +45,7 @@ module Raif
     include Raif::Concerns::AgentInferenceStats
     include Raif::Concerns::LlmPromptCaching
     include Raif::Concerns::LlmDataRetention
+    include Raif::Concerns::LlmReasoningEffort
     include Raif::Concerns::RunWith
 
     # Whether the agent may make multiple tool calls in a single iteration. When
