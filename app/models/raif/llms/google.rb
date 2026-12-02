@@ -86,10 +86,11 @@ private
   # output rate, matching what Google bills.
   def derive_completion_tokens(response_json)
     visible = response_json&.dig("usageMetadata", "candidatesTokenCount")
-    return if visible.nil?
+    thoughts = response_json&.dig("usageMetadata", "thoughtsTokenCount")
+    # A response that stops with no visible output can still report thinking tokens.
+    return if visible.nil? && thoughts.nil?
 
-    thoughts = response_json.dig("usageMetadata", "thoughtsTokenCount").to_i
-    visible + thoughts
+    visible.to_i + thoughts.to_i
   end
 
   # Gemini bills tool-grounding prompts (e.g. Google Search via the provider-

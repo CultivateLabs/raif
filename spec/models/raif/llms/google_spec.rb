@@ -1371,4 +1371,16 @@ RSpec.describe Raif::Llms::Google, type: :model do
       end
     end
   end
+
+  describe "#derive_completion_tokens" do
+    it "counts thinking tokens when Google reports no visible output tokens" do
+      response_json = { "usageMetadata" => { "promptTokenCount" => 30, "thoughtsTokenCount" => 250 } }
+
+      expect(llm.send(:derive_completion_tokens, response_json)).to eq(250)
+    end
+
+    it "returns nil when Google reports neither count" do
+      expect(llm.send(:derive_completion_tokens, { "usageMetadata" => { "promptTokenCount" => 30 } })).to be_nil
+    end
+  end
 end
