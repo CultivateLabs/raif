@@ -107,6 +107,14 @@ RSpec.describe Raif::Concerns::LlmReasoningEffort do
       expect { child.new.reasoning_effort_for(carbon) }.to raise_error(ArgumentError, /not a known model key/)
     end
 
+    it "checks a declaration made after the class already passed its check" do
+      klass = declaring_class { llm_reasoning_effort google_gemini_4_carbon: :low }
+      klass.new.reasoning_effort_for(carbon)
+      klass.llm_reasoning_effort google_gemini_4_carbn: :low
+
+      expect { klass.new.reasoning_effort_for(carbon) }.to raise_error(ArgumentError, /not a known model key/)
+    end
+
     it "allows a manifest key whose provider is not enabled" do
       klass = declaring_class { llm_reasoning_effort google_gemini_4_carbon: :low }
       claude = haiku

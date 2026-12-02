@@ -17,8 +17,7 @@ module Raif::Concerns::LlmReasoningEffort
   extend ActiveSupport::Concern
 
   # Keyed by class rather than kept in a class_attribute, whose default every subclass
-  # would share: each class gets its own check and its own warnings.
-  CHECKED_CLASSES = Concurrent::Set.new
+  # would share: each class gets its own warnings.
   WARNED = Concurrent::Set.new
 
   included do
@@ -64,7 +63,7 @@ module Raif::Concerns::LlmReasoningEffort
       return Raif::ReasoningEffort.normalize(lambda.arity.zero? ? instance_exec(&lambda) : instance_exec(llm.key, &lambda))
     end
 
-    check_reasoning_effort_declaration!(declaration[:per_key])
+    check_reasoning_effort_declaration!(declaration)
     model_key = Raif::ReasoningEffort.normalize_key(llm.key)
     return declaration[:per_key][model_key] if declaration[:per_key].key?(model_key)
 
@@ -85,11 +84,13 @@ private
 
   # Runs on the class's first resolve rather than at class load, because eager loading
   # happens before the registry is built. Checks every entry, so a bad one fails the
-  # first run on any model instead of waiting for a run on the model it names.
-  def check_reasoning_effort_declaration!(per_key)
-    return if CHECKED_CLASSES.include?(self.class)
+  # first run on any model instead of waiting for a run on the model it names. The
+  # checked declaration is remembered in a plain class ivar, which subclasses do not
+  # inherit, so a subclass or a later re-declaration is checked again.
+  def check_reasoning_effort_declaration!(declaration)
+    return if self.class.instance_variable_get(:@checked_reasoning_effort_declaration).equal?(declaration)
 
-    per_key.each do |model_key, level|
+    declaration[:per_key].each do |model_key, level|
       accepted = Raif::ReasoningEffort.accepted_levels_for(model_key)
       if accepted.nil?
         raise ArgumentError, "#{self.class.name}.llm_reasoning_effort names #{model_key.inspect}, which is not a known model key"
@@ -101,6 +102,6 @@ private
         "Accepted levels: #{accepted.any? ? accepted.join(", ") : "none declared"}"
     end
 
-    CHECKED_CLASSES.add(self.class)
+    self.class.instance_variable_set(:@checked_reasoning_effort_declaration, declaration)
   end
 end

@@ -36,7 +36,7 @@ A level can come from three places. The first one that gives a level wins:
 2. The task, conversation, or agent class's `llm_reasoning_effort` declaration.
 3. `Raif.config.llm_reasoning_effort_defaults`, keyed by model key.
 
-Levels and model keys may be strings or symbols everywhere.
+Levels and model keys may be strings or symbols in declarations, host defaults, and `chat` arguments. A lambda receives the model key as a Symbol.
 
 ### Host default
 
@@ -73,7 +73,7 @@ The two forms handle a model that does not accept the level differently:
 
 ### Per run
 
-For a level that changes from run to run, declare a lambda. It receives the model key and is evaluated on the task, conversation, or agent instance, so it can read that instance's state:
+For a level that changes from run to run, declare a lambda. It receives the model key as a Symbol (for example `:google_gemini_4_carbon`) and is evaluated on the task, conversation, or agent instance, so it can read that instance's state:
 
 ```ruby
 class Raif::Tasks::Forecast < Raif::ApplicationTask
@@ -105,7 +105,7 @@ A level the model does not accept, from a `chat` argument, a named entry, a lamb
 
 ## Batches
 
-A batched task's level is resolved when the completion is prepared and saved on it as `request_settings["reasoning_effort"]`. Submitting the batch later sends that saved level, so a host default added after preparation does not change it. `Raif::Task#refresh_pending_model_completion!` resolves the level again, which matters only if it runs before `submit_batch!`.
+A batched task's level is resolved when the completion is prepared and saved on it as `request_settings["reasoning_effort"]`. Submitting the batch later sends that saved level, so a host default added after preparation does not change it. `Raif::Task#refresh_pending_model_completion!` resolves the level again, including any host default added since preparation, so call it before `submit_batch!` if the task's level or the host default changed.
 
 ## Latency
 
