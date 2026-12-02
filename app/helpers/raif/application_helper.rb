@@ -30,8 +30,10 @@ module Raif
       value
     end
 
-    def llm_model_options(selected: nil)
-      options = Raif.llm_registry.map do |key, config|
+    # eval_judges: true for a judge model picker; other pickers leave out judge-only keys.
+    def llm_model_options(selected: nil, eval_judges: false)
+      options = Raif.available_llm_keys(eval_judges:).map do |key|
+        config = Raif.llm_config(key)
         llm = config[:llm_class].new(**config.except(:llm_class))
         [llm.name, key.to_s]
       end.sort_by(&:first)

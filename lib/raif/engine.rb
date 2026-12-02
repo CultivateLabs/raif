@@ -117,6 +117,12 @@ module Raif
     end
 
     config.after_initialize do
+      next unless Raif.config.evals_cli_judges_enabled
+
+      Raif::Evals::CliJudges.register!
+    end
+
+    config.after_initialize do
       next unless Raif.config.google_embedding_models_enabled
 
       Raif.default_embedding_models[Raif::EmbeddingModels::Google].each do |embedding_model_config|
