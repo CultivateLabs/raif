@@ -74,10 +74,18 @@ RSpec.describe "model manifest definitions validity" do
 
       it "has exactly the known capability keys, each a known boolean or tool list, and a recognized lifecycle status" do
         expect(entry.capabilities.keys.sort).to eq(Raif::ModelManifest::CAPABILITY_KEYS.sort)
-        entry.capabilities.except(:provider_managed_tools).each_value do |value|
+        entry.capabilities.except(:provider_managed_tools, :reasoning_effort_levels).each_value do |value|
           expect(value).to be(true).or be(false)
         end
         expect(Raif::ModelManifest::LIFECYCLE_STATUSES).to include(entry.lifecycle.fetch(:status))
+      end
+
+      it "declares reasoning effort levels as known, unique symbols, only on an adapter that sends them" do
+        levels = entry.capabilities.fetch(:reasoning_effort_levels)
+        expect(levels).to all(be_a(Symbol))
+        expect(levels - Raif::ReasoningEffort::LEVELS).to be_empty
+        expect(levels.uniq).to eq(levels)
+        expect(entry.adapter_class_name.constantize.supports_reasoning_effort?).to be(true) if levels.any?
       end
 
       it "declares only known provider-managed tools, as symbols" do

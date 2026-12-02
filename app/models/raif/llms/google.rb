@@ -12,6 +12,10 @@ class Raif::Llms::Google < Raif::Llm
     0.1
   end
 
+  def self.supports_reasoning_effort?
+    true
+  end
+
   def perform_model_completion!(model_completion, &block)
     params = build_request_parameters(model_completion)
     endpoint = build_endpoint(model_completion)

@@ -706,6 +706,59 @@ RSpec.describe Raif::Llm, type: :model do
     end
   end
 
+  describe "reasoning effort levels" do
+    it "defaults to no levels, so the model accepts none" do
+      llm = described_class.new(key: :custom, api_name: "custom-model")
+      expect(llm.reasoning_effort_levels).to eq([])
+      expect(llm.accepts_reasoning_effort?(:low)).to be(false)
+    end
+
+    it "reads and normalizes the levels from capabilities" do
+      llm = Raif::Llms::Google.new(key: :custom, api_name: "custom-model", capabilities: { reasoning_effort_levels: ["low", :high] })
+      expect(llm.reasoning_effort_levels).to eq([:low, :high])
+      expect(llm.accepts_reasoning_effort?("low")).to be(true)
+      expect(llm.accepts_reasoning_effort?(:medium)).to be(false)
+      expect(llm.accepts_reasoning_effort?(nil)).to be(false)
+    end
+
+    it "carries the Gemini 4 levels from the manifest" do
+      expect(Raif.llm(:google_gemini_4_carbon).reasoning_effort_levels).to eq([:low, :medium, :high])
+      expect(Raif.llm(:google_gemini_4_argon).reasoning_effort_levels).to eq([:low, :medium, :high])
+      expect(Raif.llm(:google_gemini_4_neon).reasoning_effort_levels).to eq([:low, :medium, :high, :xhigh])
+      expect(Raif.llm(:google_gemini_4_hydrogen).reasoning_effort_levels).to eq([:low, :medium, :high, :xhigh])
+    end
+
+    it "is supported only by adapters that send a level" do
+      expect(described_class.supports_reasoning_effort?).to be(false)
+      expect(Raif::Llms::Anthropic.supports_reasoning_effort?).to be(false)
+      expect(Raif::Llms::Google.supports_reasoning_effort?).to be(true)
+    end
+
+    it "is invalid when an adapter that would drop the level declares one" do
+      llm = Raif::Llms::Anthropic.new(key: :custom, api_name: "custom-model", capabilities: { reasoning_effort_levels: [:low] })
+      expect(llm).not_to be_valid
+      expect(llm.errors.full_messages.join).to include("does not send a reasoning effort")
+    end
+
+    it "is invalid with an unknown level" do
+      llm = Raif::Llms::Google.new(key: :custom, api_name: "custom-model", capabilities: { reasoning_effort_levels: [:extreme] })
+      expect(llm).not_to be_valid
+      expect(llm.errors.full_messages.join).to include("extreme")
+    end
+
+    it "makes Raif.register_llm raise for a custom registration whose adapter would drop the level" do
+      expect do
+        Raif.register_llm(
+          Raif::Llms::Anthropic,
+          key: :custom_reasoning_claude,
+          api_name: "custom-model",
+          capabilities: { reasoning_effort_levels: [:low] }
+        )
+      end.to raise_error(ArgumentError, /does not send a reasoning effort/)
+      expect(Raif.llm_registry).not_to have_key(:custom_reasoning_claude)
+    end
+  end
+
   describe "manifest metadata readers" do
     it "does not expose writers for lifecycle, pricing, or capabilities" do
       llm = Raif::Llms::TestLlm.new(key: :raif_test_llm, api_name: "t")

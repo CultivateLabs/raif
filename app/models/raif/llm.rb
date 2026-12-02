@@ -29,6 +29,7 @@ module Raif
 
     validates :key, presence: true
     validates :api_name, presence: true
+    validate :reasoning_effort_levels_are_sendable
 
     VALID_RESPONSE_FORMATS = [:text, :json, :html].freeze
 
@@ -77,6 +78,21 @@ module Raif
       @lifecycle = lifecycle
       @pricing = pricing
       @capabilities = capabilities
+    end
+
+    # True on adapters that map a Raif::ReasoningEffort level onto their request. A model
+    # may declare reasoning_effort_levels only on such an adapter; otherwise a completion
+    # would record a level the request never carried.
+    def self.supports_reasoning_effort?
+      false
+    end
+
+    def reasoning_effort_levels
+      @reasoning_effort_levels ||= Array(capabilities&.dig(:reasoning_effort_levels)).map { |level| level.to_s.downcase.to_sym }
+    end
+
+    def accepts_reasoning_effort?(level)
+      level.present? && reasoning_effort_levels.include?(level.to_s.downcase.to_sym)
     end
 
     def deprecated?
@@ -469,6 +485,18 @@ module Raif
     end
 
   private
+
+    def reasoning_effort_levels_are_sendable
+      unknown = reasoning_effort_levels - Raif::ReasoningEffort::LEVELS
+      if unknown.any?
+        errors.add(:base, "#{key} declares unknown reasoning effort levels: #{unknown.join(", ")}. " \
+          "Must be among: #{Raif::ReasoningEffort::LEVELS.join(", ")}")
+      end
+
+      if reasoning_effort_levels.any? && !self.class.supports_reasoning_effort?
+        errors.add(:base, "#{key} declares reasoning_effort_levels, but #{self.class.name} does not send a reasoning effort")
+      end
+    end
 
     def retriable_exceptions
       Raif.config.llm_request_retriable_exceptions
