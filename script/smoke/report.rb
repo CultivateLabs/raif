@@ -21,8 +21,12 @@ module Smoke
 
     CAPABILITY_COLUMN_ORDER = %w[
       completion temperature structured_outputs native_tool_use streaming
-      streaming_tool_calls batch_inference images pdfs provider_managed_tools embedding
+      streaming_tool_calls batch_inference images pdfs provider_managed_tools embedding reasoning_effort
     ].freeze
+
+    # Capabilities whose detail is shown in Details even on PASS, because the detail is the
+    # result: reasoning_effort lists a verdict for each level it sent.
+    ALWAYS_DETAILED_CAPABILITIES = %w[reasoning_effort].freeze
 
     # Worst-first: a model's summary-footer bucket is its single worst capability status.
     # :consistent sits between :note and :pass -- it confirms a claimed-false manifest claim is
@@ -73,7 +77,7 @@ module Smoke
 
       details = model_results.flat_map do |result|
         result[:capabilities].filter_map do |cap, cell|
-          next if cell[:status] == :pass
+          next if cell[:status] == :pass && !ALWAYS_DETAILED_CAPABILITIES.include?(cap)
 
           label = Smoke::Terminal.status_paint(status_label(cell[:status]), cell[:status], stream: $stdout)
           "  #{result[:key]} #{cap}: #{label} #{cell[:detail]}"

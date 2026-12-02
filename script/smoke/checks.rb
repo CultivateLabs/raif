@@ -177,6 +177,9 @@ module Smoke
 
       candidates = entry.smokable_capabilities
       candidates &= only_list if only_list
+      # Opt-in only: a passing request shows the provider accepted the level, not that it was
+      # honored, so this never runs by default and is never recorded.
+      candidates += ["reasoning_effort"] if only_list&.include?("reasoning_effort")
 
       results = {}
 
@@ -242,6 +245,7 @@ module Smoke
       when "images" then check_images(entry)
       when "pdfs" then check_pdfs(entry)
       when "provider_managed_tools" then check_provider_managed_tools(entry, only_list: only_list)
+      when "reasoning_effort" then check_reasoning_effort(entry)
       else
         { status: :fail, detail: "no smoke check implemented for #{capability}" }
       end
@@ -474,6 +478,30 @@ module Smoke
       # could land mid-structure and reintroduce the unbalanced-looking output this format fixes.
       { status: aggregate_status(per_tool.values.map { |result| result[:status] }),
         detail: provider_managed_tools_detail(per_tool) }
+    rescue StandardError => e
+      fail_result(e)
+    end
+
+    # One request per declared level, every level even after a failure, so the detail carries a
+    # verdict for each level rather than stopping at the first rejection.
+    def self.check_reasoning_effort(entry)
+      levels = Array(entry.capabilities[:reasoning_effort_levels])
+      return { status: :skip, detail: "declares no reasoning effort levels" } if levels.empty?
+
+      llm = Raif.llm(entry.key)
+      per_level = levels.to_h do |level|
+        model_completion = llm.chat(message: COMPLETION_PROMPT, system_prompt: COMPLETION_SYSTEM_PROMPT, reasoning_effort: level)
+        [level, response_text(model_completion).present? ? { status: :pass } : { status: :fail, detail: "empty response" }]
+      rescue StandardError => e
+        [level, fail_result(e)]
+      end
+
+      detail = per_level.map do |level, result|
+        label = result[:status].to_s.upcase
+        result[:status] == :pass ? "#{level}=#{label}" : "#{level}=#{label} (#{result[:detail]})"
+      end.join(" ")
+
+      { status: aggregate_status(per_level.values.map { |result| result[:status] }), detail: detail }
     rescue StandardError => e
       fail_result(e)
     end

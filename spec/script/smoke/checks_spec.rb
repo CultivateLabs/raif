@@ -182,6 +182,72 @@ RSpec.describe Smoke::Checks do
     described_class.run_for(target_entry, only: capability).fetch(capability)
   end
 
+  describe "reasoning_effort" do
+    let(:effort_entry) do
+      Raif::ModelManifest::Entry.new(
+        key: :smoke_effort_test_model,
+        provider_name: :google,
+        endpoint: nil,
+        adapter_class_name: "Raif::Llms::Google",
+        api_name: "smoke-effort-test-1",
+        display_name: "Smoke Effort Test Model",
+        max_completion_tokens: 4096,
+        pricing: { input_per_million: 1.0, output_per_million: 2.0 },
+        capabilities: { native_tool_use: true, streaming: true, reasoning_effort_levels: %i[low medium high] },
+        lifecycle: { status: :active },
+        source_path: "spec/fixtures/model_manifest/google.rb",
+        key_base: "smoke_effort_test_model"
+      )
+    end
+    let(:failing_levels) { [] }
+    let(:effort_llm) do
+      failing = failing_levels
+      Class.new do
+        attr_reader :levels_sent
+
+        define_method(:initialize) { @levels_sent = [] }
+        define_method(:chat) do |reasoning_effort: nil, **_kwargs|
+          @levels_sent << reasoning_effort if reasoning_effort
+          raise ArgumentError, "rejected #{reasoning_effort}" if failing.include?(reasoning_effort)
+
+          Struct.new(:raw_response, :response_tool_calls).new("ok", nil)
+        end
+      end.new
+    end
+
+    before { allow(Raif).to receive(:llm).with(effort_entry.key).and_return(effort_llm) }
+
+    it "is not part of a default run" do
+      expect(described_class.run_for(entry)).not_to have_key("reasoning_effort")
+    end
+
+    it "runs only when named by --only, with one request per declared level" do
+      result = described_class.run_for(effort_entry, only: "reasoning_effort")
+
+      expect(result.keys).to eq(["reasoning_effort"])
+      expect(result["reasoning_effort"]).to eq(status: :pass, detail: "low=PASS medium=PASS high=PASS")
+      expect(effort_llm.levels_sent).to eq(%i[low medium high])
+    end
+
+    context "when one level fails" do
+      let(:failing_levels) { [:medium] }
+
+      it "still sends the later levels and names each level's verdict" do
+        result = described_class.run_for(effort_entry, only: "reasoning_effort").fetch("reasoning_effort")
+
+        expect(effort_llm.levels_sent).to eq(%i[low medium high])
+        expect(result[:status]).to eq(:fail)
+        expect(result[:detail]).to start_with("low=PASS medium=FAIL (ArgumentError: rejected medium) high=PASS")
+      end
+    end
+
+    it "reports SKIP for a model that declares no levels" do
+      result = described_class.run_for(entry, only: "reasoning_effort")
+
+      expect(result).to eq("reasoning_effort" => { status: :skip, detail: "declares no reasoning effort levels" })
+    end
+  end
+
   describe "NONCE" do
     it "is the fixed marker text embedded in the image/pdf fixtures" do
       expect(described_class::NONCE).to eq("RAIF-SMOKE-7391")

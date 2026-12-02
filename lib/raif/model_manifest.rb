@@ -131,6 +131,7 @@ module Raif
         when "completion" then true
         when "streaming_tool_calls" then capabilities[:streaming] && capabilities[:native_tool_use]
         when "provider_managed_tools" then capabilities[:provider_managed_tools]
+        when "reasoning_effort" then Array(capabilities[:reasoning_effort_levels]).any?
         else capabilities[capability.to_sym]
         end
       end

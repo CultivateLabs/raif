@@ -92,6 +92,18 @@ RSpec.describe Smoke::Report do
       expect(output).to match(/anthropic_test_model\s+CONSISTENT/)
     end
 
+    it "shows a reasoning_effort column and its per-level detail even when it passes" do
+      results = [{
+        key: "google_test_model", explicit: false,
+        capabilities: { "reasoning_effort" => capability(:pass, detail: "low=PASS medium=PASS high=PASS") }
+      }]
+
+      output = capture_stdout { described_class.print_text_matrix(results) }
+
+      expect(output).to include("REASONING_EFFORT")
+      expect(output).to include("google_test_model reasoning_effort: PASS low=PASS medium=PASS high=PASS")
+    end
+
     it "keeps a blank line before Details: when there are non-pass results" do
       results = [model_result("anthropic_test_model", completion: :fail)]
 

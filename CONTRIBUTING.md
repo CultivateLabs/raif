@@ -59,6 +59,7 @@ bin/smoke ALL                                # all LLM models with credentials a
 bin/smoke --stale 30                         # models with missing or stale successful observations
 bin/smoke x_ai --only batch_inference        # one capability
 bin/smoke bedrock_claude_5_sonnet --only streaming_tool_calls --iterations 5
+bin/smoke google --only reasoning_effort      # opt-in: one request per declared reasoning effort level
 bin/smoke anthropic_claude_5_sonnet --record # record hard-oracle passes to model_smoke_results/
 ```
 
@@ -66,6 +67,7 @@ Notes:
 - Explicitly selected models fail (nonzero exit) on SKIP or TIMEOUT; provider sweeps skip providers without credentials.
 - Credentials: ANTHROPIC_API_KEY, OPENAI_API_KEY, OPEN_ROUTER_API_KEY (or OPENROUTER_API_KEY), GOOGLE_AI_API_KEY (or GOOGLE_API_KEY), XAI_API_KEY (or X_AI_API_KEY), AWS credentials plus AWS_REGION for Bedrock.
 - `--record` stores only successful observations from checks with concrete pass criteria in `model_smoke_results/`. It never changes declared capabilities and never records FAIL, NOTE, SKIP, TIMEOUT, or CONSISTENT. A CONSISTENT cell means the provider rejected a claimed-false capability's forced parameter exactly as the manifest declares (agreement with the manifest, not a probe result to record). A later failure does not remove a previously recorded success; withdrawing or acting on evidence is a maintainer decision. Provider documentation and reviewed manifest changes remain authoritative. Commit the updated `model_smoke_results/*.json` files.
+- `--only reasoning_effort` is opt-in and never part of a default run. It sends one request per level in the model's `reasoning_effort_levels`, lists a verdict for each level, and reports SKIP for a model that declares none. It is never recorded: an accepted request shows the provider took the level, not that it honored it.
 - `--stale DAYS` selects models whose positively claimed, recordable capabilities have missing or old successful observations.
 - `bin/smoke --list` prints all model keys. `--format json` emits machine-readable results.
 - `embeddings` selects all embedding models; an exact embedding key (e.g. `bin/smoke open_ai_text_embedding_3_small`) works too.
