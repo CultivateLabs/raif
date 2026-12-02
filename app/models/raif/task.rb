@@ -172,6 +172,7 @@ module Raif
         open_ai_store_responses: self.class.open_ai_store_responses,
         open_router_data_collection: self.class.open_router_data_collection,
         open_router_zdr: self.class.open_router_zdr,
+        reasoning_effort: reasoning_effort_for(llm),
         &streaming_block
       )
 
@@ -417,7 +418,8 @@ module Raif
         stop_sequences: self.class.stop_sequences,
         open_ai_store_responses: self.class.open_ai_store_responses,
         open_router_data_collection: self.class.open_router_data_collection,
-        open_router_zdr: self.class.open_router_zdr
+        open_router_zdr: self.class.open_router_zdr,
+        reasoning_effort: reasoning_effort_for(llm)
       }
     end
 
