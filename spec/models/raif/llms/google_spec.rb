@@ -1472,6 +1472,18 @@ RSpec.describe Raif::Llms::Google, type: :model do
         expect(model_completion.prompt_tokens).to eq(12)
       end
 
+      it "keeps each completion's block reason separate on a shared adapter" do
+        blocked = Raif::ModelCompletion.new(llm_model_key: "google_gemini_3_8_flash", model_api_name: "gemini-3.8-flash")
+        answered = Raif::ModelCompletion.new(llm_model_key: "google_gemini_3_8_flash", model_api_name: "gemini-3.8-flash")
+
+        llm.send(:update_model_completion, blocked, { "promptFeedback" => { "blockReason" => "SAFETY" } })
+        llm.send(:update_model_completion, answered, candidate_body("STOP", parts: text_parts))
+
+        expect { llm.send(:ensure_model_completion_present!, answered) }.not_to raise_error
+        expect { llm.send(:ensure_model_completion_present!, blocked) }
+          .to raise_error(Raif::Errors::RefusalError, /\(prompt blocked: SAFETY\)\z/)
+      end
+
       it "raises RefusalError for a streamed block" do
         stub_stream_generate_content({ "promptFeedback" => { "blockReason" => "OTHER" }, "usageMetadata" => { "promptTokenCount" => 12 } })
 

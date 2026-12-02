@@ -13,7 +13,7 @@ class Raif::Llms::Google < Raif::Llm
   end
 
   def perform_model_completion!(model_completion, &block)
-    @prompt_block_reason = nil
+    model_completion.prompt_block_reason = nil
     # Raif::Llm#chat fills in a default temperature, so clear it to keep the saved row matching the request.
     model_completion.temperature = nil unless supports_temperature?
     params = build_request_parameters(model_completion)
@@ -52,12 +52,12 @@ private
   end
 
   # A blocked prompt has no candidate, so its block reason is kept off response_finish_reason,
-  # where values such as OTHER would read as a candidate finish reason. update_model_completion
-  # records it for this check instead.
+  # where values such as OTHER would read as a candidate finish reason.
   def ensure_model_completion_present!(model_completion)
-    if @prompt_block_reason.present?
+    if model_completion.prompt_block_reason.present?
       raise Raif::Errors::RefusalError,
-        "Model completion #{model_completion.id} was refused by the model (prompt blocked: #{@prompt_block_reason})"
+        "Model completion #{model_completion.id} was refused by the model " \
+          "(prompt blocked: #{model_completion.prompt_block_reason})"
     end
 
     super
@@ -92,7 +92,7 @@ private
   end
 
   def update_model_completion(model_completion, response_json)
-    @prompt_block_reason = prompt_block_reason(response_json)
+    model_completion.prompt_block_reason = prompt_block_reason(response_json)
 
     model_completion.raw_response = if model_completion.response_format_json?
       extract_json_response(response_json)
