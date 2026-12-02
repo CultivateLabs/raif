@@ -277,7 +277,8 @@ provider :anthropic do |p|
       retirement_date: Date.new(2027, 1, 22),
       replacement_key: :anthropic_claude_5_5_opus,
       migration_note: "Claude Opus 5.5 does not claim temperature or forced and required tool choice; " \
-        "passing tool_choice: to it raises Raif::Errors::UnsupportedFeatureError."
+        "passing tool_choice: to it raises Raif::Errors::UnsupportedFeatureError. " \
+        "anthropic_claude_4_6_opus keeps temperature at the same price."
     }
   )
 
