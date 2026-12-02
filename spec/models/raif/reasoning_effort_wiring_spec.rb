@@ -103,6 +103,49 @@ RSpec.describe "Reasoning effort wiring" do
     end
   end
 
+  describe "the Google request, end to end" do
+    let(:base_url) { "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen" }
+    let(:response_body) do
+      {
+        candidates: [{ content: { role: "model", parts: [{ text: "A joke" }] }, finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2, totalTokenCount: 7 }
+      }
+    end
+
+    before do
+      allow(Raif.config).to receive(:llm_api_requests_enabled).and_return(true)
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_hydrogen: :low })
+      allow(Raif.logger).to receive(:warn)
+    end
+
+    it "drops the task's :minimal on Hydrogen, warns once, and sends the host default" do
+      sent = nil
+      stub_request(:post, "#{base_url}:generateContent").to_return do |request|
+        sent = JSON.parse(request.body)
+        { status: 200, headers: { "Content-Type" => "application/json" }, body: response_body.to_json }
+      end
+
+      task = Raif::TestMinimalEffortTask.run(creator: creator, llm_model_key: "google_gemini_4_hydrogen")
+
+      expect(task).to be_completed
+      expect(sent.dig("generationConfig", "thinkingConfig")).to eq("thinkingLevel" => "LOW")
+      expect(Raif.logger).to have_received(:warn).with(/does not accept reasoning effort :minimal/).once
+    end
+
+    it "sends the level on a streaming request" do
+      sent = nil
+      stub_request(:post, "#{base_url}:streamGenerateContent?alt=sse").to_return do |request|
+        sent = JSON.parse(request.body)
+        { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: "data: #{response_body.to_json}\n\n" }
+      end
+
+      task = Raif::TestTask.run(creator: creator, llm_model_key: "google_gemini_4_hydrogen") { |*| }
+
+      expect(task).to be_completed
+      expect(sent.dig("generationConfig", "thinkingConfig")).to eq("thinkingLevel" => "LOW")
+    end
+  end
+
   describe "Raif::Conversation" do
     let(:conversation) { FB.create(:raif_conversation, :with_entries, entries_count: 1, creator: creator, llm_model_key: "google_gemini_4_carbon") }
 
