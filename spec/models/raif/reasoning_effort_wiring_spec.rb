@@ -167,7 +167,9 @@ RSpec.describe "Reasoning effort wiring" do
       stub_raif_conversation(conversation) { |_messages| "Hello" }
       entry = conversation.entries.first
 
-      expect(conversation.prompt_model_for_entry_response(entry: entry)).to be_nil
+      expect do
+        expect(conversation.prompt_model_for_entry_response(entry: entry)).to be_nil
+      end.not_to change(Raif::ModelCompletion, :count)
       expect(entry.reload).to be_failed
     end
   end
