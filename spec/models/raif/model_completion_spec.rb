@@ -989,6 +989,27 @@ RSpec.describe Raif::ModelCompletion, type: :model do
       expect(model_completion.errors[:request_settings].join).to include("open_router_zdr must be true or false")
     end
 
+    it "records reasoning_effort as a lowercase string and reads it back as a symbol" do
+      model_completion.reasoning_effort = "LOW"
+
+      expect(model_completion.request_settings).to eq({ "reasoning_effort" => "low" })
+      expect(model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "clears reasoning_effort when assigned nil" do
+      model_completion.reasoning_effort = :high
+      model_completion.reasoning_effort = nil
+
+      expect(model_completion.request_settings).to eq({})
+    end
+
+    it "rejects a reasoning_effort outside the shared levels" do
+      model_completion.request_settings = { "reasoning_effort" => "extreme" }
+
+      expect(model_completion).not_to be_valid
+      expect(model_completion.errors[:request_settings].join).to include("reasoning_effort must be one of: none, minimal, low, medium, high, xhigh")
+    end
+
     it "rejects an open_router_data_collection outside allow/deny" do
       model_completion.request_settings = { "open_router_data_collection" => "sometimes" }
 
