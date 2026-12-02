@@ -14,13 +14,15 @@ name: PR State
 on:
   workflow_run:
     workflows: [CI, Claude Code Review, PR Events]
-    types: [requested, completed]
+    # A rerun of a CI run raises no `requested`, only `in_progress`.
+    types: [requested, in_progress, completed]
 
 permissions: {}
 
 jobs:
   resolve:
-    # A CI run starting is the "new commit" signal; any other run matters when it ends.
+    # A CI run starting is the "new commit" or rerun signal; any other run matters
+    # only when it ends.
     if: >-
       github.event.workflow_run.event != 'push'
       && (github.event.action == 'completed' || github.event.workflow_run.name == 'CI')
@@ -89,7 +91,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          TRIGGER_WORKFLOW: ${{ github.event.workflow_run.name }}
-          TRIGGER_CONCLUSION: ${{ github.event.action == 'completed' && github.event.workflow_run.conclusion || '' }}
           PR_NUMBER: ${{ needs.resolve.outputs.pr }}
         run: .github/scripts/pr_state.sh "$PR_NUMBER"

@@ -3,8 +3,7 @@
 #
 #   .github/scripts/pr_state.sh <pr-number> [--dry-run]
 #
-# Env: REPO (owner/name), GH_TOKEN. TRIGGER_WORKFLOW and TRIGGER_CONCLUSION name the
-# workflow_run that started this call; they matter only for "Claude Code Review".
+# Env: REPO (owner/name), GH_TOKEN.
 #
 # Every call re-reads everything and writes the full result, so calls that land out
 # of order still leave the right labels. Labels are written with GITHUB_TOKEN, which
@@ -20,8 +19,6 @@ if ! [[ "$pr" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 : "${REPO:?REPO must be set to owner/name}"
-trigger_workflow="${TRIGGER_WORKFLOW:-}"
-trigger_conclusion="${TRIGGER_CONCLUSION:-}"
 
 # GraphQL reports bot logins without the [bot] suffix. A login missing here means
 # its threads do not close the merge gate.
@@ -61,17 +58,19 @@ case "${ci_status}:${ci_conclusion}" in
 esac
 
 # A thread belongs to whoever wrote its first comment; replies are often human.
-threads="$(gh api graphql -F owner="${REPO%/*}" -F repo="${REPO#*/}" -F number="$pr" -f query='
-  query($owner: String!, $repo: String!, $number: Int!) {
+# --paginate follows pageInfo, so a PR with more than 100 threads is read in full.
+threads="$(gh api graphql --paginate -F owner="${REPO%/*}" -F repo="${REPO#*/}" -F number="$pr" -f query='
+  query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
     repository(owner: $owner, name: $repo) {
       pullRequest(number: $number) {
-        reviewThreads(first: 100) {
+        reviewThreads(first: 100, after: $endCursor) {
           nodes { isResolved comments(first: 1) { nodes { author { login } } } }
+          pageInfo { hasNextPage endCursor }
         }
       }
     }
-  }' --jq '[.data.repository.pullRequest.reviewThreads.nodes[]
-            | {resolved: .isResolved, author: .comments.nodes[0].author.login}]')"
+  }' --jq '.data.repository.pullRequest.reviewThreads.nodes[]
+           | {resolved: .isResolved, author: .comments.nodes[0].author.login}' | jq -s '.')"
 
 # Fail closed: an empty read would otherwise count as "no unresolved threads".
 if [[ -z "$threads" ]]; then
@@ -82,18 +81,15 @@ read -r ai_total ai_unresolved < <(jq -r --argjson bots "$ai_reviewers" '
   [.[] | select(.author as $a | $bots | index($a))]
   | "\(length) \([.[] | select(.resolved == false)] | length)"' <<<"$threads")
 
-# ai-review:running is set by claude-code-review.yml when its job starts. Only that
-# run's successful completion takes it off: a crashed review has reviewed nothing,
-# and its inline comments land one at a time while it runs.
-review_finished=false
-[[ "$trigger_workflow" == "Claude Code Review" && "$trigger_conclusion" == "success" ]] && review_finished=true
-
+# claude-code-review.yml owns ai-review:running and puts ai-review:complete on when
+# its review ends. While running is on, inline comments of a review in flight land
+# one at a time, so the family stays as it is.
 ai_label="keep"
-if has_label "ai-review:running" && [[ "$review_finished" == false ]]; then
+if has_label "ai-review:running"; then
   ai_label="keep"
 elif ((ai_unresolved > 0)); then
   ai_label="ai-review:issues-found"
-elif ((ai_total > 0)) || [[ "$review_finished" == true ]] || grep -q '^ai-review:' <<<"$labels"; then
+elif ((ai_total > 0)) || grep -q '^ai-review:' <<<"$labels"; then
   ai_label="ai-review:complete"
 fi
 
@@ -102,7 +98,7 @@ gate_failures=()
 [[ "$review_decision" == "APPROVED" ]] || gate_failures+=("review decision is ${review_decision:-none}")
 [[ "$ci_label" == "ci:passed" ]] || gate_failures+=("CI is ${ci_label:-not reported}")
 ((ai_unresolved == 0)) || gate_failures+=("${ai_unresolved} unresolved AI thread(s)")
-has_label "ai-review:running" && [[ "$review_finished" == false ]] && gate_failures+=("AI review running")
+has_label "ai-review:running" && gate_failures+=("AI review running")
 has_label "hold" && gate_failures+=("hold label")
 has_label "not ready" && gate_failures+=("not ready label")
 

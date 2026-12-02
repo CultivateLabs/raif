@@ -6,8 +6,10 @@
 # hand for one PR:
 #   gh workflow run claude-code-review.yml -f pr_number=<n>
 #
-# The job sets ai-review:running when it starts. pr-state.yml sets the outcome label
-# when this run ends, and finds a dispatched run's PR from its run-name.
+# The job sets ai-review:running when it starts and ai-review:complete when the review
+# ends. pr-state.yml then turns complete into issues-found while an AI thread is
+# unresolved, and finds a dispatched run's PR from its run-name. A workflow run whose
+# job is skipped touches no label.
 name: Claude Code Review
 run-name: "Claude Code Review (#${{ inputs.pr_number || github.event.pull_request.number }})"
 
@@ -53,9 +55,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
+        # Ready to merge comes off here too: a GITHUB_TOKEN label write raises no event,
+        # so pr-state.yml does not run again until this review ends.
         run: |
           gh issue edit "$PR_NUMBER" -R "$REPO" --add-label ai-review:running \
-            --remove-label ai-review:issues-found,ai-review:complete
+            --remove-label "ai-review:issues-found,ai-review:complete,Ready to merge"
 
       - name: Run Claude Code Review
         id: claude-review
@@ -117,6 +121,25 @@ jobs:
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*)"
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
+
+      # The action exits with success, but writes no transcript, when it declines to
+      # run. It declines on a PR that changes this file, because the file must match
+      # the default branch's copy. Only a written transcript means a review happened.
+      # A failed review keeps ai-review:running, because it reviewed nothing.
+      - name: Record the AI review outcome
+        if: steps.claude-review.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
+          TRANSCRIPT: ${{ steps.claude-review.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}
+        run: |
+          if [[ -s "$TRANSCRIPT" ]]; then
+            gh issue edit "$PR_NUMBER" -R "$REPO" --add-label ai-review:complete --remove-label ai-review:running
+          else
+            echo "::warning::The action did not run a review. No outcome label is set."
+            gh issue edit "$PR_NUMBER" -R "$REPO" --remove-label ai-review:running
+          fi
 
       # The action hides Claude's output from the job log, so the transcript is the
       # only complete record of what a run did and which tool calls were denied.
