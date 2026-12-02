@@ -1079,8 +1079,8 @@ RSpec.describe Raif::Llms::Anthropic, type: :model do
     let(:model_completion) do
       Raif::ModelCompletion.new(
         messages: [{ role: "user", content: "Hello" }],
-        llm_model_key: "anthropic_claude_4_5_sonnet",
-        model_api_name: "claude-sonnet-4-5",
+        llm_model_key: "anthropic_claude_4_6_sonnet",
+        model_api_name: "claude-sonnet-4-6",
         temperature: 0.8,
         response_format: "text",
         system_prompt: "You are a helpful assistant"
@@ -1119,12 +1119,12 @@ RSpec.describe Raif::Llms::Anthropic, type: :model do
     end
 
     context "with a json_response_schema and a supporting model" do
-      let(:llm){ Raif.llm(:anthropic_claude_4_5_sonnet) }
+      let(:llm){ Raif.llm(:anthropic_claude_4_6_sonnet) }
       let(:model_completion) do
         Raif::ModelCompletion.new(
           messages: [{ role: "user", content: "Tell me a joke" }],
-          llm_model_key: "anthropic_claude_4_5_sonnet",
-          model_api_name: "claude-sonnet-4-5",
+          llm_model_key: "anthropic_claude_4_6_sonnet",
+          model_api_name: "claude-sonnet-4-6",
           response_format: "json",
           source: test_task
         )
@@ -1298,12 +1298,12 @@ RSpec.describe Raif::Llms::Anthropic, type: :model do
     end
 
     context "with a json_response_schema, a supporting model, AND provider-managed WebSearch" do
-      let(:llm){ Raif.llm(:anthropic_claude_4_5_sonnet) }
+      let(:llm){ Raif.llm(:anthropic_claude_4_6_sonnet) }
       let(:model_completion) do
         Raif::ModelCompletion.new(
           messages: [{ role: "user", content: "Tell me a joke" }],
-          llm_model_key: "anthropic_claude_4_5_sonnet",
-          model_api_name: "claude-sonnet-4-5",
+          llm_model_key: "anthropic_claude_4_6_sonnet",
+          model_api_name: "claude-sonnet-4-6",
           response_format: "json",
           source: test_task,
           available_model_tools: ["Raif::ModelTools::ProviderManaged::WebSearch"]
@@ -1320,12 +1320,12 @@ RSpec.describe Raif::Llms::Anthropic, type: :model do
     end
 
     context "without a json_response_schema on a supporting model" do
-      let(:llm){ Raif.llm(:anthropic_claude_4_5_sonnet) }
+      let(:llm){ Raif.llm(:anthropic_claude_4_6_sonnet) }
       let(:model_completion) do
         Raif::ModelCompletion.new(
           messages: [{ role: "user", content: "Hello" }],
-          llm_model_key: "anthropic_claude_4_5_sonnet",
-          model_api_name: "claude-sonnet-4-5",
+          llm_model_key: "anthropic_claude_4_6_sonnet",
+          model_api_name: "claude-sonnet-4-6",
           response_format: "text"
         )
       end
@@ -1341,8 +1341,8 @@ RSpec.describe Raif::Llms::Anthropic, type: :model do
     let(:model_completion) do
       Raif::ModelCompletion.new(
         messages: [{ role: "user", content: "Hello" }],
-        llm_model_key: "anthropic_claude_4_5_sonnet",
-        model_api_name: "claude-sonnet-4-5",
+        llm_model_key: "anthropic_claude_4_6_sonnet",
+        model_api_name: "claude-sonnet-4-6",
         temperature: 0.8,
         response_format: "text",
         system_prompt: "You are a helpful assistant",
