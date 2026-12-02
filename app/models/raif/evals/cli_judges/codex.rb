@@ -5,7 +5,8 @@ module Raif
     module CliJudges
       class Codex < Base
         NOT_SIGNED_IN = /not logged in|codex login|401|unauthorized|authentication/i
-        RATE_LIMITED = /rate limit|usage limit|quota|429|too many requests/i
+        USAGE_LIMITED = /usage limit|quota|hit your limit/i
+        RATE_LIMITED = /rate limit|429|too many requests/i
         # Features that give the model tools or add their instructions to the prompt.
         DISABLED_FEATURES = %w[apps plugins multi_agent shell_tool unified_exec image_generation browser_use computer_use hooks skill_search].freeze
 
@@ -37,6 +38,7 @@ module Raif
           if completed.nil? || !status.success? || !File.exist?(paths[:output])
             message = events.find { |event| event["type"] == "turn.failed" }&.dig("error", "message").presence ||
               events.reverse.find { |event| event["type"] == "error" }&.dig("message").presence || stderr
+            raise Raif::Errors::CliJudgeUsageLimitError, "codex: #{excerpt(message)}" if message.to_s.match?(USAGE_LIMITED)
             raise Raif::Errors::CliJudgeRateLimitError, "codex: #{excerpt(message)}" if message.to_s.match?(RATE_LIMITED)
             raise Raif::Errors::CliJudgeNotSignedInError,
               "codex is not signed in: run `codex login` (#{excerpt(message)})" if message.to_s.match?(NOT_SIGNED_IN)

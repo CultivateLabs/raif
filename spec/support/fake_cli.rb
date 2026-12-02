@@ -19,6 +19,7 @@ class FakeCli
       : > "$DIR/argv"
       for arg in "$@"; do printf '%s\\0' "$arg" >> "$DIR/argv"; done
       env > "$DIR/env"
+      if [ -f "$DIR/sleep_before_stdin" ]; then sleep "$(cat "$DIR/sleep_before_stdin")"; fi
       cat > "$DIR/stdin"
       prev=""
       for arg in "$@"; do
@@ -39,12 +40,17 @@ class FakeCli
   end
 
   # output_file: what the CLI writes to the path after -o (codex), or nil for no file.
-  def respond(stdout:, stderr: "", exit_status: 0, output_file: nil, sleep_seconds: nil)
+  def respond(stdout:, stderr: "", exit_status: 0, output_file: nil, sleep_seconds: nil, sleep_before_stdin: nil)
     File.write(File.join(dir, "stdout"), stdout)
     File.write(File.join(dir, "stderr"), stderr)
     File.write(File.join(dir, "exit"), exit_status.to_s)
     output_file.nil? ? FileUtils.rm_f(File.join(dir, "output_file")) : File.write(File.join(dir, "output_file"), output_file)
     sleep_seconds.nil? ? FileUtils.rm_f(File.join(dir, "sleep")) : File.write(File.join(dir, "sleep"), sleep_seconds.to_s)
+    if sleep_before_stdin.nil?
+      FileUtils.rm_f(File.join(dir, "sleep_before_stdin"))
+    else
+      File.write(File.join(dir, "sleep_before_stdin"), sleep_before_stdin.to_s)
+    end
   end
 
   def called?

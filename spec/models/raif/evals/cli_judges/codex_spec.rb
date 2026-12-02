@@ -89,8 +89,15 @@ RSpec.describe Raif::Evals::CliJudges::Codex do
     expect_failure(Raif::Errors::CliJudgeNotSignedInError, /codex login/)
   end
 
-  it "retries a rate-limited call" do
+  it "does not retry once the account's usage limit is reached" do
     cli.respond(stdout: stream({ "type" => "turn.failed", "error" => { "message" => "You've hit your usage limit" } }), exit_status: 1)
+    allow(Raif.config).to receive(:llm_request_max_retries).and_return(1)
+
+    expect(expect_failure(Raif::Errors::CliJudgeUsageLimitError).retry_count).to eq(0)
+  end
+
+  it "retries a throttled call" do
+    cli.respond(stdout: stream({ "type" => "turn.failed", "error" => { "message" => "429 Too Many Requests" } }), exit_status: 1)
     allow(Raif.config).to receive(:llm_request_max_retries).and_return(1)
 
     expect(expect_failure(Raif::Errors::CliJudgeRateLimitError).retry_count).to eq(1)

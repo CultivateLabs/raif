@@ -29,9 +29,9 @@ RSpec.describe Raif::Evals::CliJudges::Claude do
     completion
   end
 
-  def run_judge(model_key = :claude_cli_sonnet_5_5)
+  def run_judge(model_key = :claude_cli_sonnet_5_5, content: "Hello there.")
     Raif::Evals::LlmJudges::Binary.run(
-      content_to_judge: "Hello there.",
+      content_to_judge: content,
       criteria: "The content is written in English.",
       llm_model_key: model_key
     )
@@ -90,14 +90,14 @@ RSpec.describe Raif::Evals::CliJudges::Claude do
     cli.respond(stdout: stream(result_event))
     stub_const("ENV", ENV.to_h.merge(
       "ANTHROPIC_API_KEY" => "x", "OPENAI_API_KEY" => "x", "CLAUDECODE" => "1", "CLAUDE_CODE_ENTRYPOINT" => "cli",
-      "GITHUB_TOKEN" => "x", "SOME_SERVICE_SECRET" => "x", "RAIF_KEEP_ME" => "1"
+      "GITHUB_TOKEN" => "x", "SOME_SERVICE_SECRET" => "x", "RAIF_KEEP_ME" => "1", "CLAUDE_CODE_OAUTH_TOKEN" => "x"
     ))
 
     run_judge
 
     expect(cli.env_names).not_to include("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "GITHUB_TOKEN",
       "SOME_SERVICE_SECRET")
-    expect(cli.env_names).to include("RAIF_KEEP_ME", "PATH")
+    expect(cli.env_names).to include("RAIF_KEEP_ME", "PATH", "CLAUDE_CODE_OAUTH_TOKEN")
   end
 
   it "refuses a call whose source is not an LLM judge, before starting the CLI" do
@@ -116,12 +116,20 @@ RSpec.describe Raif::Evals::CliJudges::Claude do
     expect_failure(Raif::Errors::CliJudgeNotSignedInError, /run `claude` and \/login/)
   end
 
-  it "retries a rate-limited call" do
+  it "does not retry once the account's usage limit is reached" do
     limited = stream(
-      { "type" => "rate_limit_event", "rate_limit_info" => { "status" => "rejected" } },
+      { "type" => "rate_limit_event", "rate_limit_info" => { "status" => "rejected", "rateLimitType" => "five_hour" } },
       result_event("is_error" => true, "result" => "You've hit your limit", "structured_output" => nil)
     )
     cli.respond(stdout: limited, exit_status: 1)
+    allow(Raif.config).to receive(:llm_request_max_retries).and_return(1)
+
+    expect(expect_failure(Raif::Errors::CliJudgeUsageLimitError).retry_count).to eq(0)
+  end
+
+  it "retries a throttled call" do
+    cli.respond(stdout: stream(result_event("is_error" => true, "result" => "API Error: 529 Overloaded", "structured_output" => nil)),
+      exit_status: 1)
     allow(Raif.config).to receive(:llm_request_max_retries).and_return(1)
 
     expect(expect_failure(Raif::Errors::CliJudgeRateLimitError).retry_count).to eq(1)
@@ -133,6 +141,17 @@ RSpec.describe Raif::Evals::CliJudges::Claude do
 
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     expect_failure(Raif::Errors::CliJudgeTimeoutError, /timed out after 1s/)
+    expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 10
+  end
+
+  it "times out a CLI that hangs before reading a prompt larger than the pipe buffer" do
+    cli.respond(stdout: stream(result_event), sleep_before_stdin: 30)
+    allow(Raif.config).to receive_messages(evals_cli_judge_timeout: 1, llm_request_max_retries: 0)
+
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    task = run_judge(content: "x" * 200_000)
+    expect(task).to be_failed
+    expect(Raif::ModelCompletion.last.failure_error).to eq("Raif::Errors::CliJudgeTimeoutError")
     expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 10
   end
 

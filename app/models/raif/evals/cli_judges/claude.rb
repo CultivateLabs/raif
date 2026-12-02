@@ -5,7 +5,8 @@ module Raif
     module CliJudges
       class Claude < Base
         NOT_SIGNED_IN = /not logged in|please run \/login|invalid api key|authentication|oauth/i
-        RATE_LIMITED = /rate limit|usage limit|limit reached|overloaded|429/i
+        USAGE_LIMITED = /usage limit|limit reached|hit your limit/i
+        RATE_LIMITED = /rate limit|overloaded|429/i
 
         def self.models
           [
@@ -28,11 +29,13 @@ module Raif
 
           events = json_lines(stdout)
           result = events.reverse.find { |event| event["type"] == "result" }
+          # A rejected rate_limit_event names the account's usage window (five_hour, seven_day, ...).
           rejected = events.any? { |event| event["type"] == "rate_limit_event" && event.dig("rate_limit_info", "status") == "rejected" }
           message = result&.dig("result").presence || stderr
 
           if result.nil? || result["is_error"] || !status.success?
-            raise Raif::Errors::CliJudgeRateLimitError, "claude: #{excerpt(message)}" if rejected || message.to_s.match?(RATE_LIMITED)
+            raise Raif::Errors::CliJudgeUsageLimitError, "claude: #{excerpt(message)}" if rejected || message.to_s.match?(USAGE_LIMITED)
+            raise Raif::Errors::CliJudgeRateLimitError, "claude: #{excerpt(message)}" if message.to_s.match?(RATE_LIMITED)
             if message.to_s.match?(NOT_SIGNED_IN)
               raise Raif::Errors::CliJudgeNotSignedInError,
                 "claude is not signed in: run `claude` and /login (#{excerpt(message)})"

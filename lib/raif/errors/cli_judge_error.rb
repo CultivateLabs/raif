@@ -2,7 +2,6 @@
 
 module Raif
   module Errors
-    # Raised by Raif::Evals::CliJudges adapters.
     class CliJudgeError < StandardError
     end
 
@@ -15,8 +14,12 @@ module Raif
     class CliJudgeNotSignedInError < CliJudgeError
     end
 
-    # Retriable: a usage or rate limit clears on its own.
+    # Retriable: transient throttling or an overloaded provider.
     class CliJudgeRateLimitError < CliJudgeError
+    end
+
+    # Not retriable: the signed-in account's usage allowance is spent, and it resets hours later.
+    class CliJudgeUsageLimitError < CliJudgeError
     end
 
     # Retriable: a hung CLI usually answers on a fresh process.

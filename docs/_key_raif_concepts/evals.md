@@ -1169,8 +1169,8 @@ Things to know before relying on one:
 - **These keys only serve LLM judges.** Any other call on them, including the model under test, raises `Raif::Errors::CliJudgeSourceError`. An eval still measures the production API path.
 - **A CLI judge is a different judge.** `claude_cli_sonnet_5_5` and `anthropic_claude_5_5_sonnet` are different keys, so `evals:compare` treats them as different judges. Re-run the baseline with the CLI judge before comparing against it.
 - **There is no temperature control.** The CLIs do not accept one, so a judge set to temperature 0 can vary more between runs than it does on the API. Check that your judge controls still pass with the CLI judge before you trust its scores.
-- **Rate limits are the account's.** A rate-limited or timed-out call is retried with backoff (`llm_request_max_retries`), and each call is killed after `evals_cli_judge_timeout` seconds (300 by default). With high `evals_concurrency`, expect more retries.
-- **Local machines only.** The CLI must be installed and signed in (`claude` then `/login`, or `codex login`) for the user running the evals. Check that the account's data terms allow the content your evals send.
+- **Limits are the account's.** A throttled or timed-out call is retried with backoff (`llm_request_max_retries`), and each call is killed after `evals_cli_judge_timeout` seconds (300 by default). A call that hits the account's usage limit fails at once with `Raif::Errors::CliJudgeUsageLimitError`, since the limit resets hours later. With high `evals_concurrency`, expect more retries.
+- **Local machines only.** The CLI must be installed and signed in (`claude` then `/login`, or `codex login`) for the user running the evals. `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) is passed through to `claude`. Check that the account's data terms allow the content your evals send.
 
 ## Naming Judge Expectations
 

@@ -16,6 +16,10 @@ module Raif
 
         Result = Struct.new(:data, :prompt_tokens, :completion_tokens, keyword_init: true)
 
+        # The CLI's own login, which a headless or container setup passes in the environment
+        # (`claude setup-token`). Checked before STRIPPED_ENV, which would otherwise match it.
+        KEPT_ENV = ["CLAUDE_CODE_OAUTH_TOKEN"].freeze
+
         # Provider keys would make a CLI bill an API account instead of using its own login, and the
         # variables of a Claude Code session that starts an eval run would make the child join it.
         STRIPPED_ENV = /
@@ -153,17 +157,21 @@ module Raif
           child_env = child_env(env)
           Open3.popen3(child_env, *argv, chdir: dir, pgroup: true, unsetenv_others: true) do |input, output, error, wait|
             readers = [Thread.new { output.read }, Thread.new { error.read }]
+            # Written from a thread so the timeout covers it: a prompt larger than the pipe buffer
+            # blocks the write until the CLI reads, and a CLI that hangs first never does.
+            writer = Thread.new do
+              input.write(stdin) if stdin
+            rescue Errno::EPIPE, IOError
+              nil # the CLI exited or was killed before reading its prompt; its output says why
+            ensure
+              input.close unless input.closed?
+            end
             finished = false
             begin
-              begin
-                input.write(stdin) if stdin
-              rescue Errno::EPIPE
-                nil # the CLI exited before reading its prompt; its output says why
-              end
-              input.close
               finished = wait.join(timeout)
             ensure
               kill_group(wait) unless finished
+              writer.join
             end
             raise Raif::Errors::CliJudgeTimeoutError, "#{argv.first} timed out after #{timeout}s" unless finished
 
@@ -174,7 +182,7 @@ module Raif
         end
 
         def child_env(extra)
-          ENV.to_h.reject { |name, _| name.match?(STRIPPED_ENV) }.merge(extra)
+          ENV.to_h.reject { |name, _| !KEPT_ENV.include?(name) && name.match?(STRIPPED_ENV) }.merge(extra)
         end
 
         def kill_group(wait)
