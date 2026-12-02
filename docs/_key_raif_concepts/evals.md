@@ -1145,6 +1145,33 @@ expect_llm_judge_passes(
 )
 ```
 
+### Judging with a Locally Authenticated CLI
+
+On a developer machine, the judge can run through the `claude` or `codex` command-line tool instead of a provider API key. The CLI uses whatever account it is signed in to, and Raif records the call's tokens with a cost of zero. Turn the keys on in your initializer, or with `RAIF_EVALS_CLI_JUDGES_ENABLED=true`:
+
+```ruby
+Raif.configure do |config|
+  config.evals_cli_judges_enabled = Rails.env.development?
+  config.evals_default_llm_judge_model_key = :claude_cli_sonnet_5_5
+end
+```
+
+| Key | CLI | Model |
+|---|---|---|
+| `claude_cli_opus_5_5` | `claude` 2.1.334 or later | Claude 5.5 Opus |
+| `claude_cli_sonnet_5_5` | `claude` 2.1.334 or later | Claude 5.5 Sonnet |
+| `codex_cli_gpt_6_2_sol` | `codex` 0.172.0 or later | GPT-6.2 Sol |
+
+Each judge call starts a fresh CLI process in an empty temporary directory with the judge's system prompt, its JSON schema as the required output, no tools, and none of the user's settings, hooks, MCP servers or project instructions. Raif removes provider API keys from the process environment, so the CLI uses its own login rather than billing an API key.
+
+Things to know before relying on one:
+
+- **These keys only serve LLM judges.** Any other call on them, including the model under test, raises `Raif::Errors::CliJudgeSourceError`. An eval still measures the production API path.
+- **A CLI judge is a different judge.** `claude_cli_sonnet_5_5` and `anthropic_claude_5_5_sonnet` are different keys, so `evals:compare` treats them as different judges. Re-run the baseline with the CLI judge before comparing against it.
+- **There is no temperature control.** The CLIs do not accept one, so a judge set to temperature 0 can vary more between runs than it does on the API. Check that your judge controls still pass with the CLI judge before you trust its scores.
+- **Rate limits are the account's.** A rate-limited or timed-out call is retried with backoff (`llm_request_max_retries`), and each call is killed after `evals_cli_judge_timeout` seconds (300 by default). With high `evals_concurrency`, expect more retries.
+- **Local machines only.** The CLI must be installed and signed in (`claude` then `/login`, or `codex login`) for the user running the evals. Check that the account's data terms allow the content your evals send.
+
 ## Naming Judge Expectations
 
 A judge expectation's description is derived from its criteria or rubric, which gets unwieldy when the criteria is a paragraph. Pass `label:` to name it explicitly:

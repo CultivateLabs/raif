@@ -32,6 +32,8 @@ module Raif
       :default_embedding_model_key,
       :default_llm_model_key,
       :evals_capture_model_completions,
+      :evals_cli_judge_timeout,
+      :evals_cli_judges_enabled,
       :evals_concurrency,
       :evals_database_suffix,
       :evals_default_llm_judge_model_key,
@@ -145,6 +147,12 @@ module Raif
       # unmanageable for a dataset run. :summary keeps tokens and cost, :none omits the
       # per-call array. Usage totals are identical in all three modes.
       @evals_capture_model_completions = :full
+      # Seconds one CLI judge call may run before its process group is killed. See Raif::Evals::CliJudges.
+      @evals_cli_judge_timeout = 300
+      # Registers the CLI judge model keys (judging through a locally authenticated `claude` or `codex`
+      # CLI). Off by default: they spawn processes on the host and only work where a developer has
+      # signed those CLIs in.
+      @evals_cli_judges_enabled = ENV["RAIF_EVALS_CLI_JUDGES_ENABLED"] == "true"
       # How many eval executions run at once, each in a forked worker process. An eval run is almost
       # entirely waiting on provider responses, so this is the wall clock. Serial by default:
       # raising it needs enough provider rate limit to absorb it. See Raif::Evals::WorkerPool.

@@ -1,0 +1,73 @@
+# frozen_string_literal: true
+
+require "fileutils"
+require "tmpdir"
+
+# A stand-in for a coding-agent CLI. It records its argv, environment and stdin, prints a canned
+# stdout and exits with a canned status. `--version` prints the given version.
+class FakeCli
+  attr_reader :dir
+
+  def initialize(version:)
+    @dir = Dir.mktmpdir("raif-fake-cli")
+    File.write(File.join(dir, "version"), version)
+    respond(stdout: "")
+    File.write(executable, <<~SH)
+      #!/bin/sh
+      DIR="#{dir}"
+      if [ "$1" = "--version" ]; then cat "$DIR/version"; exit 0; fi
+      : > "$DIR/argv"
+      for arg in "$@"; do printf '%s\\0' "$arg" >> "$DIR/argv"; done
+      env > "$DIR/env"
+      cat > "$DIR/stdin"
+      prev=""
+      for arg in "$@"; do
+        if [ "$prev" = "-o" ] && [ -f "$DIR/output_file" ]; then cp "$DIR/output_file" "$arg"; fi
+        if [ "$prev" = "--system-prompt-file" ]; then cp "$arg" "$DIR/system_prompt"; fi
+        prev="$arg"
+      done
+      if [ -f "$DIR/sleep" ]; then sleep "$(cat "$DIR/sleep")"; fi
+      cat "$DIR/stdout"
+      cat "$DIR/stderr" >&2
+      exit "$(cat "$DIR/exit")"
+    SH
+    FileUtils.chmod("+x", executable)
+  end
+
+  def executable
+    File.join(dir, "cli")
+  end
+
+  # output_file: what the CLI writes to the path after -o (codex), or nil for no file.
+  def respond(stdout:, stderr: "", exit_status: 0, output_file: nil, sleep_seconds: nil)
+    File.write(File.join(dir, "stdout"), stdout)
+    File.write(File.join(dir, "stderr"), stderr)
+    File.write(File.join(dir, "exit"), exit_status.to_s)
+    output_file.nil? ? FileUtils.rm_f(File.join(dir, "output_file")) : File.write(File.join(dir, "output_file"), output_file)
+    sleep_seconds.nil? ? FileUtils.rm_f(File.join(dir, "sleep")) : File.write(File.join(dir, "sleep"), sleep_seconds.to_s)
+  end
+
+  def called?
+    File.exist?(File.join(dir, "argv"))
+  end
+
+  def argv
+    File.read(File.join(dir, "argv")).split("\0")
+  end
+
+  def stdin
+    File.read(File.join(dir, "stdin"))
+  end
+
+  def system_prompt
+    File.read(File.join(dir, "system_prompt"))
+  end
+
+  def env_names
+    File.read(File.join(dir, "env")).lines.map { |line| line.split("=", 2).first }
+  end
+
+  def cleanup
+    FileUtils.rm_rf(dir)
+  end
+end
