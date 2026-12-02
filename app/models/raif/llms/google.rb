@@ -13,6 +13,7 @@ class Raif::Llms::Google < Raif::Llm
   end
 
   def perform_model_completion!(model_completion, &block)
+    @prompt_block_reason = nil
     # Raif::Llm#chat fills in a default temperature, so clear it to keep the saved row matching the request.
     model_completion.temperature = nil unless supports_temperature?
     params = build_request_parameters(model_completion)
@@ -39,6 +40,36 @@ class Raif::Llms::Google < Raif::Llm
 
 private
 
+  # Safety and policy stops from https://aistudio.google.com/api-reference/generate-content (FinishReason).
+  def refusal_finish_reasons
+    %w[SAFETY PROHIBITED_CONTENT BLOCKLIST SPII ESCALATION PUP_LIMITED_DISABLED]
+  end
+
+  # TOO_MANY_TOOL_CALLS and MISSING_THOUGHT_SIGNATURE depend on the request, and RECITATION and
+  # LANGUAGE on the prompt, so the same request would most likely stop the same way again.
+  def non_retriable_finish_reasons
+    %w[TOO_MANY_TOOL_CALLS MISSING_THOUGHT_SIGNATURE RECITATION LANGUAGE]
+  end
+
+  # A blocked prompt has no candidate, so its block reason is kept off response_finish_reason,
+  # where values such as OTHER would read as a candidate finish reason. update_model_completion
+  # records it for this check instead.
+  def ensure_model_completion_present!(model_completion)
+    if @prompt_block_reason.present?
+      raise Raif::Errors::RefusalError,
+        "Model completion #{model_completion.id} was refused by the model (prompt blocked: #{@prompt_block_reason})"
+    end
+
+    super
+  end
+
+  # promptFeedback.blockReason means the prompt was blocked before generation. A streamed
+  # response always carries an accumulated candidate, so the test is that no candidate finished.
+  def prompt_block_reason(response_json)
+    block_reason = response_json&.dig("promptFeedback", "blockReason")
+    block_reason if block_reason.present? && response_json.dig("candidates", 0, "finishReason").blank?
+  end
+
   def connection
     @connection ||= Faraday.new(url: API_BASE_URL, request: Raif.default_request_options) do |f|
       f.headers["x-goog-api-key"] = Raif.config.google_api_key
@@ -61,6 +92,8 @@ private
   end
 
   def update_model_completion(model_completion, response_json)
+    @prompt_block_reason = prompt_block_reason(response_json)
+
     model_completion.raw_response = if model_completion.response_format_json?
       extract_json_response(response_json)
     else

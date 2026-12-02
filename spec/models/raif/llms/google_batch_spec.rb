@@ -557,6 +557,37 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       expect(task_failure.raif_model_completion.reload.failed?).to be(true)
     end
 
+    # The prompt-block and finish-reason errors are raised only on the #chat path, so batch
+    # results still apply every entry.
+    it "completes a blocked or refused entry without raising and still applies the rest" do
+      payload = {
+        "inlinedResponses" => [
+          {
+            "metadata" => { "key" => "win" },
+            "response" => { "promptFeedback" => { "blockReason" => "SAFETY" }, "usageMetadata" => { "promptTokenCount" => 5 } }
+          },
+          {
+            "metadata" => { "key" => "lose" },
+            "response" => {
+              "candidates" => [{ "finishReason" => "TOO_MANY_TOOL_CALLS" }],
+              "usageMetadata" => { "promptTokenCount" => 5 }
+            }
+          }
+        ]
+      }
+      batch.update!(provider_response: batch.provider_response.merge("response" => payload))
+
+      expect { llm.fetch_batch_results!(batch) }.not_to raise_error
+
+      blocked_mc = task_success.raif_model_completion.reload
+      expect(blocked_mc.completed?).to be(true)
+      expect(blocked_mc.response_finish_reason).to be_nil
+
+      aborted_mc = task_failure.raif_model_completion.reload
+      expect(aborted_mc.completed?).to be(true)
+      expect(aborted_mc.response_finish_reason).to eq("TOO_MANY_TOOL_CALLS")
+    end
+
     it_behaves_like "a batch provider that preloads inference cost events" do
       let(:stub_successful_batch_results) do
         ->(custom_ids) do
