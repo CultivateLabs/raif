@@ -5,7 +5,8 @@ provider :google do |p|
     models_doc: "https://aistudio.google.com/docs/models",
     pricing: "https://aistudio.google.com/docs/pricing",
     deprecations: "https://aistudio.google.com/docs/deprecations",
-    api_versions: "https://aistudio.google.com/api-reference/api-versions"
+    api_versions: "https://aistudio.google.com/api-reference/api-versions",
+    docs_index: "https://aistudio.google.com/llms.txt"
   )
 
   p.model(
@@ -77,7 +78,7 @@ provider :google do |p|
       followed_by: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -108,7 +109,7 @@ provider :google do |p|
       followed_by: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -137,7 +138,7 @@ provider :google do |p|
       followed_by: { cache_read_per_million: 0.15, input_per_million: 1.5, output_per_million: 7.5 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -164,7 +165,7 @@ provider :google do |p|
       followed_by: { input_per_million: 1.5, output_per_million: 7.5 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -198,7 +199,7 @@ provider :google do |p|
       followed_by: { cache_read_per_million: 0.15, input_per_million: 1.5, output_per_million: 7.5 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -245,7 +246,7 @@ provider :google do |p|
     display_name: "Google Gemini 3.5 Flash-Lite",
     pricing: { cache_read_per_million: 0.03, input_per_million: 0.3, output_per_million: 2.5 },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
