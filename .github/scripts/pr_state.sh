@@ -41,10 +41,16 @@ labels="$(jq -r '.labels[].name' <<<"$pr_json")"
 
 has_label() { grep -qxF "$1" <<<"$labels"; }
 
-# CI: the newest pull_request run of ci.yml at the head commit. A cancelled run with
-# no successor gives no verdict, so it clears the family rather than claim failure.
-ci_run="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${head_sha}&event=pull_request&per_page=1" \
-  --jq '.workflow_runs[0] // {} | "\(.status // "")\t\(.conclusion // "")"')" || {
+# CI: the newest pull_request run of ci.yml at the head commit for this PR. Another PR
+# can share the head commit, so a run that lists this PR wins. A fork's run lists no
+# PR at all, so the newest run that lists none comes next. A cancelled run with no
+# successor gives no verdict, so it clears the family rather than claim failure.
+ci_run="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${head_sha}&event=pull_request&per_page=30" \
+  --jq ".workflow_runs as \$runs
+        | [\$runs[] | select(any(.pull_requests[]; .number == ${pr}))][0]
+          // [\$runs[] | select(.pull_requests | length == 0)][0]
+          // {}
+        | \"\\(.status // \"\")\\t\\(.conclusion // \"\")\"")" || {
   echo "::error::Could not read CI runs for ${head_sha}."
   exit 1
 }
@@ -59,7 +65,10 @@ esac
 
 # A thread belongs to whoever wrote its first comment; replies are often human.
 # --paginate follows pageInfo, so a PR with more than 100 threads is read in full.
-threads="$(gh api graphql --paginate -F owner="${REPO%/*}" -F repo="${REPO#*/}" -F number="$pr" -f query='
+# A failed page must stop the script: `jq -s` turns no input into [], which would
+# count as "no unresolved threads" and open the gate. So the gh status is checked
+# before the pages are joined.
+raw_threads="$(gh api graphql --paginate -F owner="${REPO%/*}" -F repo="${REPO#*/}" -F number="$pr" -f query='
   query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
     repository(owner: $owner, name: $repo) {
       pullRequest(number: $number) {
@@ -70,13 +79,14 @@ threads="$(gh api graphql --paginate -F owner="${REPO%/*}" -F repo="${REPO#*/}" 
       }
     }
   }' --jq '.data.repository.pullRequest.reviewThreads.nodes[]
-           | {resolved: .isResolved, author: .comments.nodes[0].author.login}' | jq -s '.')"
-
-# Fail closed: an empty read would otherwise count as "no unresolved threads".
-if [[ -z "$threads" ]]; then
+           | {resolved: .isResolved, author: .comments.nodes[0].author.login}')" || {
   echo "::error::Could not read review threads for #${pr}."
   exit 1
-fi
+}
+threads="$(jq -s '.' <<<"$raw_threads")" || {
+  echo "::error::Could not parse review threads for #${pr}."
+  exit 1
+}
 read -r ai_total ai_unresolved < <(jq -r --argjson bots "$ai_reviewers" '
   [.[] | select(.author as $a | $bots | index($a))]
   | "\(length) \([.[] | select(.resolved == false)] | length)"' <<<"$threads")
@@ -98,9 +108,6 @@ gate_failures=()
 [[ "$review_decision" == "APPROVED" ]] || gate_failures+=("review decision is ${review_decision:-none}")
 [[ "$ci_label" == "ci:passed" ]] || gate_failures+=("CI is ${ci_label:-not reported}")
 ((ai_unresolved == 0)) || gate_failures+=("${ai_unresolved} unresolved AI thread(s)")
-has_label "ai-review:running" && gate_failures+=("AI review running")
-has_label "hold" && gate_failures+=("hold label")
-has_label "not ready" && gate_failures+=("not ready label")
 
 echo "PR #${pr} at ${head_sha:0:7}: CI ${ci_status:-none}/${ci_conclusion:-none}, AI threads ${ai_unresolved}/${ai_total} unresolved, review ${review_decision:-none}"
 
@@ -129,6 +136,19 @@ set_family() {
 
 set_family "ci:" "$ci_label"
 [[ "$ai_label" != "keep" ]] && set_family "ai-review:" "$ai_label"
+
+# The label checks of the gate use a fresh read. A Claude review that started after
+# the first read deleted Ready to merge and raised no event, so the old snapshot
+# would add it back.
+labels="$(gh pr view "$pr" -R "$REPO" --json labels --jq '.labels[].name')" || {
+  echo "::error::Could not read the labels of PR #${pr}."
+  exit 1
+}
+# Only claude-code-review.yml sets ai-review:running. No workflow can see a Codex
+# review start, so Codex closes the gate only through its unresolved threads.
+has_label "ai-review:running" && gate_failures+=("AI review running")
+has_label "hold" && gate_failures+=("hold label")
+has_label "not ready" && gate_failures+=("not ready label")
 
 if ((${#gate_failures[@]} == 0)); then
   echo "Gate open."

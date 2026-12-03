@@ -32,6 +32,11 @@ jobs:
         (github.event.action != 'unlabeled' || github.event.label.name == 'not ready'))
 
     runs-on: ubuntu-latest
+    # One review per PR at a time. Each run deletes ai-review:running when it ends, so
+    # an overlapping run would open the gate while the other still reviews.
+    concurrency:
+      group: claude-review-${{ inputs.pr_number || github.event.pull_request.number }}
+      cancel-in-progress: false
     permissions:
       # The review only comments. Inline and summary comments need pull-requests
       # and issues write; nothing here commits, so contents stays read-only.

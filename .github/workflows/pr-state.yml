@@ -41,6 +41,7 @@ jobs:
           TITLE: ${{ github.event.workflow_run.display_title }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_EVENT: ${{ github.event.workflow_run.event }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
         run: |
           set -uo pipefail
 
@@ -52,10 +53,20 @@ jobs:
             [[ "$TITLE" =~ \(#([0-9]+)\)$ ]] && pr="${BASH_REMATCH[1]}"
           elif [[ -n "$EVENT_PR" ]]; then
             pr="$EVENT_PR"
+          elif [[ "$WORKFLOW" == "PR Events" && "$TITLE" =~ \(#([0-9]+)\)$ ]]; then
+            # workflow_run lists no PRs for a fork's run. The relay's run-name carries
+            # the PR, and its head commit must match the run's.
+            candidate="${BASH_REMATCH[1]}"
+            candidate_sha="$(gh pr view "$candidate" -R "$REPO" --json headRefOid --jq .headRefOid)" || candidate_sha=""
+            [[ "$candidate_sha" == "$HEAD_SHA" ]] && pr="$candidate"
           else
-            # workflow_run lists no PRs for a fork's run; match the head commit instead.
-            pr="$(gh pr list -R "$REPO" --state open --search "$HEAD_SHA" --json number,headRefOid \
-              --jq "[.[] | select(.headRefOid == \"$HEAD_SHA\") | .number][0] // empty")"
+            # A fork's CI run carries no PR number; match the head commit instead.
+            matches="$(gh pr list -R "$REPO" --state open --search "$HEAD_SHA" --json number,headRefOid \
+              --jq "[.[] | select(.headRefOid == \"$HEAD_SHA\") | .number] | map(tostring) | join(\" \")")"
+            pr="${matches%% *}"
+            if [[ "$matches" == *" "* ]]; then
+              echo "::warning::Open PRs ${matches} share head ${HEAD_SHA}. Only #${pr} is reconciled."
+            fi
           fi
 
           if [[ "$pr" =~ ^[0-9]+$ ]]; then

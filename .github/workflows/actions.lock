@@ -26,8 +26,6 @@ workflows:
     '.github/workflows/pr-events.yml': []
     '.github/workflows/pr-state.yml':
         - 'actions/checkout@v7.0.1'
-    '.github/workflows/verify-lockfile.yml':
-        - 'actions/checkout@v7.0.1'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'

@@ -14,8 +14,9 @@ on:
     types: [submitted, dismissed]
   # GitHub has no workflow trigger for resolving a thread. A reply in the thread is
   # the nearest event; a thread resolved with no reply waits for the next event.
+  # A deleted comment can delete the last unresolved AI thread.
   pull_request_review_comment:
-    types: [created]
+    types: [created, deleted]
 
 permissions: {}
 
