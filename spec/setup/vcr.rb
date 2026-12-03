@@ -9,6 +9,10 @@ VCR_CLIENT_IP_HEADERS = %w[
   Cf-Connecting-Ip True-Client-Ip Fastly-Client-Ip Forwarded
 ].freeze
 
+# OpenRouter generation ids have the form gen-<timestamp>-<suffix>. before_record replaces them
+# with gen-abc123, and spec/vcr_cassettes_spec.rb fails if a cassette holds any other match.
+VCR_OPEN_ROUTER_GENERATION_ID = /\bgen-\w+(?:-\w+)?/
+
 VCR.configure do |config|
   config.cassette_library_dir = "vcr_cassettes"
   config.hook_into :webmock
@@ -110,11 +114,8 @@ VCR.configure do |config|
       end
 
       # For anything with a dash (e.g. chatcmpl-abc123), replace the value with a placeholder
-      ["chatcmpl", "gen"].each do |prefix|
-        body.gsub!(/#{prefix}-[\w\d]+/) do
-          "#{prefix}-abc123"
-        end
-      end
+      body.gsub!(/chatcmpl-[\w\d]+/, "chatcmpl-abc123")
+      body.gsub!(VCR_OPEN_ROUTER_GENERATION_ID, "gen-abc123")
     end
 
     # Scrubbing changes the response body length. Keep Content-Length in sync, otherwise
@@ -129,6 +130,7 @@ VCR.configure do |config|
     interaction.request.headers.delete("X-Api-Key")
     interaction.response.headers.delete("Set-Cookie")
     interaction.response.headers.delete("Request-Id")
+    interaction.response.headers.delete("X-Generation-Id")
     interaction.response.headers.delete("Anthropic-Organization-Id")
     [interaction.request.headers, interaction.response.headers].each do |headers|
       headers.delete_if { |name, _| VCR_CLIENT_IP_HEADERS.any? { |ip_header| name.casecmp?(ip_header) } }

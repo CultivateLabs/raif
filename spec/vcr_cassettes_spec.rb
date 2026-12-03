@@ -49,15 +49,34 @@ RSpec.describe "VCR cassettes" do
     expect(interaction.response.headers.keys).to eq(["Content-Type"])
   end
 
+  it "replaces OpenRouter generation ids and drops their header before recording" do
+    request = VCR::Request.new(:post, "https://openrouter.ai/api/v1/chat/completions", "{}", {})
+    response = VCR::Response.new(
+      VCR::ResponseStatus.new(200, "OK"),
+      { "X-Generation-Id" => ["gen-1700000000-AbCdEfGhIjKlMnOpQrSt"], "Content-Type" => ["application/json"] },
+      '{"id":"gen-1700000000-AbCdEfGhIjKlMnOpQrSt","model":"x"}'
+    )
+    interaction = VCR::HTTPInteraction.new(request, response).hook_aware
+
+    VCR.configuration.invoke_hook(:before_record, interaction, VCR::Cassette.new("vcr_cassettes_spec_hook_check"))
+
+    expect(interaction.response.body).to eq('{"id":"gen-abc123","model":"x"}')
+    expect(interaction.response.headers.keys).to eq(["Content-Type"])
+  end
+
   it "finds a public address that follows a JSON escape" do
     expect(public_ipv4s.call('{"a":"IP:\\n8.8.8.8","b":"<td\\u003e9.9.9.9"}')).to eq(%w[8.8.8.8 9.9.9.9])
+  end
+
+  load_interactions = lambda do |path|
+    YAML.safe_load_file(path, permitted_classes: [Symbol, Time, Date], aliases: true).fetch("http_interactions", [])
   end
 
   cassettes.each do |path|
     name = path.delete_prefix("#{File.expand_path("../vcr_cassettes", __dir__)}/")
 
     it "#{name} records no client IP header or public IP address" do
-      interactions = YAML.safe_load_file(path, permitted_classes: [Symbol, Time, Date], aliases: true).fetch("http_interactions", [])
+      interactions = load_interactions.call(path)
       problems = []
 
       interactions.each_with_index do |interaction, index|
@@ -86,6 +105,27 @@ RSpec.describe "VCR cassettes" do
       end
 
       expect(problems).to be_empty, "Scrub these from #{name} (and add a filter in spec/setup/vcr.rb):\n#{problems.join("\n")}"
+    end
+
+    it "#{name} records no OpenRouter generation id" do
+      interactions = load_interactions.call(path)
+      problems = []
+
+      interactions.each_with_index do |interaction, index|
+        %w[request response].each do |side|
+          (interaction.dig(side, "headers") || {}).each_key do |header|
+            problems << "interaction #{index} #{side} header #{header}" if header.casecmp?("X-Generation-Id")
+          end
+
+          body = interaction.dig(side, "body") || {}
+          text = body["string"] || body["base64_string"]&.unpack1("m")
+          text.to_s.scan(VCR_OPEN_ROUTER_GENERATION_ID).reject { |id| id == "gen-abc123" }.uniq.each do |id|
+            problems << "interaction #{index} #{side} body: #{id}"
+          end
+        end
+      end
+
+      expect(problems).to be_empty, "Scrub these from #{name} (see VCR_OPEN_ROUTER_GENERATION_ID in spec/setup/vcr.rb):\n#{problems.join("\n")}"
     end
   end
 end
