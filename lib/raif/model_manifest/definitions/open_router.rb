@@ -88,8 +88,13 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :active,
-      added_on: Date.new(2026, 10, 14)
+      status: :deprecated,
+      added_on: Date.new(2026, 10, 14),
+      deprecated_on: Date.new(2026, 12, 1),
+      retirement_date: Date.new(2026, 12, 15),
+      replacement_key: :open_router_gemini_4_carbon,
+      migration_note: "Google routes gemini-4-argon to gemini-4-carbon from 2026-12-15. OpenRouter listed no " \
+        "expiration for google/gemini-4-argon on 2026-12-02; Raif removes this key after 2026-12-15."
     }
   )
 
