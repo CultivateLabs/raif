@@ -70,6 +70,10 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
 
   attr_accessor :anthropic_prompt_caching_enabled, :bedrock_prompt_caching_enabled
 
+  # Not persisted. Set by Raif::Llms::Google from the response it is reading, so the check after
+  # the request sees this completion's prompt block and not another request's.
+  attr_accessor :prompt_block_reason
+
   # Every key request_settings may carry, with the provider parameter each one
   # controls. Validated, so the bag stays a declared set rather than a place
   # anything can be stashed. The first three each have a Raif.config default

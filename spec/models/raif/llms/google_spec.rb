@@ -1406,4 +1406,244 @@ RSpec.describe Raif::Llms::Google, type: :model do
       end
     end
   end
+
+  describe "finish reason handling" do
+    let(:stubs) { Faraday::Adapter::Test::Stubs.new }
+    let(:test_connection) do
+      Faraday.new do |builder|
+        builder.adapter :test, stubs
+        builder.request :json
+        builder.response :json
+        builder.response :raise_error
+      end
+    end
+    let(:request_count) { [0] }
+    let(:usage) { { "promptTokenCount" => 12, "candidatesTokenCount" => 4, "totalTokenCount" => 16 } }
+    let(:text_parts) { [{ "text" => "Here is the first part of" }] }
+    let(:tool_call_parts) { [{ "functionCall" => { "name" => "fetch_url", "args" => { "url" => "https://example.com" } } }] }
+
+    before do
+      allow(llm).to receive(:connection).and_return(test_connection)
+      allow(Raif.config).to receive(:llm_request_max_retries).and_return(2)
+    end
+
+    def stub_generate_content(body)
+      stubs.post(%r{models/.*:generateContent}) do |_env|
+        request_count[0] += 1
+        [200, { "Content-Type" => "application/json" }, body]
+      end
+    end
+
+    # The Faraday test adapter does not invoke on_data for a streamed body, so the stub feeds
+    # the SSE events to the request's on_data callback itself.
+    def stub_stream_generate_content(*events)
+      stubs.post(%r{models/.*:streamGenerateContent}) do |env|
+        request_count[0] += 1
+        sse = events.map { |event| "data: #{event.to_json}\r\n\r\n" }.join
+        env.request.on_data.call(sse, sse.bytesize, env)
+        [200, { "Content-Type" => "text/event-stream" }, ""]
+      end
+    end
+
+    def candidate_body(finish_reason, parts: nil, usage_metadata: usage)
+      candidate = { "finishReason" => finish_reason }
+      candidate["content"] = { "parts" => parts, "role" => "model" } if parts
+      { "candidates" => [candidate], "usageMetadata" => usage_metadata }
+    end
+
+    def chat
+      llm.chat(messages: [{ role: "user", content: "Hello" }])
+    end
+
+    context "with a safety or policy finish reason" do
+      it "raises RefusalError on the first attempt for a blank response" do
+        stub_generate_content(candidate_body("SAFETY"))
+
+        expect { chat }.to raise_error(Raif::Errors::RefusalError, /\(finish reason: SAFETY\)\z/)
+
+        expect(request_count[0]).to eq(1)
+        model_completion = Raif::ModelCompletion.last
+        expect(model_completion).to be_failed
+        expect(model_completion.retry_count).to eq(0)
+        expect(model_completion.failure_error).to eq("Raif::Errors::RefusalError")
+        expect(model_completion.response_finish_reason).to eq("SAFETY")
+      end
+
+      it "raises RefusalError rather than completing with partial text" do
+        stub_generate_content(candidate_body("PROHIBITED_CONTENT", parts: text_parts))
+
+        expect { chat }.to raise_error(Raif::Errors::RefusalError, /\(finish reason: PROHIBITED_CONTENT\)\z/)
+
+        expect(Raif::ModelCompletion.last).to be_failed
+      end
+
+      it "raises RefusalError for a response holding only tool calls" do
+        stub_generate_content(candidate_body("SAFETY", parts: tool_call_parts))
+
+        expect { chat }.to raise_error(Raif::Errors::RefusalError)
+        expect(Raif::ModelCompletion.last.response_tool_calls).to be_present
+      end
+
+      %w[BLOCKLIST SPII ESCALATION PUP_LIMITED_DISABLED].each do |finish_reason|
+        it "raises RefusalError for #{finish_reason}" do
+          stub_generate_content(candidate_body(finish_reason))
+
+          expect { chat }.to raise_error(Raif::Errors::RefusalError, /\(finish reason: #{finish_reason}\)\z/)
+          expect(request_count[0]).to eq(1)
+        end
+      end
+    end
+
+    context "when the prompt is blocked before generation" do
+      it "raises RefusalError naming the block reason and leaves the finish reason blank" do
+        stub_generate_content({ "promptFeedback" => { "blockReason" => "OTHER" }, "usageMetadata" => { "promptTokenCount" => 12 } })
+
+        expect { chat }.to raise_error(Raif::Errors::RefusalError, /\(prompt blocked: OTHER\)\z/)
+
+        expect(request_count[0]).to eq(1)
+        model_completion = Raif::ModelCompletion.last
+        expect(model_completion).to be_failed
+        expect(model_completion.response_finish_reason).to be_nil
+        expect(model_completion.prompt_tokens).to eq(12)
+      end
+
+      it "keeps each completion's block reason separate on a shared adapter" do
+        blocked = Raif::ModelCompletion.new(llm_model_key: "google_gemini_3_8_flash", model_api_name: "gemini-3.8-flash")
+        answered = Raif::ModelCompletion.new(llm_model_key: "google_gemini_3_8_flash", model_api_name: "gemini-3.8-flash")
+
+        llm.send(:update_model_completion, blocked, { "promptFeedback" => { "blockReason" => "SAFETY" } })
+        llm.send(:update_model_completion, answered, candidate_body("STOP", parts: text_parts))
+
+        expect { llm.send(:ensure_model_completion_present!, answered) }.not_to raise_error
+        expect { llm.send(:ensure_model_completion_present!, blocked) }
+          .to raise_error(Raif::Errors::RefusalError, /\(prompt blocked: SAFETY\)\z/)
+      end
+
+      it "raises RefusalError for a streamed block" do
+        stub_stream_generate_content({ "promptFeedback" => { "blockReason" => "OTHER" }, "usageMetadata" => { "promptTokenCount" => 12 } })
+
+        expect { llm.chat(messages: [{ role: "user", content: "Hello" }]) { |*| } }
+          .to raise_error(Raif::Errors::RefusalError, /\(prompt blocked: OTHER\)\z/)
+
+        expect(request_count[0]).to eq(1)
+        model_completion = Raif::ModelCompletion.last
+        expect(model_completion).to be_failed
+        expect(model_completion.response_finish_reason).to be_nil
+      end
+    end
+
+    context "with a finish reason a retry will not change" do
+      it "raises AbortedResponseError and keeps the partial output" do
+        stub_generate_content(candidate_body("RECITATION", parts: text_parts))
+
+        expect { chat }.to raise_error(Raif::Errors::AbortedResponseError, /\(finish reason: RECITATION\)\z/)
+
+        expect(request_count[0]).to eq(1)
+        model_completion = Raif::ModelCompletion.last
+        expect(model_completion).to be_failed
+        expect(model_completion.failure_error).to eq("Raif::Errors::AbortedResponseError")
+        expect(model_completion.response_finish_reason).to eq("RECITATION")
+        expect(model_completion.raw_response).to eq("Here is the first part of")
+        expect(model_completion.response_array).to eq(text_parts)
+      end
+
+      it "raises AbortedResponseError for a response holding only tool calls" do
+        stub_generate_content(candidate_body("TOO_MANY_TOOL_CALLS", parts: tool_call_parts))
+
+        expect { chat }.to raise_error(Raif::Errors::AbortedResponseError)
+        expect(Raif::ModelCompletion.last.response_tool_calls).to be_present
+      end
+
+      %w[TOO_MANY_TOOL_CALLS MISSING_THOUGHT_SIGNATURE LANGUAGE].each do |finish_reason|
+        it "raises AbortedResponseError for a blank #{finish_reason} on the first attempt" do
+          stub_generate_content(candidate_body(finish_reason))
+
+          expect { chat }.to raise_error(Raif::Errors::AbortedResponseError, /\(finish reason: #{finish_reason}\)\z/)
+
+          expect(request_count[0]).to eq(1)
+          expect(Raif::ModelCompletion.last.retry_count).to eq(0)
+        end
+      end
+
+      it "keeps the finish reason and thinking tokens of a blank streamed TOO_MANY_TOOL_CALLS" do
+        stub_stream_generate_content(
+          candidate_body(
+            "TOO_MANY_TOOL_CALLS",
+            parts: [{ "text" => "" }],
+            usage_metadata: { "promptTokenCount" => 30, "thoughtsTokenCount" => 250, "totalTokenCount" => 280 }
+          )
+        )
+
+        expect { llm.chat(messages: [{ role: "user", content: "Hello" }]) { |*| } }
+          .to raise_error(Raif::Errors::AbortedResponseError)
+
+        expect(request_count[0]).to eq(1)
+        model_completion = Raif::ModelCompletion.last
+        expect(model_completion).to be_failed
+        expect(model_completion.retry_count).to eq(0)
+        expect(model_completion.response_finish_reason).to eq("TOO_MANY_TOOL_CALLS")
+        expect(model_completion.prompt_tokens).to eq(30)
+        expect(model_completion.completion_tokens).to eq(250)
+      end
+    end
+
+    context "when a stream ends in a refusal after partial text" do
+      before do
+        allow(Raif.config).to receive(:streaming_update_chunk_size_threshold).and_return(5)
+      end
+
+      it "passes the partial deltas to the block before raising RefusalError" do
+        stub_stream_generate_content(
+          { "candidates" => [{ "content" => { "parts" => [{ "text" => "Here is the first part of" }], "role" => "model" } }] },
+          candidate_body("SAFETY", parts: [{ "text" => "" }])
+        )
+        deltas = []
+
+        expect do
+          llm.chat(messages: [{ role: "user", content: "Hello" }]) { |_model_completion, delta, _event| deltas << delta }
+        end.to raise_error(Raif::Errors::RefusalError)
+
+        expect(deltas).to eq(["Here is the first part of"])
+        expect(Raif::ModelCompletion.last.raw_response).to eq("Here is the first part of")
+      end
+    end
+
+    context "with finish reasons that are unchanged" do
+      it "retries a blank OTHER as a blank response" do
+        stub_generate_content(candidate_body("OTHER"))
+
+        expect { chat }.to raise_error(Raif::Errors::BlankResponseError, /\(finish reason: OTHER\)\z/)
+        expect(request_count[0]).to eq(3)
+      end
+
+      it "completes partial text with OTHER" do
+        stub_generate_content(candidate_body("OTHER", parts: text_parts))
+
+        model_completion = chat
+
+        expect(model_completion).to be_completed
+        expect(model_completion.raw_response).to eq("Here is the first part of")
+        expect(model_completion.response_finish_reason).to eq("OTHER")
+      end
+
+      it "retries a blank MALFORMED_FUNCTION_CALL as a blank response" do
+        stub_generate_content(candidate_body("MALFORMED_FUNCTION_CALL"))
+
+        expect { chat }.to raise_error(Raif::Errors::BlankResponseError)
+        expect(request_count[0]).to eq(3)
+      end
+    end
+  end
+
+  describe "#derive_completion_tokens" do
+    it "counts thinking tokens when Google reports no visible output tokens" do
+      response_json = { "usageMetadata" => { "promptTokenCount" => 30, "thoughtsTokenCount" => 250 } }
+
+      expect(llm.send(:derive_completion_tokens, response_json)).to eq(250)
+    end
+
+    it "returns nil when Google reports neither count" do
+      expect(llm.send(:derive_completion_tokens, { "usageMetadata" => { "promptTokenCount" => 30 } })).to be_nil
+    end
+  end
 end

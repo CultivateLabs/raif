@@ -358,6 +358,90 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
       end
     end
 
+    context "when the finish reason is content_filter" do
+      let(:stubs) { Faraday::Adapter::Test::Stubs.new }
+      let(:test_connection) do
+        Faraday.new do |builder|
+          builder.adapter :test, stubs
+          builder.request :json
+          builder.response :json
+          builder.response :raise_error
+        end
+      end
+      let(:request_count) { [0] }
+
+      before do
+        allow(llm).to receive(:connection).and_return(test_connection)
+        allow(Raif.config).to receive(:llm_request_max_retries).and_return(2)
+      end
+
+      def stub_completion(content)
+        stubs.post("chat/completions") do |_env|
+          request_count[0] += 1
+          [
+            200,
+            { "Content-Type" => "application/json" },
+            {
+              "id" => "gen-filtered",
+              "choices" => [{
+                "index" => 0,
+                "message" => { "role" => "assistant", "content" => content },
+                "finish_reason" => "content_filter",
+                "native_finish_reason" => "SAFETY"
+              }],
+              "usage" => { "prompt_tokens" => 12, "completion_tokens" => 3, "total_tokens" => 15 }
+            }
+          ]
+        end
+      end
+
+      it "raises RefusalError on the first attempt for a blank response" do
+        stub_completion(nil)
+
+        expect do
+          llm.chat(messages: [{ role: "user", content: "Hello" }])
+        end.to raise_error(Raif::Errors::RefusalError, /\(finish reason: content_filter\)\z/)
+
+        expect(request_count[0]).to eq(1)
+        model_completion = Raif::ModelCompletion.last
+        expect(model_completion).to be_failed
+        expect(model_completion.retry_count).to eq(0)
+      end
+
+      it "raises RefusalError rather than completing with partial text" do
+        stub_completion("Here is the first part of")
+
+        expect do
+          llm.chat(messages: [{ role: "user", content: "Hello" }])
+        end.to raise_error(Raif::Errors::RefusalError)
+
+        expect(request_count[0]).to eq(1)
+        expect(Raif::ModelCompletion.last.raw_response).to eq("Here is the first part of")
+      end
+
+      it "raises RefusalError after the partial deltas of a streamed response" do
+        allow(Raif.config).to receive(:streaming_update_chunk_size_threshold).and_return(5)
+        events = [
+          { "id" => "gen-filtered", "choices" => [{ "index" => 0, "delta" => { "content" => "Here is the first part of" } }] },
+          { "id" => "gen-filtered", "choices" => [{ "index" => 0, "delta" => {}, "finish_reason" => "content_filter" }] }
+        ]
+        stubs.post("chat/completions") do |env|
+          request_count[0] += 1
+          sse = events.map { |event| "data: #{event.to_json}\r\n\r\n" }.join + "data: [DONE]\r\n\r\n"
+          env.request.on_data.call(sse, sse.bytesize, env)
+          [200, { "Content-Type" => "text/event-stream" }, ""]
+        end
+        deltas = []
+
+        expect do
+          llm.chat(messages: [{ role: "user", content: "Hello" }]) { |_model_completion, delta, _event| deltas << delta }
+        end.to raise_error(Raif::Errors::RefusalError)
+
+        expect(request_count[0]).to eq(1)
+        expect(deltas).to eq(["Here is the first part of"])
+      end
+    end
+
     context "errors" do
       let(:stubs) { Faraday::Adapter::Test::Stubs.new }
       let(:test_connection) do

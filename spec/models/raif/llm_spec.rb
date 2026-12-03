@@ -626,6 +626,54 @@ RSpec.describe Raif::Llm, type: :model do
     end
   end
 
+  describe "non-retriable finish reasons" do
+    let(:halting_llm_class) do
+      Class.new(Raif::Llm) do
+        attr_reader :attempts
+
+        def perform_model_completion!(model_completion)
+          @attempts = @attempts.to_i + 1
+          model_completion.update!(raw_response: "Partial answer", response_finish_reason: "HALTED")
+          model_completion
+        end
+
+      private
+
+        def non_retriable_finish_reasons
+          ["HALTED"]
+        end
+      end
+    end
+
+    let(:llm) { halting_llm_class.new(key: :test_halting_llm, api_name: "test_halting_api") }
+
+    before do
+      allow(Raif.config).to receive(:llm_api_requests_enabled).and_return(true)
+      allow(Raif.config).to receive(:llm_request_max_retries).and_return(2)
+      allow(Raif.config).to receive(:llm_request_retriable_exceptions).and_call_original
+      Raif.register_llm(halting_llm_class, { key: :test_halting_llm, api_name: "test_halting_api" })
+    end
+
+    after do
+      Raif.llm_registry.delete(:test_halting_llm)
+    end
+
+    it "raises AbortedResponseError without retrying, even when the response has text" do
+      expect do
+        llm.chat(messages: [{ role: "user", content: "Hello" }])
+      end.to raise_error(Raif::Errors::AbortedResponseError, /\(finish reason: HALTED\)\z/)
+
+      expect(llm.attempts).to eq(1)
+      model_completion = Raif::ModelCompletion.last
+      expect(model_completion).to be_failed
+      expect(model_completion.raw_response).to eq("Partial answer")
+    end
+
+    it "is not a default retriable exception" do
+      expect(Raif::Configuration.new.llm_request_retriable_exceptions).not_to include(Raif::Errors::AbortedResponseError)
+    end
+  end
+
   describe "#retriable_exceptions" do
     it "returns the configured retriable exceptions by default" do
       llm = Raif::Llms::TestLlm.new(key: :raif_test_llm, api_name: "test_api")
