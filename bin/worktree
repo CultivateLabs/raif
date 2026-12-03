@@ -1,0 +1,591 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# bin/worktree - give a git worktree its own dev environment, so the specs and
+# the dummy app's `bin/rails server` run there beside the main checkout without
+# sharing a database or a port with it.
+#
+# Usage:
+#   bin/worktree add <branch> [--base <ref>] [--path <dir>] [--no-setup]
+#   bin/worktree setup [<worktree-path>] [--fresh]
+#   bin/worktree env [<worktree-path>]
+#   bin/worktree teardown [<worktree-path>] [--remove]
+#   bin/worktree prune
+#   bin/worktree list
+#
+# Each worktree's development and test databases are loaded from its own
+# spec/dummy/db/schema.rb. The dummy app has no seeds, so this takes seconds.
+
+require "digest"
+require "fileutils"
+require "json"
+require "open3"
+require "shellwords"
+require "socket"
+
+class WorktreeError < StandardError; end
+
+STATE_DIR = File.join(ENV.fetch("XDG_STATE_HOME", File.expand_path("~/.local/state")), "raif-worktrees")
+REGISTRY_PATH = File.join(STATE_DIR, "registry.json")
+
+PORT_BASE = 3300
+MAX_SLOTS = 50
+
+# Postgres truncates identifiers past 63 bytes. The longest name built from the
+# prefix is a forked eval worker's database, <prefix>_raif_evals_<n>.
+DB_PREFIX_MAX = 63 - "_raif_evals_99".length
+
+ENVRC_HEADER = "# Rebuilt by `bin/worktree setup` and `bin/worktree env` from the main checkout's .envrc.local. Edit that file instead."
+ENVRC_MARKER = "# --- bin/worktree: per-worktree isolation ---"
+
+# Either variable would win over RAIF_DB_PREFIX.
+DATABASE_URL_VARS = ["DATABASE_URL", "PRIMARY_DATABASE_URL"].freeze
+
+# A worktree gets the main checkout's .envrc when it has one. It is gitignored,
+# so a worktree has none of its own, and direnv would never load .envrc.local.
+FALLBACK_ENVRC = "[[ -f .envrc.local ]] && source_env .envrc.local\n"
+
+# --- pure helpers -----------------------------------------------------------
+
+def slugify(text)
+  text.downcase.gsub(/[^a-z0-9]+/, "_").gsub(/_+/, "_").delete_prefix("_").delete_suffix("_")
+end
+
+def db_prefix_for(path)
+  digest = Digest::SHA256.hexdigest(path)[0, 6]
+  stem = slugify(File.basename(path))[0, DB_PREFIX_MAX - "raifwt__".length - digest.length].delete_suffix("_")
+  "raifwt_#{stem}_#{digest}"
+end
+
+def isolation_env(slot:, db_prefix:)
+  {
+    "PORT" => (PORT_BASE + slot).to_s,
+    # spec/dummy/config/database.yml reads this. A name of its own, not
+    # DB_PREFIX, so a shell inside a Rails app's worktree cannot redirect raif.
+    "RAIF_DB_PREFIX" => db_prefix,
+    "RAIF_WORKTREE" => "1"
+  }
+end
+
+# The main checkout's .envrc.local carries the developer's own per-machine
+# settings, so the worktree's whole file is rebuilt from it, and the isolation
+# block, loaded last, wins.
+def render_envrc_local(main_content, env)
+  base = main_content.to_s.split(ENVRC_MARKER).first.to_s.sub(ENVRC_HEADER, "").strip
+  block = (env.map { |key, value| "export #{key}=#{Shellwords.escape(value)}" } + ["unset #{DATABASE_URL_VARS.join(" ")}"]).join("\n")
+  [ENVRC_HEADER, base, ENVRC_MARKER, block].reject(&:empty?).join("\n\n") + "\n"
+end
+
+def next_free_slot(taken)
+  slot = (1..MAX_SLOTS).find { |candidate| !taken.include?(candidate) }
+  raise WorktreeError, "All #{MAX_SLOTS} worktree slots are in use." unless slot
+
+  slot
+end
+
+# --- shelling out -----------------------------------------------------------
+
+def run!(*cmd, chdir: Dir.pwd, env: {}, quiet: false)
+  puts "  $ #{cmd.join(" ")}" unless quiet
+  raise WorktreeError, "Cannot run #{cmd.first}: #{chdir} does not exist." unless File.directory?(chdir)
+
+  out, status = begin
+    Open3.capture2e(env, *cmd, chdir: chdir)
+  rescue Errno::ENOENT
+    raise WorktreeError, "#{cmd.first} is not on PATH (#{ENV.fetch("PATH")})."
+  end
+  raise WorktreeError, "Failed: #{cmd.join(" ")}\n#{out.strip}" unless status.success?
+
+  out
+end
+
+def capture(*cmd, chdir: Dir.pwd)
+  out, status = Open3.capture2e(*cmd, chdir: chdir)
+  [out.strip, status.success?]
+end
+
+def command?(name)
+  system("command -v #{Shellwords.escape(name)} >/dev/null 2>&1")
+end
+
+def git(*args, chdir:)
+  run!("git", *args, chdir: chdir, quiet: true).strip
+end
+
+# No -h: psql and dropdb use the same libpq defaults (socket or PGHOST) that
+# Rails uses, because database.yml names no host. -X skips ~/.psqlrc, and
+# stderr stays out of the result, so the output is only the query's rows.
+def psql_value(sql)
+  cmd = ["psql", "-X", "-d", "postgres", "-Atc", sql]
+  out, err, status = begin
+    Open3.capture3(*cmd)
+  rescue Errno::ENOENT
+    raise WorktreeError, "psql is not on PATH (#{ENV.fetch("PATH")})."
+  end
+  raise WorktreeError, "Failed: #{cmd.join(" ")}\n#{err.strip}" unless status.success?
+
+  out.strip
+end
+
+def database_exists?(name)
+  out = psql_value("SELECT 1 FROM pg_database WHERE datname = '#{name}'")
+  raise WorktreeError, "Unexpected psql output for #{name}: #{out.inspect}" unless ["1", ""].include?(out)
+
+  out == "1"
+end
+
+def port_free?(port)
+  TCPServer.new("127.0.0.1", port).close
+  true
+rescue Errno::EADDRINUSE, Errno::EACCES
+  false
+end
+
+# --- repo layout ------------------------------------------------------------
+
+def worktree_root(path)
+  out, ok = capture("git", "rev-parse", "--show-toplevel", chdir: path)
+  raise WorktreeError, "#{path} is not inside a git checkout." unless ok
+
+  File.realpath(out)
+end
+
+def main_checkout(path)
+  common = git("rev-parse", "--path-format=absolute", "--git-common-dir", chdir: path)
+  File.dirname(common)
+end
+
+def linked_worktree!(path)
+  root = worktree_root(path)
+  raise WorktreeError, "#{root} is the main checkout, not a linked worktree." if root == main_checkout(root)
+
+  root
+end
+
+# --- registry ---------------------------------------------------------------
+
+def with_registry
+  FileUtils.mkdir_p(STATE_DIR)
+  File.open(REGISTRY_PATH, File::RDWR | File::CREAT, 0o644) do |file|
+    file.flock(File::LOCK_EX)
+    raw = file.read
+    registry = raw.strip.empty? ? {} : JSON.parse(raw)
+    result = yield registry
+    file.rewind
+    file.truncate(0)
+    file.write(JSON.pretty_generate(registry))
+    result
+  end
+end
+
+def allocate(registry, path)
+  entry = registry[path]
+  return entry if entry
+
+  taken_slots = registry.values.map { |e| e["slot"] }
+  slot = next_free_slot(taken_slots)
+  slot = next_free_slot(taken_slots << slot) until port_free?(PORT_BASE + slot)
+
+  registry[path] = { "slot" => slot, "db_prefix" => db_prefix_for(path) }
+end
+
+# --- setup steps ------------------------------------------------------------
+
+def write_envrc(root, main, env)
+  main_envrc_local = File.join(main, ".envrc.local")
+  content = render_envrc_local(File.exist?(main_envrc_local) ? File.read(main_envrc_local) : "", env)
+  envrc_local = File.join(root, ".envrc.local")
+  # A symlink would carry the write back into the main checkout's file.
+  File.delete(envrc_local) if File.symlink?(envrc_local)
+  File.write(envrc_local, content)
+
+  envrc = File.join(root, ".envrc")
+  return if File.exist?(envrc) || File.symlink?(envrc)
+
+  main_envrc = File.join(main, ".envrc")
+  main_content = File.exist?(main_envrc) ? File.read(main_envrc) : ""
+  # The copied file may source .envrc.local early, or only name it in a
+  # comment, so the isolation block is always loaded again at the end, where
+  # it wins. Sourcing it twice does no harm.
+  File.write(envrc, "#{main_content.rstrip}\n\n#{FALLBACK_ENVRC}".lstrip)
+  # Only an .envrc this run wrote is approved here. An existing one is the
+  # developer's to approve.
+  run!("direnv", "allow", root, quiet: true) if command?("direnv")
+end
+
+LOCAL_FILES = [
+  [".claude", "settings.local.json"]
+].freeze
+
+def copy_local_files(root, main)
+  LOCAL_FILES.each do |dir, pattern|
+    Dir.glob(File.join(main, dir, pattern)).each do |source|
+      target = File.join(root, dir, File.basename(source))
+      next if File.exist?(target)
+
+      FileUtils.mkdir_p(File.dirname(target))
+      FileUtils.cp(source, target)
+    end
+  end
+end
+
+def js_dependencies_match?(root, main)
+  %w[package.json yarn.lock].all? do |name|
+    File.exist?(File.join(main, name)) && File.read(File.join(root, name)) == File.read(File.join(main, name))
+  end
+end
+
+# A symlinked node_modules is only right while the branch's JS dependencies
+# match the main checkout's, so a branch that changes them gets its own install.
+def link_node_modules(root, main)
+  target = File.join(root, "node_modules")
+  source = File.join(main, "node_modules")
+  if js_dependencies_match?(root, main) && File.directory?(source)
+    return if File.symlink?(target) && File.readlink(target) == source
+
+    FileUtils.rm_rf(target)
+    File.symlink(source, target)
+    puts "node_modules: linked to #{main}"
+  else
+    FileUtils.rm_f(target) if File.symlink?(target)
+    puts "node_modules: no matching node_modules in main, installing"
+    run!("yarn", "install", "--frozen-lockfile", chdir: root)
+  end
+end
+
+def rails_env(root, env, rails_env_name)
+  {
+    "BUNDLE_GEMFILE" => File.join(root, "Gemfile"),
+    # Values inherited from the caller's shell must not point schema:load at
+    # another database or another schema file.
+    "SCHEMA" => File.join(root, "spec", "dummy", "db", "schema.rb"),
+    "SCHEMA_FORMAT" => "ruby",
+    # db:migrate would re-annotate models, rewriting tracked files under
+    # whoever works in the checkout.
+    "ANNOTATERB_SKIP_ON_DB_TASKS" => "1",
+    # In development, db:create and db:schema:load also act on the test
+    # database. Each environment gets its own run below.
+    "SKIP_TEST_DATABASE" => "1",
+    "RAILS_ENV" => rails_env_name,
+    "RACK_ENV" => rails_env_name
+  }.merge(DATABASE_URL_VARS.to_h { |name| [name, nil] }).merge(env)
+end
+
+# db:schema:load drops every table first, so setup works out which database
+# each environment resolves to before it loads anything. It evaluates
+# database.yml the way Rails does, without booting the app, which connects to
+# a database that does not exist yet.
+RESOLVE_DATABASE = <<~'RUBY'
+  require "erb"
+  require "yaml"
+  config = YAML.safe_load(ERB.new(File.read("spec/dummy/config/database.yml")).result, aliases: true)
+  puts "DB=#{config.dig(ARGV[0], "database")}"
+RUBY
+
+def verify_database_target!(root, renv, rails_env_name, expected)
+  out = run!("ruby", "-e", RESOLVE_DATABASE, rails_env_name, chdir: root, env: renv, quiet: true)
+  target = out[/^DB=(.*)$/, 1].to_s
+  return if target == expected
+
+  raise WorktreeError, "Refusing to load a schema: #{rails_env_name} resolves to #{target.inspect}, not #{expected}."
+end
+
+def verify_database_targets!(root, env)
+  targets = worktree_database_names(env.fetch("RAIF_DB_PREFIX"))
+  verify_database_target!(root, rails_env(root, env, "development"), "development", targets["development"])
+  verify_database_target!(root, rails_env(root, env, "test"), "test", targets["test"])
+end
+
+def worktree_database_names(prefix)
+  { "development" => "#{prefix}_development", "test" => "#{prefix}_test" }
+end
+
+def drop_databases(names)
+  names.each { |name| run!("dropdb", "--if-exists", "--force", name) }
+end
+
+# db:migrate would also dump spec/dummy/db/schema.rb, rewriting a tracked file
+# under whoever works in the checkout, so the dump goes to tmp/.
+def migrate_env(root, renv)
+  FileUtils.mkdir_p(File.join(root, "tmp"))
+  renv.merge("SCHEMA" => File.join(root, "tmp", "worktree_schema_dump.rb"))
+end
+
+# A migration the developer has not committed yet would be applied without its
+# schema.rb change, so setup leaves that case to them.
+def local_migrations?(root)
+  out, = capture("git", "status", "--porcelain", "--untracked-files=all", "--", ":(glob)**/db/migrate/**", chdir: root)
+  !out.empty?
+end
+
+def prepare_databases(root, env, fresh: false)
+  targets = worktree_database_names(env.fetch("RAIF_DB_PREFIX"))
+  dev = rails_env(root, env, "development")
+  test = rails_env(root, env, "test")
+
+  _, bundled = Open3.capture2e(dev, "bundle", "check", chdir: root)
+  run!("bundle", "install", chdir: root, env: dev) unless bundled.success?
+
+  drop_databases([targets["development"]]) if fresh
+  if database_exists?(targets["development"])
+    if local_migrations?(root)
+      puts "Dev DB: migrate skipped. db/migrate has uncommitted changes, so run `bin/rails app:db:migrate` yourself."
+    else
+      run!("bin/rails", "app:db:migrate", chdir: root, env: migrate_env(root, dev))
+    end
+  else
+    run!("bin/rails", "app:db:create", "app:db:schema:load", chdir: root, env: dev)
+  end
+
+  # The test database holds nothing worth keeping, so it always matches the schema.
+  drop_databases([targets["test"]])
+  run!("bin/rails", "app:db:create", "app:db:schema:load", chdir: root, env: test)
+end
+
+# --- commands ---------------------------------------------------------------
+
+# Returns nil without yielding when wait is false and another process holds the lock.
+def with_lock(name, waiting: nil, wait: true)
+  FileUtils.mkdir_p(File.join(STATE_DIR, "locks"))
+  File.open(File.join(STATE_DIR, "locks", "#{name}.lock"), File::RDWR | File::CREAT) do |lock|
+    unless lock.flock(File::LOCK_EX | File::LOCK_NB)
+      return unless wait
+
+      puts waiting if waiting
+      lock.flock(File::LOCK_EX)
+    end
+    yield
+  end
+end
+
+# Setup can start from several places for one checkout (a terminal app's hook,
+# an agent, a person), so a second run waits for the first instead of racing it
+# for the same databases.
+def with_setup_lock(root, &)
+  with_lock(Digest::SHA256.hexdigest(root)[0, 16], waiting: "Setup is already running for #{root}; waiting for it", &)
+end
+
+# The target check runs before anything is written, so a checkout whose
+# database.yml ignores RAIF_DB_PREFIX gets no slot, no .envrc.local and no
+# node_modules.
+def prepare_env(root, main)
+  existing = with_registry { |registry| registry[root] }
+  verify_database_targets!(root, "RAIF_DB_PREFIX" => existing ? existing["db_prefix"] : db_prefix_for(root))
+  entry = with_registry { |registry| allocate(registry, root) }
+  env = isolation_env(slot: entry["slot"], db_prefix: entry["db_prefix"])
+  write_envrc(root, main, env)
+  copy_local_files(root, main)
+  [entry, env]
+end
+
+def cmd_setup(args)
+  fresh = args.delete("--fresh")
+  root = linked_worktree!(args.first || Dir.pwd)
+  main = main_checkout(root)
+  prune_missing
+
+  with_setup_lock(root) do
+    puts "Setting up #{root}"
+    _, env = prepare_env(root, main)
+    prepare_databases(root, env, fresh: fresh)
+    link_node_modules(root, main)
+    print_ready(env)
+  end
+end
+
+# Prints the isolation variables as KEY=VALUE lines for a process that starts
+# without direnv, such as an agent a terminal app launches directly.
+def cmd_env(args)
+  root = linked_worktree!(args.first || Dir.pwd)
+  stdout = $stdout
+  $stdout = $stderr
+  _, env = with_setup_lock(root) { prepare_env(root, main_checkout(root)) }
+  $stdout = stdout
+  set = DATABASE_URL_VARS.select { |name| ENV.key?(name) }
+  warn "#{set.join(" and ")} is set and would win over RAIF_DB_PREFIX: unset it in the process you start." if set.any?
+  env.each { |key, value| puts "#{key}=#{value}" }
+end
+
+def print_ready(env)
+  puts
+  puts "Ready  http://localhost:#{env["PORT"]} (bin/rails server)"
+  puts "DB     #{env["RAIF_DB_PREFIX"]}_development, #{env["RAIF_DB_PREFIX"]}_test"
+end
+
+# The two databases setup creates, parallel test databases (_test2, _test-2)
+# and `raif evals` databases (_raif_evals, _raif_evals_2, ...). Only these
+# suffixes match, because another worktree's prefix can start with this one:
+# raifwt_foo_abc123 is a prefix of raifwt_foo_abc123_x_def456. The prefix holds
+# only [a-z0-9_], so it is safe in the regex.
+def worktree_databases(prefix)
+  pattern = "^#{prefix}_(development|test(-?[0-9]+)?|raif_evals(_[0-9]+)?)$"
+  psql_value("SELECT datname FROM pg_database WHERE datname ~ '#{pattern}'").lines.map(&:strip).reject(&:empty?)
+end
+
+# The slot is released only after its databases are gone, so a failed run
+# leaves the entry for the next attempt instead of orphaning the databases.
+def release(root, entry)
+  names = worktree_databases(entry["db_prefix"])
+  drop_databases(names)
+  with_registry { |registry| registry.delete(root) }
+  dropped = names.empty? ? "found no #{entry["db_prefix"]}_* databases on this Postgres server" : "dropped #{names.join(", ")}"
+  puts "Released slot #{entry["slot"]}, #{dropped}"
+end
+
+# Most ways to delete a worktree (`git worktree remove`, rm, a terminal app)
+# run no hook, so every setup releases the environments whose checkout is gone.
+def prune_missing
+  missing = with_registry { |registry| registry.reject { |path, _| File.exist?(path) } }
+  missing.each_key do |path|
+    # A setup at the same path may start between the snapshot and the release,
+    # so the check runs again under that setup's lock.
+    with_setup_lock(path) do
+      entry = with_registry { |registry| registry[path] }
+      release(path, entry) if entry && !File.exist?(path)
+    end
+  end
+end
+
+def cmd_teardown(args)
+  remove = args.delete("--remove")
+  target = File.expand_path(args.first || Dir.pwd)
+  root = File.exist?(target) ? linked_worktree!(target) : target
+
+  # git refuses to remove a dirty checkout, which must then keep its databases.
+  if remove && File.exist?(root)
+    main = main_checkout(root)
+    run!("git", "worktree", "remove", root, chdir: main)
+    # The default target is the current directory, which no longer exists.
+    Dir.chdir(main)
+    puts "Removed worktree #{root}"
+  end
+
+  with_setup_lock(root) do
+    entry = with_registry { |registry| registry[root] }
+    if entry
+      release(root, entry)
+    else
+      puts "No registered environment for #{root}"
+    end
+  end
+end
+
+def cmd_add(args)
+  base = nil
+  path = nil
+  setup = true
+  branch = nil
+  until args.empty?
+    arg = args.shift
+    case arg
+    when "--base" then base = args.shift
+    when "--path" then path = args.shift
+    when "--no-setup" then setup = false
+    else branch = arg
+    end
+  end
+  raise WorktreeError, "Usage: bin/worktree add <branch> [--base <ref>] [--path <dir>] [--no-setup]" unless branch
+
+  main = main_checkout(Dir.pwd)
+  default_root = ENV.fetch("RAIF_WORKTREE_ROOT", File.join(File.dirname(main), "#{File.basename(main)}-worktrees"))
+  path = File.expand_path(path || File.join(default_root, branch.tr("/", "-")))
+
+  local = capture("git", "show-ref", "--verify", "--quiet", "refs/heads/#{branch}", chdir: main).last
+  # A local branch needs nothing from origin, so `add` for one works offline.
+  run!("git", "fetch", "origin", chdir: main, quiet: true) unless base || local
+  remote = !local && capture("git", "show-ref", "--verify", "--quiet", "refs/remotes/origin/#{branch}", chdir: main).last
+  if local
+    run!("git", "worktree", "add", path, branch, chdir: main)
+  elsif remote
+    # Named in full, so another remote with the same branch cannot win.
+    run!("git", "worktree", "add", "--track", "-b", branch, path, "origin/#{branch}", chdir: main)
+  else
+    base ||= "origin/main"
+    run!("git", "worktree", "add", "--no-track", "-b", branch, path, base, chdir: main)
+  end
+
+  cmd_setup([path]) if setup
+  puts "Path   #{path}"
+end
+
+def cmd_prune(_args)
+  prune_missing
+  puts "Pruned environments whose checkout is gone."
+end
+
+def cmd_list(_args)
+  registry = with_registry(&:dup)
+  if registry.empty?
+    puts "No worktree environments."
+    return
+  end
+
+  registry.sort_by { |_, e| e["slot"] }.each do |path, entry|
+    state = File.exist?(path) ? "" : "  (checkout missing: `bin/worktree prune` releases it)"
+    puts format("%-3d port %-5d %s%s", entry["slot"], PORT_BASE + entry["slot"], path, state)
+  end
+end
+
+USAGE = <<~TEXT
+  bin/worktree - an isolated dev environment for each git worktree.
+
+  Commands:
+    add <branch> [--base <ref>] [--path <dir>] [--no-setup]
+                       Create a worktree (from origin/main unless the branch
+                       exists) under $RAIF_WORKTREE_ROOT, then run setup
+    setup [<path>] [--fresh]
+                       Give a worktree its own port, development and test
+                       databases (loaded from its schema.rb), node_modules,
+                       and .envrc.local (rebuilt from the main checkout's
+                       .envrc.local on each run). Safe to re-run.
+                       --fresh rebuilds the development database
+    env [<path>]       Allocate the worktree's environment, write its
+                       .envrc.local, and print the isolation variables as
+                       KEY=VALUE lines. The process you start must also
+                       unset DATABASE_URL and PRIMARY_DATABASE_URL. Like
+                       setup, it evaluates the checkout's database.yml
+                       (ERB included), so run it only for a trusted branch
+    teardown [<path>] [--remove]
+                       Drop its databases, free its slot, and with --remove
+                       also delete the checkout
+    prune              Tear down every environment whose checkout is gone
+                       (setup also does this first)
+    list               Show every worktree environment
+
+  Environment:
+    RAIF_WORKTREE_ROOT Where `add` puts checkouts
+    XDG_STATE_HOME     The registry is at $XDG_STATE_HOME/raif-worktrees/
+                       (default ~/.local/state/raif-worktrees/)
+TEXT
+
+COMMANDS = {
+  "add" => method(:cmd_add),
+  "setup" => method(:cmd_setup),
+  "env" => method(:cmd_env),
+  "teardown" => method(:cmd_teardown),
+  "prune" => method(:cmd_prune),
+  "list" => method(:cmd_list)
+}.freeze
+
+if $PROGRAM_NAME == __FILE__
+  args = ARGV.dup
+  command = args.shift
+
+  if command.nil? || ["-h", "--help", "help"].include?(command)
+    puts USAGE
+    exit 0
+  end
+
+  handler = COMMANDS[command]
+  unless handler
+    warn "Unknown command #{command.inspect}\n\n#{USAGE}"
+    exit 1
+  end
+
+  begin
+    handler.call(args)
+  rescue WorktreeError => e
+    warn e.message
+    exit 1
+  end
+end

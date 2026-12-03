@@ -3,13 +3,14 @@ default: &default
   encoding: unicode
   pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
 
+# bin/worktree sets RAIF_DB_PREFIX so each git worktree gets its own databases.
 development:
   <<: *default
-  database: raif_dummy_development
+  database: <%= ENV.fetch("RAIF_DB_PREFIX", "raif_dummy") %>_development
 
 test:
   <<: *default
-  database: raif_dummy_test
+  database: <%= ENV.fetch("RAIF_DB_PREFIX", "raif_dummy") %>_test
 
 development_mysql: &mysql
   adapter: mysql2

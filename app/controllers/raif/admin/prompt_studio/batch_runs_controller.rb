@@ -17,15 +17,16 @@ module Raif
             return
           end
 
-          available_keys = Raif.available_llm_keys.map(&:to_s)
+          model_keys = Raif.available_llm_keys(eval_judges: false).map(&:to_s)
+          judge_keys = Raif.available_llm_keys.map(&:to_s)
 
-          unless params[:llm_model_key].present? && available_keys.include?(params[:llm_model_key])
+          unless params[:llm_model_key].present? && model_keys.include?(params[:llm_model_key])
             redirect_to raif.admin_prompt_studio_tasks_path(task_type: params[:task_type]),
               alert: t("raif.admin.prompt_studio.tasks.rerun.invalid_model")
             return
           end
 
-          if params[:judge_type].present? && params[:judge_llm_model_key].present? && !available_keys.include?(params[:judge_llm_model_key])
+          if params[:judge_type].present? && params[:judge_llm_model_key].present? && !judge_keys.include?(params[:judge_llm_model_key])
             redirect_to raif.admin_prompt_studio_tasks_path(task_type: params[:task_type]),
               alert: t("raif.admin.prompt_studio.tasks.rerun.invalid_model")
             return

@@ -655,13 +655,13 @@ provider :open_ai do |p|
       status: :deprecated,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
-      replacement_key: :open_ai_responses_gpt_5_6_sol,
-      migration_note: "Use the matching Chat Completions or Responses endpoint for gpt-5.6-sol. " \
-        "Its Chat Completions endpoint does not claim tool calls; use open_ai_responses_gpt_5_6_sol for tools."
+      replacement_key: :open_ai_responses_gpt_6_2_sol,
+      migration_note: "Use the matching Chat Completions or Responses endpoint for gpt-6.2-sol. " \
+        "Its Chat Completions endpoint does not claim tool calls; use open_ai_responses_gpt_6_2_sol for tools."
     },
     endpoints: {
       completions: {
-        lifecycle: { replacement_key: :open_ai_gpt_5_6_sol },
+        lifecycle: { replacement_key: :open_ai_gpt_6_2_sol },
         capabilities: {
           temperature: false,
           structured_outputs: true,
@@ -778,13 +778,13 @@ provider :open_ai do |p|
       status: :deprecated,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
-      replacement_key: :open_ai_responses_gpt_5_6_terra,
-      migration_note: "Use the matching Chat Completions or Responses endpoint for gpt-5.6-terra. " \
-        "Its Chat Completions endpoint does not claim tool calls; use open_ai_responses_gpt_5_6_terra for tools."
+      replacement_key: :open_ai_responses_gpt_6_1_terra,
+      migration_note: "Use the matching Chat Completions or Responses endpoint for gpt-6.1-terra. " \
+        "Its Chat Completions endpoint does not claim tool calls; use open_ai_responses_gpt_6_1_terra for tools."
     },
     endpoints: {
       completions: {
-        lifecycle: { replacement_key: :open_ai_gpt_5_6_terra },
+        lifecycle: { replacement_key: :open_ai_gpt_6_1_terra },
         capabilities: {
           temperature: false,
           structured_outputs: true,
@@ -821,13 +821,13 @@ provider :open_ai do |p|
       status: :deprecated,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
-      replacement_key: :open_ai_responses_gpt_5_6_luna,
-      migration_note: "Use the matching Chat Completions or Responses endpoint for gpt-5.6-luna. " \
-        "Its Chat Completions endpoint does not claim tool calls; use open_ai_responses_gpt_5_6_luna for tools."
+      replacement_key: :open_ai_responses_gpt_6_luna,
+      migration_note: "Use the matching Chat Completions or Responses endpoint for gpt-6-luna. " \
+        "Its Chat Completions endpoint does not claim tool calls; use open_ai_responses_gpt_6_luna for tools."
     },
     endpoints: {
       completions: {
-        lifecycle: { replacement_key: :open_ai_gpt_5_6_luna },
+        lifecycle: { replacement_key: :open_ai_gpt_6_luna },
         capabilities: {
           temperature: false,
           structured_outputs: true,
@@ -1156,13 +1156,13 @@ provider :open_ai do |p|
       status: :deprecated,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
-      replacement_key: :open_ai_responses_gpt_5_6_sol,
-      migration_note: "Use the matching Chat Completions or Responses endpoint for gpt-5.6-sol. " \
-        "Its Chat Completions endpoint does not claim tool calls; use open_ai_responses_gpt_5_6_sol for tools."
+      replacement_key: :open_ai_responses_gpt_6_2_sol,
+      migration_note: "Use the matching Chat Completions or Responses endpoint for gpt-6.2-sol. " \
+        "Its Chat Completions endpoint does not claim tool calls; use open_ai_responses_gpt_6_2_sol for tools."
     },
     endpoints: {
       completions: {
-        lifecycle: { replacement_key: :open_ai_gpt_5_6_sol },
+        lifecycle: { replacement_key: :open_ai_gpt_6_2_sol },
         capabilities: {
           temperature: false,
           structured_outputs: true,
@@ -1312,8 +1312,8 @@ provider :open_ai do |p|
       status: :deprecated,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
-      replacement_key: :open_ai_responses_gpt_5_6_sol,
-      migration_note: "Use gpt-5.6-sol on the Responses API with reasoning.mode set to pro."
+      replacement_key: :open_ai_responses_gpt_6_2_sol,
+      migration_note: "Use gpt-6.2-sol on the Responses API with reasoning.mode set to pro."
     },
     endpoints: {
       responses: {
@@ -1341,8 +1341,8 @@ provider :open_ai do |p|
       status: :deprecated,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
-      replacement_key: :open_ai_responses_gpt_5_6_sol,
-      migration_note: "Use gpt-5.6-sol on the Responses API with reasoning.mode set to pro."
+      replacement_key: :open_ai_responses_gpt_6_2_sol,
+      migration_note: "Use gpt-6.2-sol on the Responses API with reasoning.mode set to pro."
     },
     endpoints: {
       responses: {

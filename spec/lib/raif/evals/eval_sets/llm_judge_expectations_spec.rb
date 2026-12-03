@@ -70,6 +70,15 @@ RSpec.describe Raif::Evals::EvalSets::LlmJudgeExpectations do
       expect(result.error_message).to eq("Llm model key is not included in the list")
     end
 
+    it "carries the model call's failure in the error message when the judge's call fails" do
+      stub_raif_task(Raif::Evals::LlmJudges::Binary) { |_messages, _model_completion| raise "provider is down" }
+
+      result = eval_set.expect_llm_judge_passes("test output", criteria: "Must be polite", llm_judge_model_key: :raif_test_llm)
+
+      expect(result.failed?).to eq(true)
+      expect(result.error_message).to eq("LLM judge failed: RuntimeError: provider is down")
+    end
+
     it "prints low confidence warning when confidence is low" do
       stub_raif_task(Raif::Evals::LlmJudges::Binary) do |_messages, _model_completion|
         { passes: true, reasoning: "ok", confidence: 0.3 }.to_json

@@ -273,7 +273,13 @@ provider :anthropic do |p|
       provider_managed_tools: %i[web_search code_execution]
     },
     lifecycle: {
-      status: :active
+      status: :deprecated,
+      deprecated_on: Date.new(2026, 11, 23),
+      retirement_date: Date.new(2027, 1, 22),
+      replacement_key: :anthropic_claude_5_5_opus,
+      migration_note: "Claude Opus 5.5 does not claim temperature or forced and required tool choice; " \
+        "passing tool_choice: to it raises Raif::Errors::UnsupportedFeatureError. " \
+        "anthropic_claude_4_6_opus keeps temperature at the same price."
     }
   )
 
@@ -294,12 +300,12 @@ provider :anthropic do |p|
       provider_managed_tools: %i[web_search code_execution]
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 9, 30),
       retirement_date: Date.new(2026, 11, 30),
       replacement_key: :anthropic_claude_5_5_sonnet,
-      migration_note: "Claude Sonnet 5.5 does not claim temperature or forced and required tool choice; " \
-        "passing tool_choice: to it raises Raif::Errors::UnsupportedFeatureError."
+      migration_note: "Retired by Anthropic on 2026-11-30. Claude Sonnet 5.5 does not claim temperature or forced and " \
+        "required tool choice; passing tool_choice: to it raises Raif::Errors::UnsupportedFeatureError."
     }
   )
 
