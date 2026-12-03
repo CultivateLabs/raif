@@ -7,12 +7,12 @@ http_interactions:
       encoding: UTF-8
       string: '{"model":"meta-llama/llama-3.1-8b-instruct","messages":[{"role":"user","content":[{"type":"text","text":"Can
         you you tell me a joke? Respond in JSON format. Include nothing outside of
-        the JSON."}]}],"provider":{"data_collection":"deny"},"temperature":0.7,"max_tokens":null,"response_format":{"type":"json_object"}}'
+        the JSON."}]}],"provider":{"data_collection":"deny"},"max_tokens":null,"response_format":{"type":"json_object"}}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.13.1
+      - Faraday v2.15.1
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -25,7 +25,7 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Wed, 16 Jul 2025 13:55:33 GMT
+      - Thu, 03 Dec 2026 21:49:11 GMT
       Content-Type:
       - application/json
       Transfer-Encoding:
@@ -34,8 +34,10 @@ http_interactions:
       - keep-alive
       Access-Control-Allow-Origin:
       - "*"
-      Vary:
-      - Accept-Encoding
+      Access-Control-Expose-Headers:
+      - WWW-Authenticate,PAYMENT-REQUIRED,Payment-Receipt,PAYMENT-RESPONSE,Location,X-Generation-Id,x-openrouter-error-origin,x-openrouter-error-tool,X-Provider-Name,request-id,x-openrouter-subscription-passthrough,anthropic-ratelimit-unified-status,Retry-After,cf-ray
+      X-Openrouter-Release:
+      - api;2723e6f2-c644-4f7a-a2b8-56f67d50f184
       Permissions-Policy:
       - payment=(self "https://checkout.stripe.com" "https://connect-js.stripe.com"
         "https://js.stripe.com" "https://*.js.stripe.com" "https://hooks.stripe.com")
@@ -46,11 +48,12 @@ http_interactions:
       Server:
       - cloudflare
       Cf-Ray:
-      - 9601ff711b91708f-ATL
+      - a645c798a80f22d5-ORD
+      Alt-Svc:
+      - h3=":443"; ma=86400
     body:
       encoding: ASCII-8BIT
-      string: "\n         \n{\"id\":\"gen-abc123\",\"provider\":\"Lambda\",\"model\":\"meta-llama/llama-3.1-8b-instruct\",\"object\":\"chat.completion\",\"created\":1752674132,\"choices\":[{\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"{\\n
-        \ \\\"joke\\\": \\\"Why don't scientists trust atoms?\\\",\\n  \\\"answer\\\":
-        \\\"Because they make up everything!\\\"\\n}\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":55,\"completion_tokens\":27,\"total_tokens\":82,\"prompt_tokens_details\":null}}"
-  recorded_at: Wed, 16 Jul 2025 13:55:33 GMT
-recorded_with: VCR 6.3.1
+      string: !binary |-
+        CiAgICAgICAgIAp7ImlkIjoiZ2VuLWFiYzEyMyIsIm9iamVjdCI6ImNoYXQuY29tcGxldGlvbiIsImNyZWF0ZWQiOjE3OTYzMzQ1NDksIm1vZGVsIjoibWV0YS1sbGFtYS9sbGFtYS0zLjEtOGItaW5zdHJ1Y3QiLCJwcm92aWRlciI6IkNvcmVXZWF2ZSIsInN5c3RlbV9maW5nZXJwcmludCI6InZsbG0tMC4yMi4xLmRldjArZzBiM2JhODhmMS5kMjAyNjA1MjktMjVjN2ZiYzAiLCJzZXJ2aWNlX3RpZXIiOm51bGwsImNob2ljZXMiOlt7ImluZGV4IjowLCJsb2dwcm9icyI6bnVsbCwiZmluaXNoX3JlYXNvbiI6InN0b3AiLCJuYXRpdmVfZmluaXNoX3JlYXNvbiI6InN0b3AiLCJtZXNzYWdlIjp7InJvbGUiOiJhc3Npc3RhbnQiLCJjb250ZW50Ijoie1wiam9rZVwiOiBcIkEgbWFuIHdhbGtlZCBpbnRvIGEgbGlicmFyeSBhbmQgYXNrZWQgdGhlIGxpYnJhcmlhbiwgJ0RvIHlvdSBoYXZlIGFueSBib29rcyBvbiBQYXZsb3YncyBkb2dzIGFuZCBTY2hyw7ZkaW5nZXIncyBjYXQ/JyBUaGUgbGlicmFyaWFuIHJlcGxpZWQsICdJdCByaW5ncyBhIGJlbGwsIGJ1dCBJJ20gbm90IHN1cmUgaWYgaXQncyBoZXJlIG9yIG5vdC4nXCJ9IiwicmVmdXNhbCI6bnVsbCwicmVhc29uaW5nIjpudWxsfX1dLCJ1c2FnZSI6eyJwcm9tcHRfdG9rZW5zIjo1NSwiY29tcGxldGlvbl90b2tlbnMiOjYwLCJ0b3RhbF90b2tlbnMiOjExNSwiY29zdCI6MC4wMDAwMjUzLCJpc19ieW9rIjpmYWxzZSwicHJvbXB0X3Rva2Vuc19kZXRhaWxzIjp7ImNhY2hlZF90b2tlbnMiOjAsImNhY2hlX3dyaXRlX3Rva2VucyI6MCwiYXVkaW9fdG9rZW5zIjowLCJ2aWRlb190b2tlbnMiOjB9LCJjb3N0X2RldGFpbHMiOnsidXBzdHJlYW1faW5mZXJlbmNlX2Nvc3QiOjAuMDAwMDI1MywidXBzdHJlYW1faW5mZXJlbmNlX3Byb21wdF9jb3N0IjowLjAwMDAxMjEsInVwc3RyZWFtX2luZmVyZW5jZV9jb21wbGV0aW9uc19jb3N0IjowLjAwMDAxMzJ9LCJjb21wbGV0aW9uX3Rva2Vuc19kZXRhaWxzIjp7InJlYXNvbmluZ190b2tlbnMiOjAsImltYWdlX3Rva2VucyI6MCwiYXVkaW9fdG9rZW5zIjowfX19
+  recorded_at: Thu, 03 Dec 2026 21:49:11 GMT
+recorded_with: VCR 6.4.1

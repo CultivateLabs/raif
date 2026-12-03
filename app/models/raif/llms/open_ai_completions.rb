@@ -18,7 +18,8 @@ private
       model: api_name,
       messages: chat_completions_messages(model_completion, system_prompt: format_system_prompt(model_completion))
     }
-    parameters[:temperature] = model_completion.temperature.to_f if supports_temperature?
+    temperature = request_temperature(model_completion)
+    parameters[:temperature] = temperature unless temperature.nil?
 
     apply_chat_completions_tool_parameters!(parameters, model_completion)
     apply_chat_completions_streaming_parameters!(parameters, model_completion)

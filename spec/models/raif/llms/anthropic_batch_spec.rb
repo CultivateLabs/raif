@@ -122,6 +122,27 @@ RSpec.describe Raif::Llms::Anthropic, "batch inference" do
       end
     end
 
+    it "leaves the temperature out for a completion that has none, and sends an explicit 0.0" do
+      task1.raif_model_completion.update_column(:temperature, nil)
+      task2.raif_model_completion.update_column(:temperature, 0.0)
+
+      sent_body = nil
+      stub_request(:post, "https://api.anthropic.com/v1/messages/batches").to_return do |request|
+        sent_body = JSON.parse(request.body)
+        {
+          status: 200,
+          headers: { "Content-Type" => "application/json" },
+          body: { id: "msgbatch_temp", processing_status: "in_progress", request_counts: {} }.to_json
+        }
+      end
+
+      llm.submit_batch!(batch)
+
+      temperatures = sent_body["requests"].to_h { |r| [r["custom_id"], r["params"].fetch("temperature", :omitted)] }
+      expect(temperatures).to eq("task_1" => :omitted, "task_2" => 0.0)
+      expect(task1.raif_model_completion.reload.temperature).to be_nil
+    end
+
     context "when the model does not accept a temperature" do
       let(:llm) { Raif.llm(:anthropic_claude_5_5_haiku) }
       let(:batch) do

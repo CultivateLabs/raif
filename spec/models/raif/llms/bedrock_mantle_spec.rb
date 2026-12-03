@@ -105,9 +105,9 @@ RSpec.describe Raif::Llms::BedrockMantle, type: :model do
       expect(llm.send(:build_request_parameters, completion)).not_to have_key(:temperature)
     end
 
-    it "sends the default temperature when the completion has none" do
+    it "leaves the temperature out when nothing sets one" do
       completion.temperature = nil
-      expect(llm.send(:build_request_parameters, completion)[:temperature]).to eq(llm.default_temperature)
+      expect(llm.send(:build_request_parameters, completion)).not_to have_key(:temperature)
     end
 
     it "falls back to json_object when structured outputs are unsupported" do

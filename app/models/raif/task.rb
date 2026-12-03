@@ -57,8 +57,6 @@ module Raif
     include Raif::Concerns::JsonSchemaDefinition
     include Raif::Concerns::RunWith
 
-    llm_temperature 0.7
-
     belongs_to :creator, polymorphic: true, optional: true
     belongs_to :source, polymorphic: true, optional: true
 
