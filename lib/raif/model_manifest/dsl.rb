@@ -56,6 +56,7 @@ module Raif
             normalized[key] = normalized.fetch(:native_tool_use, false) unless normalized.key?(key)
           end
           OPTIONAL_CAPABILITY_KEYS.each { |key| normalized[key] = false unless normalized.key?(key) }
+          LIST_CAPABILITY_KEYS.each { |key| normalized[key] = Array(normalized[key]).map(&:to_sym) }
 
           deep_freeze(normalized)
         end

@@ -161,6 +161,53 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       end
     end
 
+    context "with reasoning effort" do
+      let(:llm) { Raif.llm(:google_gemini_4_carbon) }
+      let(:batch) do
+        FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_carbon", model_api_name: "gemini-4-carbon")
+      end
+      let!(:task1) { nil }
+      let!(:task2) { nil }
+
+      def submitted_thinking_configs
+        sent_body = nil
+        stub_request(:post, "#{base_url}/models/gemini-4-carbon:batchGenerateContent").to_return do |request|
+          sent_body = JSON.parse(request.body)
+          {
+            status: 200,
+            headers: { "Content-Type" => "application/json" },
+            body: { name: "batches/op_carbon", metadata: { state: "JOB_STATE_PENDING" }, done: false }.to_json
+          }
+        end
+
+        llm.submit_batch!(batch)
+        sent_body.dig("batch", "input_config", "requests", "requests").map { |r| r.dig("request", "generationConfig", "thinkingConfig") }
+      end
+
+      def build_task(custom_id)
+        Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: custom_id, creator: creator, llm_model_key: "google_gemini_4_carbon")
+      end
+
+      it "sends the host default resolved at prepare, and a refreshed level after refresh" do
+        allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :low })
+        kept = build_task("kept")
+        refreshed = build_task("refreshed")
+
+        allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :high })
+        refreshed.refresh_pending_model_completion!(refreshed.raif_model_completion)
+
+        expect(kept.raif_model_completion.reload.reasoning_effort).to eq(:low)
+        expect(submitted_thinking_configs).to contain_exactly({ "thinkingLevel" => "LOW" }, { "thinkingLevel" => "HIGH" })
+      end
+
+      it "sends no thinkingConfig for a completion prepared without a level, even after a host default is added" do
+        build_task("unset")
+        allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :low })
+
+        expect(submitted_thinking_configs).to eq([nil])
+      end
+    end
+
     it "tolerates a top-level state field (in case the API returns the un-wrapped shape)" do
       stub_request(:post, create_endpoint).to_return(
         status: 200,

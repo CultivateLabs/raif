@@ -5,6 +5,7 @@ require "raif/languages"
 require "raif/engine"
 require "raif/configuration"
 require "raif/errors"
+require "raif/reasoning_effort"
 # Initializer-facing: hosts reference these while config/initializers run,
 # before the engine's app/ autoload paths are available.
 require "raif/archive_partition"

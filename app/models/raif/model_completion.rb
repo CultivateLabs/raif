@@ -78,12 +78,15 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   # controls. Validated, so the bag stays a declared set rather than a place
   # anything can be stashed. The first three each have a Raif.config default
   # of the same name, and an absent key defers to it. An absent stop_sequences
-  # sends none. It is persisted because a batch request is built from this row
-  # at submit time, not from the task that created it.
+  # or reasoning_effort sends none; reasoning_effort never defers to
+  # Raif.config, because Raif::Llm already applied the host default when it
+  # built this row. Both are persisted because a batch request is built from
+  # this row at submit time, not from the task that created it.
   #
   #   open_ai_store_responses      Raif::Llms::OpenAiResponses `store`
   #   open_router_data_collection  Raif::Llms::OpenRouter `provider.data_collection`
   #   open_router_zdr              Raif::Llms::OpenRouter `provider.zdr`
+  #   reasoning_effort             Raif::Llms::Google `generationConfig.thinkingConfig.thinkingLevel`
   #   stop_sequences               Raif::Llms::Anthropic `stop_sequences`, Raif::Llms::Google `stopSequences`
   #
   # The prompt caching and parallel tool call flags below stay request-scoped.
@@ -97,6 +100,7 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
     open_ai_store_responses
     open_router_data_collection
     open_router_zdr
+    reasoning_effort
     stop_sequences
   ].freeze
 
@@ -173,6 +177,14 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
     stop_sequences.is_a?(Array) &&
       stop_sequences.size.between?(1, MAX_STOP_SEQUENCES) &&
       stop_sequences.all? { |sequence| sequence.is_a?(String) && sequence.present? }
+  end
+
+  def reasoning_effort
+    request_settings["reasoning_effort"]&.to_sym
+  end
+
+  def reasoning_effort=(value)
+    write_request_setting("reasoning_effort", Raif::ReasoningEffort.normalize(value)&.to_s)
   end
 
   def stop_sequences
@@ -375,6 +387,14 @@ private
         :request_settings,
         "open_router_data_collection must be one of: " \
           "#{Raif::Configuration::OPEN_ROUTER_DATA_COLLECTION_VALUES.join(", ")} (got #{collection.inspect})"
+      )
+    end
+
+    reasoning_effort = request_settings["reasoning_effort"]
+    unless reasoning_effort.nil? || Raif::ReasoningEffort::LEVELS.map(&:to_s).include?(reasoning_effort)
+      errors.add(
+        :request_settings,
+        "reasoning_effort must be one of: #{Raif::ReasoningEffort::LEVELS.join(", ")} (got #{reasoning_effort.inspect})"
       )
     end
 

@@ -415,6 +415,32 @@ RSpec.describe Raif::Llms::Google, type: :model do
   describe "#build_request_parameters" do
     let(:parameters) { llm.send(:build_request_parameters, model_completion) }
 
+    context "with a reasoning effort" do
+      let(:llm) { Raif.llm(:google_gemini_4_carbon) }
+      let(:model_completion) do
+        Raif::ModelCompletion.new(
+          messages: [{ role: "user", content: "Hello" }],
+          llm_model_key: "google_gemini_4_carbon",
+          model_api_name: "gemini-4-carbon",
+          response_format: "text"
+        )
+      end
+
+      it "sends the saved level as thinkingConfig.thinkingLevel" do
+        model_completion.reasoning_effort = :low
+        expect(parameters[:generationConfig][:thinkingConfig]).to eq({ thinkingLevel: "LOW" })
+      end
+
+      it "sends no thinkingConfig when the completion has no level" do
+        expect(parameters[:generationConfig]).not_to have_key(:thinkingConfig)
+      end
+
+      it "reads only the completion, never the host default" do
+        allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :high })
+        expect(parameters[:generationConfig]).not_to have_key(:thinkingConfig)
+      end
+    end
+
     context "for text response format" do
       let(:model_completion) do
         Raif::ModelCompletion.new(

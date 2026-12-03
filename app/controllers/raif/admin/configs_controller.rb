@@ -42,6 +42,10 @@ module Raif
           { key: "google_embedding_models_enabled", value: @config.google_embedding_models_enabled },
           { key: "google_models_enabled", value: @config.google_models_enabled },
           { key: "llm_api_requests_enabled", value: @config.llm_api_requests_enabled },
+          {
+            key: "llm_reasoning_effort_defaults",
+            value: @config.llm_reasoning_effort_defaults.map { |model_key, level| "#{model_key}: #{level}" }.join(", ").presence
+          },
           { key: "llm_request_max_retries", value: @config.llm_request_max_retries },
           { key: "llm_request_retriable_exceptions", value: @config.llm_request_retriable_exceptions.map(&:name).join(", ") },
           { key: "model_completion_retention_period", value: format_duration(@config.model_completion_retention_period) },
