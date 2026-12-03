@@ -9,6 +9,7 @@ workflows:
         - 'actions/deploy-pages@v5.0.1'
         - 'actions/upload-pages-artifact@v5.0.0'
         - 'ruby/setup-ruby@v1.346.0'
+    '.github/workflows/ci-command.yml': []
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
         - 'ruby/setup-ruby@v1.346.0'

@@ -1,9 +1,24 @@
 name: CI
+# A dispatched run ends its name with "(#<pr>)": pr-state.yml reads the PR number from it.
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch'
+    && (inputs.pr_number && format('CI - {0} (#{1})', github.ref_name, inputs.pr_number) || format('CI - {0}', github.ref_name))
+    || github.event.pull_request.title || github.event.head_commit.message }}
 
 on:
   pull_request:
   push:
     branches: [ main ]
+  # Starts CI on a branch by hand, or from a `/ci` comment (ci-command.yml), for example
+  # when a push to a PR did not start a pull_request run. A dispatched run tests the
+  # branch's head commit, not the merge preview a pull_request run tests.
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "The pull request this run is for (optional; it labels the PR's CI state)"
+        required: false
+        type: string
+        default: ""
 
 jobs:
   lint:
