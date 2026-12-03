@@ -517,6 +517,13 @@ module Raif
             "(finish reason: #{model_completion.response_finish_reason})"
       end
 
+      # Before the early return below for the same reason as refusals: partial output is not an answer.
+      if non_retriable_finish_reasons.include?(model_completion.response_finish_reason.to_s)
+        raise Raif::Errors::AbortedResponseError,
+          "Model completion #{model_completion.id} was stopped by the provider " \
+            "(finish reason: #{model_completion.response_finish_reason})"
+      end
+
       # response_array/raw provider data may still be present for debugging even when
       # the normalized response has no text or tool calls. A generated image (e.g. an
       # OpenAI image_generation_call) is output on its own, even with no text.
@@ -540,6 +547,11 @@ module Raif
 
     # Provider finish reasons that mean the model declined the prompt. Override per provider.
     def refusal_finish_reasons
+      []
+    end
+
+    # Provider finish reasons that raise AbortedResponseError. Override per provider.
+    def non_retriable_finish_reasons
       []
     end
 
