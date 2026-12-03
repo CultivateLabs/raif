@@ -6,14 +6,14 @@ http_interactions:
     body:
       encoding: UTF-8
       string: '{"model":"meta-llama/llama-3.3-70b-instruct","messages":[{"role":"user","content":[{"type":"text","text":"What''s
-        on the homepage of https://www.wsj.com today?"}]}],"provider":{"data_collection":"deny"},"temperature":0.7,"max_tokens":null,"tools":[{"type":"function","function":{"name":"fetch_url","description":"Fetch
+        on the homepage of https://www.wsj.com today?"}]}],"provider":{"data_collection":"deny"},"max_tokens":null,"tools":[{"type":"function","function":{"name":"fetch_url","description":"Fetch
         a URL and return the page content as markdown","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The
         URL to fetch content from"}},"required":["url"]}}}],"stream":true,"stream_options":{"include_usage":true}}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.13.1
+      - Faraday v2.15.1
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -26,49 +26,47 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Tue, 10 Jun 2025 21:18:01 GMT
+      - Thu, 03 Dec 2026 21:49:12 GMT
       Content-Type:
       - text/event-stream
       Transfer-Encoding:
       - chunked
       Connection:
       - keep-alive
-      Cf-Ray:
-      - 94dbe61718f206e6-ATL
       Access-Control-Allow-Origin:
       - "*"
       Cache-Control:
       - no-cache
-      X-Clerk-Auth-Message:
-      - Invalid JWT form. A JWT consists of three parts separated by dots. (reason=token-invalid,
-        token-carrier=header)
-      X-Clerk-Auth-Reason:
-      - token-invalid
-      X-Clerk-Auth-Status:
-      - signed-out
-      Vary:
-      - Accept-Encoding
+      Access-Control-Expose-Headers:
+      - WWW-Authenticate,PAYMENT-REQUIRED,Payment-Receipt,PAYMENT-RESPONSE,Location,X-Generation-Id,x-openrouter-error-origin,x-openrouter-error-tool,X-Provider-Name,request-id,x-openrouter-subscription-passthrough,anthropic-ratelimit-unified-status,Retry-After,cf-ray
+      X-Openrouter-Release:
+      - api;2723e6f2-c644-4f7a-a2b8-56f67d50f184
+      Permissions-Policy:
+      - payment=(self "https://checkout.stripe.com" "https://connect-js.stripe.com"
+        "https://js.stripe.com" "https://*.js.stripe.com" "https://hooks.stripe.com")
+      Referrer-Policy:
+      - no-referrer, strict-origin-when-cross-origin
+      X-Content-Type-Options:
+      - nosniff
       Server:
       - cloudflare
+      Cf-Ray:
+      - a645c7a7fb3399b0-ORD
+      Alt-Svc:
+      - h3=":443"; ma=86400
     body:
       encoding: UTF-8
       string: |+
-        : OPENROUTER PROCESSING
+        data: {"id":"gen-abc123","object":"chat.completion.chunk","created":1796334552,"model":"meta-llama/llama-3.3-70b-instruct","provider":"CoreWeave","choices":[{"index":0,"delta":{"content":null,"role":"assistant","tool_calls":[{"index":0,"id":"call-ae7dee0d-f5bd-45a2-bf41-93f60cc12b23","type":"function","function":{"name":"fetch_url","arguments":""}}]},"finish_reason":null,"native_finish_reason":null}]}
 
-        data: {"id":"gen-abc123","provider":"DeepInfra","model":"meta-llama/llama-3.3-70b-instruct","object":"chat.completion.chunk","created":1749590280,"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null,"native_finish_reason":null,"logprobs":null}]}
+        data: {"id":"gen-abc123","object":"chat.completion.chunk","created":1796334552,"model":"meta-llama/llama-3.3-70b-instruct","provider":"CoreWeave","choices":[{"index":0,"delta":{"content":null,"role":"assistant","tool_calls":[{"index":0,"function":{"arguments":"{\"url\": \"https://www.wsj.com\"}"}}]},"finish_reason":null,"native_finish_reason":null}]}
 
-        : OPENROUTER PROCESSING
+        data: {"id":"gen-abc123","object":"chat.completion.chunk","created":1796334552,"model":"meta-llama/llama-3.3-70b-instruct","provider":"CoreWeave","choices":[{"index":0,"delta":{"content":"","role":"assistant"},"finish_reason":"tool_calls","native_finish_reason":"tool_calls"}]}
 
-        data: {"id":"gen-abc123","provider":"DeepInfra","model":"meta-llama/llama-3.3-70b-instruct","object":"chat.completion.chunk","created":1749590280,"choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_abc123","function":{"arguments":"{\"url\": \"https://www.wsj.com/\"}","name":"fetch_url"},"type":"function"}]},"finish_reason":null,"native_finish_reason":null,"logprobs":null}]}
-
-        data: {"id":"gen-abc123","provider":"DeepInfra","model":"meta-llama/llama-3.3-70b-instruct","object":"chat.completion.chunk","created":1749590280,"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null,"native_finish_reason":null,"logprobs":null}]}
-
-        data: {"id":"gen-abc123","provider":"DeepInfra","model":"meta-llama/llama-3.3-70b-instruct","object":"chat.completion.chunk","created":1749590280,"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":"stop","native_finish_reason":"stop","logprobs":null}]}
-
-        data: {"id":"gen-abc123","provider":"DeepInfra","model":"meta-llama/llama-3.3-70b-instruct","object":"chat.completion.chunk","created":1749590280,"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null,"native_finish_reason":null,"logprobs":null}],"usage":{"prompt_tokens":248,"completion_tokens":19,"total_tokens":267,"cost":0.00006464,"is_byok":false,"prompt_tokens_details":{"cached_tokens":0},"cost_details":{"upstream_inference_cost":null},"completion_tokens_details":{"reasoning_tokens":0}}}
+        data: {"id":"gen-abc123","object":"chat.completion.chunk","created":1796334552,"model":"meta-llama/llama-3.3-70b-instruct","provider":"CoreWeave","service_tier":null,"choices":[{"index":0,"delta":{"content":"","role":"assistant"},"finish_reason":"tool_calls","native_finish_reason":"tool_calls"}],"usage":{"prompt_tokens":269,"completion_tokens":28,"total_tokens":297,"cost":0.00021087,"is_byok":false,"prompt_tokens_details":{"cached_tokens":96,"cache_write_tokens":0,"audio_tokens":0,"video_tokens":0},"cost_details":{"upstream_inference_cost":0.00021087,"upstream_inference_prompt_cost":0.00019099,"upstream_inference_completions_cost":0.00001988},"completion_tokens_details":{"reasoning_tokens":0,"image_tokens":0,"audio_tokens":0}}}
 
         data: [DONE]
 
-  recorded_at: Tue, 10 Jun 2025 21:18:02 GMT
-recorded_with: VCR 6.3.1
+  recorded_at: Thu, 03 Dec 2026 21:49:12 GMT
+recorded_with: VCR 6.4.1
 ...

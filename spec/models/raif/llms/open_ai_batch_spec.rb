@@ -127,6 +127,32 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
       expect(batch.endpoint).to eq("/v1/responses")
     end
 
+    it "leaves the temperature out for a completion that has none, and sends an explicit 0.0" do
+      task1.raif_model_completion.update_column(:temperature, nil)
+      task2.raif_model_completion.update_column(:temperature, 0.0)
+
+      stub_request(:post, "#{base_url}/files").to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { id: "file-input-temp", object: "file", purpose: "batch" }.to_json
+      )
+      stub_request(:post, "#{base_url}/batches").to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { id: "batch_temp", status: "validating", request_counts: {} }.to_json
+      )
+
+      llm.submit_batch!(batch)
+
+      upload_signature = WebMock::RequestRegistry.instance.requested_signatures.hash.keys.find do |sig|
+        sig.uri.to_s.end_with?("/files") && sig.method == :post
+      end
+      jsonl = upload_signature.body[/Content-Disposition: form-data; name="file".*?\r\n\r\n(.+?)\r\n--/m, 1].to_s.strip
+      temperatures = jsonl.lines.to_h { |line| JSON.parse(line).then { |entry| [entry["custom_id"], entry["body"].fetch("temperature", :omitted)] } }
+      expect(temperatures).to eq("task_a" => :omitted, "task_b" => 0.0)
+      expect(task1.raif_model_completion.reload.temperature).to be_nil
+    end
+
     context "when the model does not accept a temperature" do
       let(:llm) { Raif.llm(:open_ai_responses_gpt_6_1_terra) }
       let(:batch) do

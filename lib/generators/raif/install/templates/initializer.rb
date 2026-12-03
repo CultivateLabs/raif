@@ -192,6 +192,13 @@ Raif.configure do |config|
   # listed here send no level, so the provider's default applies. Defaults to {}.
   # config.llm_reasoning_effort_defaults = { google_gemini_4_carbon: :low }
 
+  # The temperature sent when no Raif::Llm#chat call, task (llm_temperature), or
+  # custom model registration (temperature:) sets one. Models that do not accept a
+  # temperature never receive one. Defaults to nil, which leaves the field out of
+  # the request so each provider applies its own default. Can also be set with
+  # ENV["RAIF_DEFAULT_LLM_TEMPERATURE"].
+  # config.default_llm_temperature = 0.7
+
   # Whether LLM API requests are enabled. Defaults to true.
   # Use this to globally disable requests to LLM APIs.
   # config.llm_api_requests_enabled = true

@@ -116,6 +116,42 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       end
     end
 
+    context "on a model that claims temperature" do
+      let(:llm) { Raif.llm(:google_gemini_3_1_pro) }
+      let(:batch) do
+        FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_3_1_pro", model_api_name: llm.api_name)
+      end
+      let!(:task1) do
+        Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "task_1", creator: creator, llm_model_key: "google_gemini_3_1_pro")
+      end
+      let!(:task2) do
+        Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "task_2", creator: creator, llm_model_key: "google_gemini_3_1_pro")
+      end
+
+      it "leaves the temperature out for a completion that has none, and sends an explicit 0.0" do
+        task1.raif_model_completion.update_column(:temperature, nil)
+        task2.raif_model_completion.update_column(:temperature, 0.0)
+
+        sent_body = nil
+        stub_request(:post, "#{base_url}/models/#{llm.api_name}:batchGenerateContent").to_return do |request|
+          sent_body = JSON.parse(request.body)
+          {
+            status: 200,
+            headers: { "Content-Type" => "application/json" },
+            body: { name: "batches/op_temp", metadata: { state: "JOB_STATE_PENDING" }, done: false }.to_json
+          }
+        end
+
+        llm.submit_batch!(batch)
+
+        temperatures = sent_body.dig("batch", "input_config", "requests", "requests").to_h do |r|
+          [r.dig("metadata", "key"), r.dig("request", "generationConfig").fetch("temperature", :omitted)]
+        end
+        expect(temperatures).to eq("task_1" => :omitted, "task_2" => 0.0)
+        expect(task1.raif_model_completion.reload.temperature).to be_nil
+      end
+    end
+
     context "on a model that does not claim temperature" do
       let(:llm) { Raif.llm(:google_gemini_4_hydrogen) }
       let(:batch) do

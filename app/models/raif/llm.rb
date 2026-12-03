@@ -64,7 +64,7 @@ module Raif
       @display_name = display_name
       @provider_settings = model_provider_settings
       @supports_native_tool_use = supports_native_tool_use
-      @default_temperature = temperature || 0.7
+      @default_temperature = temperature
       @default_max_completion_tokens = max_completion_tokens
       @batch_max_completion_tokens = batch_max_completion_tokens
       @non_streaming_max_completion_tokens = non_streaming_max_completion_tokens
@@ -324,7 +324,7 @@ module Raif
       stream_response: false, open_ai_store_responses: nil, open_router_data_collection: nil, open_router_zdr: nil,
       raif_model_completion_batch: nil, batch_custom_id: nil, reasoning_effort: nil)
       reasoning_effort = resolve_reasoning_effort!(reasoning_effort)
-      temperature = supports_temperature? ? (temperature || default_temperature) : nil
+      temperature = supports_temperature? ? (temperature || fallback_temperature) : nil
       max_completion_tokens ||= default_max_completion_tokens
       # Some Batch APIs accept fewer output tokens than the synchronous endpoint for the
       # same model (Gemini 4 Argon: 32,768 vs 65,536), so batch entries are clamped here
@@ -447,6 +447,13 @@ module Raif
     # on more than settings (Anthropic and Bedrock default structured outputs to false).
     def supports_temperature?
       provider_settings.fetch(:supports_temperature, true)
+    end
+
+    # The temperature a request uses when its caller sets none: this model's
+    # registered temperature:, else Raif.config.default_llm_temperature. nil means
+    # the request leaves the field out and the provider applies its own default.
+    def fallback_temperature
+      default_temperature.nil? ? Raif.config.default_llm_temperature : default_temperature
     end
 
     def supports_structured_outputs?
@@ -600,11 +607,19 @@ module Raif
       []
     end
 
-    # Raif::Task passes its llm_temperature on every call (0.7 by default, 0.0 for
-    # Raif::Evals::LlmJudge), so this skips the default and warns once per process
-    # for each model and temperature rather than on every request.
+    # The temperature to send for this completion as a Float, or nil to leave the field
+    # out. Callers must check for nil rather than call to_f, which turns nil into 0.0.
+    def request_temperature(model_completion)
+      return unless supports_temperature?
+
+      (model_completion.temperature || fallback_temperature)&.to_f
+    end
+
+    # A task passes its llm_temperature on every call (0.0 for Raif::Evals::LlmJudge), so
+    # this skips the registered temperature and warns once per process per model and value.
+    # No to_f in the comparison: nil.to_f is 0.0, which would hide a 0.0 request.
     def warn_unsent_temperature(temperature)
-      return if supports_temperature? || temperature.blank? || temperature.to_f == default_temperature.to_f
+      return if supports_temperature? || temperature.nil? || temperature == default_temperature
       return unless UNSENT_TEMPERATURE_WARNINGS.add?([key.to_s, temperature.to_f])
 
       Raif.logger.warn("Raif::Llm - #{key} does not accept a temperature, so the requested temperature (#{temperature}) is not sent")
