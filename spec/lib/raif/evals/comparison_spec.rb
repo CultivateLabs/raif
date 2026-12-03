@@ -793,6 +793,16 @@ RSpec.describe Raif::Evals::Comparison do
       expect(comparison.error_moves.first).to include(candidate_errored: 1, candidate_runs: 2, delta: 0.5)
     end
 
+    it "counts a run with a failed expectation as failed even when another expectation errored" do
+      run = lambda do |works, judged|
+        payload({ "Set" => [eval_result(eval_id: "Set#e-abc123", case_id: "only", expectations: { "works" => works, "judged" => judged })] })
+      end
+      comparison = described_class.new(baseline: run.call(true, true), candidate: run.call(false, :error))
+
+      expect(comparison.error_moves).to be_empty
+      expect(comparison.new_failures).not_to be_empty
+    end
+
     it "keeps an errored run out of the pass rate rather than counting it as a failure" do
       comparison = described_class.new(
         baseline: errored_payload([true, true]),

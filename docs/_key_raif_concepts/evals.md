@@ -263,11 +263,12 @@ A declared `id:` replaces the slug-and-digest half, so the example above is `Sum
 
 ### Errors Are Not Failures
 
-An eval can end three ways, not two. It can pass, it can fail, or it can raise - a 429 from the provider, a socket timeout, a bad fixture in `setup`, a `JSON::ParserError` on a malformed response. The first two are measurements of your model's output. The third is not a measurement at all, and Raif keeps it separate everywhere:
+An eval can end three ways, not two. It can pass, it can fail, or it can raise - a 429 from the provider, a socket timeout, a bad fixture in `setup`, a `JSON::ParserError` on a malformed response, or an LLM judge that could not run (its model call failed, or its task failed validation). The first two are measurements of your model's output. The third is not a measurement at all, and Raif keeps it separate everywhere:
 
 - The result carries `errored: true` alongside `passed: false`, and the expectation that raised has `"status": "error"` rather than `"failed"`.
 - The console prints `!` in yellow for that case rather than a red `✗`, and the run summary counts `N errored` on its own line rather than folding it into `N failed`.
 - **Errored runs leave the pass-rate denominator.** An eval that ran 4 times, passed 3 and errored once reports `3/3` - a `pass_rate` of `1.0`, not `0.75`. `summary.eval_pass_rates` rows carry an `errored` count next to `runs` and `passed` so the denominator is legible.
+- **A failure outranks an error.** An eval with a failed expectation has failed, even if another expectation in it errored: the failure is still a measurement. So a judge outage beside a real failure does not drop the eval from the pass rate.
 - When *every* run of an eval or a case errored, its `pass_rate` is `null` rather than `0.0`. Nothing was measured, and a zero would claim it all failed. [`evals:compare`](#comparing-runs) reports those under NOT COMPARABLE, the same as a case only one run has.
 
 [`evals:compare`](#comparing-runs) reports what each run lost to errors as its own section, so a run that got worse and a run that got flakier are not the same finding:
@@ -1173,8 +1174,21 @@ Things to know before relying on one:
 - **A CLI judge is a different judge.** `claude_cli_sonnet_5_5` and `anthropic_claude_5_5_sonnet` are different keys, so `evals:compare` treats them as different judges. Re-run the baseline with the CLI judge before comparing against it.
 - **There is no temperature control.** The CLIs do not accept one, so a judge set to temperature 0 can vary more between runs than it does on the API. Check that your judge controls still pass with the CLI judge before you trust its scores.
 - **Limits are the account's.** A throttled or timed-out call is retried with backoff (`llm_request_max_retries`), and each call is killed after `evals_cli_judge_timeout` seconds (300 by default). A call that hits the account's usage limit fails at once with `Raif::Errors::CliJudgeUsageLimitError`, since the limit resets hours later. With high `evals_concurrency`, expect more retries.
-- **A judge that cannot run says why.** A missing or outdated CLI, a signed-out CLI, or a spent usage limit fails the judge expectation with the reason (for example "run `codex login`") as its error message.
+- **A judge that cannot run says why.** A missing or outdated CLI, a signed-out CLI, or a spent usage limit records the judge expectation as an [error](#errors-are-not-failures), not a failure, with the reason (for example "run `codex login`") as its error.
 - **Local machines only.** The CLI must be installed and signed in (`claude` then `/login`, or `codex login`) for the user running the evals. `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) is passed through to `claude`. Check that the account's data terms allow the content your evals send.
+
+## When the Judge Cannot Run
+
+If a judge's model call fails (a provider error, an expired key, a CLI judge that is signed out or out of its usage limit) or its task fails validation, the built-in judge expectations record an [error](#errors-are-not-failures), not a failure, carrying the reason (`LLM judge failed: <error class>: <reason>`). An app's own judge expectation can do the same by calling `ensure_judged!` inside its `expect` block:
+
+```ruby
+judge_task = Raif::Evals::LlmJudges::Binary.run(content_to_judge: control, criteria: criteria, **judge_task_attributes)
+
+expect "the judge rejects the control" do
+  ensure_judged!(judge_task)
+  judge_task.passes? == false
+end
+```
 
 ## Naming Judge Expectations
 
