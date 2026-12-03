@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 class Raif::StreamingResponses::Google
+  # The latest continuationToken seen, and the cumulative usageMetadata as of
+  # the latest checkpoint: a chunk with a token and no finish reason (about
+  # every 5,000 tokens past 32,768 in a streamed Gemini 4 Carbon hop on
+  # 2026-12-02). Google bills a dropped stream through its last checkpoint.
+  attr_reader :continuation_token, :checkpoint_usage
 
   def initialize
     @response_json = { "candidates" => [{ "content" => { "parts" => [] } }], "usageMetadata" => {} }
@@ -24,6 +29,7 @@ class Raif::StreamingResponses::Google
       end
 
       record_grounding_metadata(candidate)
+      record_continuation_token(candidate, event["usageMetadata"])
 
       # Process content parts
       parts = candidate.dig("content", "parts")
@@ -89,6 +95,20 @@ private
       last_part["text"] += part["text"]
     elsif !part["text"].empty?
       accumulated_parts << part.dup
+    end
+  end
+
+  # A token on the finishing chunk ends a long decode hop, so it goes into the
+  # accumulated JSON for the hop loop to resend.
+  def record_continuation_token(candidate, usage_metadata)
+    token = candidate["continuationToken"]
+    return if token.blank?
+
+    @continuation_token = token
+    if candidate["finishReason"].present?
+      @response_json["candidates"][0]["continuationToken"] = token
+    elsif usage_metadata.present?
+      @checkpoint_usage = usage_metadata
     end
   end
 

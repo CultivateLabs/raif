@@ -173,6 +173,7 @@ module Raif
         open_router_data_collection: self.class.open_router_data_collection,
         open_router_zdr: self.class.open_router_zdr,
         reasoning_effort: reasoning_effort_for(llm),
+        long_decode: self.class.long_decode,
         &streaming_block
       )
 

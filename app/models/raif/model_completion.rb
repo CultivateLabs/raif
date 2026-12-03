@@ -88,6 +88,8 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   #   open_router_zdr              Raif::Llms::OpenRouter `provider.zdr`
   #   reasoning_effort             Raif::Llms::Google `generationConfig.thinkingConfig.thinkingLevel`
   #   stop_sequences               Raif::Llms::Anthropic `stop_sequences`, Raif::Llms::Google `stopSequences`
+  #   long_decode                  Raif::Llms::Google: continue the response across hops (opt-in)
+  #   long_decode_hops             not sent: the number of hops whose content the completion holds
   #
   # The prompt caching and parallel tool call flags below stay request-scoped.
   # Persisting Anthropic's would start sending `cache_control` on batched
@@ -102,6 +104,8 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
     open_router_zdr
     reasoning_effort
     stop_sequences
+    long_decode
+    long_decode_hops
   ].freeze
 
   # Request-scoped (not persisted): when true, the provider request permits the
@@ -110,6 +114,11 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   # (including nil, the default for an instance built outside Raif::Llm#chat)
   # is treated as false (single call).
   attr_accessor :allow_parallel_tool_calls
+
+  # Request-scoped (not persisted): the hop loop's state for a long decode
+  # completion (Raif::Concerns::Llms::Google::LongDecodeState). It lives across
+  # retries inside one Raif::Llm#chat call so a retry resumes from the last kept hop.
+  attr_accessor :long_decode_state
 
   boolean_timestamp :started_at
   boolean_timestamp :completed_at
@@ -195,6 +204,18 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
     write_request_setting("stop_sequences", value.presence)
   end
 
+  def long_decode?
+    request_settings["long_decode"] == true
+  end
+
+  def long_decode_hops
+    request_settings["long_decode_hops"]
+  end
+
+  def long_decode_hops=(value)
+    write_request_setting("long_decode_hops", value)
+  end
+
   # Raw provider-reported finish/stop reasons that indicate the response was cut off
   # before completing - either at the maximum output token limit, or (on Anthropic
   # models) because the request exhausted the model's context window
@@ -277,8 +298,9 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
 
   def calculate_costs
     # Each retry resends the same prompt, so the provider charges input tokens
-    # for every attempt. Factor in retry_count to reflect actual billing.
-    total_attempts = (retry_count || 0) + 1
+    # for every attempt. Factor in retry_count to reflect actual billing. A long
+    # decode completion's token columns already sum every billed attempt.
+    total_attempts = long_decode? ? 1 : (retry_count || 0) + 1
     rates = token_rates
 
     if prompt_tokens.present? && rates[:input].present?
@@ -374,7 +396,7 @@ private
   end
 
   def request_settings_values_are_valid
-    %w[open_ai_store_responses open_router_zdr].each do |key|
+    %w[open_ai_store_responses open_router_zdr long_decode].each do |key|
       value = request_settings[key]
       next if value.nil? || [true, false].include?(value)
 
@@ -396,6 +418,11 @@ private
         :request_settings,
         "reasoning_effort must be one of: #{Raif::ReasoningEffort::LEVELS.join(", ")} (got #{reasoning_effort.inspect})"
       )
+    end
+
+    hops = request_settings["long_decode_hops"]
+    unless hops.nil? || (hops.is_a?(Integer) && hops.positive?)
+      errors.add(:request_settings, "long_decode_hops must be a positive integer (got #{hops.inspect})")
     end
 
     stop_sequences = request_settings["stop_sequences"]

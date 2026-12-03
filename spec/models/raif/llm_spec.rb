@@ -10,6 +10,14 @@ RSpec.describe Raif::Llm, type: :model do
     end
   end
 
+  describe "#supports_long_decode?" do
+    it "reports long decode support only for the Google Gemini 4 entries" do
+      keys = Raif.available_llm_keys.select { |key| Raif.llm(key).supports_long_decode? }
+
+      expect(keys.sort).to eq(%i[google_gemini_4_argon google_gemini_4_carbon google_gemini_4_hydrogen])
+    end
+  end
+
   describe "tool choice capabilities" do
     let(:llm){ described_class.new(key: :custom, api_name: "custom-model", display_name: "Custom Model") }
     let(:tools){ [Raif::ModelTools::WikipediaSearch] }
@@ -1007,6 +1015,42 @@ RSpec.describe Raif::Llm, type: :model do
 
       expect(model_completion.stream_response).to be(false)
       expect(model_completion.max_completion_tokens).to eq(32_768)
+    end
+
+    context "with long decode" do
+      let(:long_decode_llm) do
+        Raif::Llms::TestLlm.new(
+          key: :raif_test_llm,
+          api_name: "test_api",
+          max_completion_tokens: 65_536,
+          non_streaming_max_completion_tokens: 32_768,
+          model_provider_settings: { supports_long_decode: true }
+        )
+      end
+
+      before { stub_raif_llm(long_decode_llm) { |_messages| "hi" } }
+
+      it "skips the non-streaming cap when long decode applies" do
+        model_completion = long_decode_llm.chat(messages: messages, max_completion_tokens: 40_000, long_decode: true)
+
+        expect(model_completion.max_completion_tokens).to eq(40_000)
+        expect(model_completion.long_decode?).to be(true)
+        expect(model_completion.request_settings).to eq({ "long_decode" => true })
+      end
+
+      it "keeps the non-streaming cap without long decode" do
+        model_completion = long_decode_llm.chat(messages: messages, max_completion_tokens: 40_000)
+
+        expect(model_completion.max_completion_tokens).to eq(32_768)
+        expect(model_completion.request_settings).not_to have_key("long_decode")
+      end
+
+      it "ignores long_decode on a model without the capability" do
+        model_completion = test_llm.chat(messages: messages, max_completion_tokens: 40_000, long_decode: true)
+
+        expect(model_completion.max_completion_tokens).to eq(32_768)
+        expect(model_completion.request_settings).not_to have_key("long_decode")
+      end
     end
 
     it "reads the cap from the manifest" do

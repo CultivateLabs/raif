@@ -171,7 +171,7 @@ end
 
 # Limiting Output
 
-A model can loop and generate until it reaches its output cap. Three optional class-level settings limit what a task's model completion may generate:
+A model can loop and generate until it reaches its output cap. Three optional class-level settings limit what a task's model completion may generate, and a fourth lets a Gemini 4 model continue past a single response:
 
 ```ruby
 class Raif::Tasks::DocumentSummarization < Raif::ApplicationTask
@@ -179,12 +179,14 @@ class Raif::Tasks::DocumentSummarization < Raif::ApplicationTask
   llm_max_completion_tokens 8_000 # optional, defaults to the model's max_completion_tokens
   llm_stop_sequences ["END_OF_SUMMARY"] # optional, 1 to 5 non-blank strings
   llm_fail_on_truncation true # optional, defaults to false
+  llm_long_decode true # optional, defaults to false; Gemini 4 on Google's API only
 end
 ```
 
 - `llm_max_completion_tokens` sets the provider's output token limit for this task, on the synchronous path and the batch path.
 - `llm_stop_sequences` sends the strings as Anthropic `stop_sequences` and Google `stopSequences`. Other providers ignore them. Generation ends at the first stop sequence, and the task completes with the response up to that point.
 - `llm_fail_on_truncation` fails the task when its completion ends at the output cap. A stop-sequence hit does not fail the task. The model completion gets `failure_error` `Raif::Errors::TruncatedResponseError`, and its `failure_reason` names the finish reason. Without it, a truncated response completes the task, and parsing a truncated JSON response raises.
+- `llm_long_decode` lets a Gemini 4 model on Google's API continue its response across hops up to `llm_max_completion_tokens`, which needs to be set above the model's default (65,536) for a second hop. Other models and batch requests ignore it. See [Long Decode](../learn_more/customization#long-decode).
 
 # Task Language Preference
 

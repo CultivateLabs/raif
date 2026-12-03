@@ -18,6 +18,8 @@ class Raif::Llms::Google < Raif::Llm
 
   def perform_model_completion!(model_completion, &block)
     model_completion.prompt_block_reason = nil
+    return perform_long_decode!(model_completion, &block) if model_completion.long_decode?
+
     params = build_request_parameters(model_completion)
     endpoint = build_endpoint(model_completion)
 
@@ -93,9 +95,79 @@ private
     Raif::StreamingResponses::Google
   end
 
+  # A long decode completion's row holds every kept hop joined to the current
+  # one, so each save (per hop, or per streamed chunk) goes through the merge.
   def update_model_completion(model_completion, response_json)
     model_completion.prompt_block_reason = prompt_block_reason(response_json)
 
+    state = model_completion.long_decode_state
+    return persist_response_json(model_completion, response_json) unless state
+
+    model_completion.long_decode_hops = state.kept_depth + 1
+    persist_response_json(model_completion, state.merge(response_json))
+  end
+
+  # Resends the request with each CONTINUATION hop's token until a hop ends any
+  # other way. On a retry the state is already on the completion, so the row
+  # rolls back to the last kept hop and the loop resumes from its token.
+  def perform_long_decode!(model_completion, &block)
+    retrying = model_completion.long_decode_state.present?
+    state = (model_completion.long_decode_state ||= Raif::Concerns::Llms::Google::LongDecodeState.new)
+    restore_long_decode_snapshot!(model_completion, state) if retrying
+    endpoint = build_endpoint(model_completion)
+
+    loop do
+      params = build_request_parameters(model_completion)
+      params[:continuationToken] = state.resume_token if state.resume_token
+
+      response = post_long_decode_hop(model_completion, state, endpoint, params, &block)
+      hop_json = model_completion.stream_response? ? state.current_stream.current_response_json : response.body
+      update_model_completion(model_completion, hop_json)
+
+      case state.finish_hop!(hop_json)
+      when :continue
+        next
+      when :guard
+        Raif.logger.warn(
+          "Raif::Llms::Google: model completion #{model_completion.id} still ended in CONTINUATION after " \
+            "#{state.kept_depth} hops; stopping long decode"
+        )
+      end
+
+      break
+    end
+
+    model_completion
+  end
+
+  # Rolls the row back to the last kept hop before a streamed hop's error
+  # propagates, so a completion whose retries run out records kept content and
+  # billed usage rather than the last chunk's partial text.
+  def post_long_decode_hop(model_completion, state, endpoint, params, &block)
+    connection.post(endpoint) do |req|
+      req.body = params
+      req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
+    end
+  rescue StandardError
+    if model_completion.stream_response?
+      state.record_dropped_stream!(state.current_stream&.checkpoint_usage)
+      restore_long_decode_snapshot!(model_completion, state)
+    end
+    raise
+  end
+
+  def build_streaming_response(model_completion)
+    super.tap { |streaming_response| model_completion.long_decode_state&.current_stream = streaming_response }
+  end
+
+  # restore_json already holds the kept hops and billed usage, so it is saved
+  # as is rather than merged again.
+  def restore_long_decode_snapshot!(model_completion, state)
+    model_completion.long_decode_hops = state.kept_depth.positive? ? state.kept_depth : nil
+    persist_response_json(model_completion, state.restore_json)
+  end
+
+  def persist_response_json(model_completion, response_json)
     model_completion.raw_response = if model_completion.response_format_json?
       extract_json_response(response_json)
     else
