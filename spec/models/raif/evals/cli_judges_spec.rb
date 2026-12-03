@@ -5,7 +5,13 @@ require "rails_helper"
 RSpec.describe Raif::Evals::CliJudges do
   let(:keys) { %i[claude_cli_opus_5_5 claude_cli_sonnet_5_5 codex_cli_gpt_6_2_sol] }
 
-  after { keys.each { |key| Raif.llm_registry.delete(key) } }
+  # Hold the real registry before the example runs: after hooks run while an example's stubs are
+  # still active, so an example that stubs Raif.llm_registry would otherwise clean up a copy.
+  around do |example|
+    registry = Raif.llm_registry
+    example.run
+    keys.each { |key| registry.delete(key) }
+  end
 
   it "does not register the CLI judge keys unless they are enabled" do
     expect(Raif.config.evals_cli_judges_enabled).to be(false)
