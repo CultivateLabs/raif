@@ -8,6 +8,12 @@ class Raif::TestBatchEffortTask < Raif::TestTask
   llm_reasoning_effort ->(_model_key) { reasoning_effort }
 end
 
+class Raif::TestHydrogenTask < Raif::TestTask
+  def default_llm_model_key
+    :google_gemini_4_hydrogen
+  end
+end
+
 RSpec::Matchers.define_negated_matcher :not_change, :change
 
 RSpec.describe "Raif::Task batch preparation" do
@@ -140,6 +146,18 @@ RSpec.describe "Raif::Task batch preparation" do
       expect { batch.add_task(task) }.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen/)
         .and(not_change { Raif::ModelCompletion.count })
       expect(task.reload.llm_model_key).to eq("google_gemini_4_hydrogen")
+    end
+
+    it "keeps a task class's own default_llm_model_key, and raises when it differs from the batch's" do
+      expect do
+        Raif::TestHydrogenTask.build_for_batch(batch: batch, creator: creator)
+      end.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen, but Raif::ModelCompletionBatch ##{batch.id} uses google_gemini_4_carbon/)
+        .and(not_change { Raif::Task.count })
+
+      hydrogen_batch = FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_hydrogen",
+        model_api_name: "gemini-4-hydrogen")
+      task = hydrogen_batch.add_task(Raif::TestHydrogenTask.new(creator: creator))
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_hydrogen")
     end
   end
 

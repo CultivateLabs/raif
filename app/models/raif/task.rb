@@ -290,8 +290,9 @@ module Raif
     #
     # The completion is built for the task's model and sent through the batch's,
     # so the two must be the same. An unsaved task with no llm_model_key takes
-    # the batch's before it is saved, instead of Raif.config.default_llm_model_key.
-    # A task whose key differs from the batch's raises before anything is saved.
+    # the batch's before it is saved, instead of Raif.config.default_llm_model_key,
+    # unless its class overrides #default_llm_model_key. A task whose key differs
+    # from the batch's raises before anything is saved.
     #
     # The save, prompts and completion share one transaction, so a failure in any
     # of them (populate_prompts, an invalid completion, a reasoning effort level
@@ -305,7 +306,10 @@ module Raif
     # @return [Raif::ModelCompletion]
     # @raise [ArgumentError] when the task's llm_model_key differs from the batch's
     def prepare_for_batch!(batch:, batch_custom_id: nil, skip_prompt_population: false)
-      self.llm_model_key = batch.llm_model_key if llm_model_key.blank?
+      if llm_model_key.blank?
+        overrides_default = method(:default_llm_model_key).owner != Raif::Concerns::HasLlm
+        self.llm_model_key = overrides_default ? default_llm_model_key : batch.llm_model_key
+      end
       unless llm_model_key == batch.llm_model_key
         raise ArgumentError, "#{self.class.name}#{" ##{id}" if persisted?} uses #{llm_model_key}, " \
           "but Raif::ModelCompletionBatch ##{batch.id} uses #{batch.llm_model_key}"
