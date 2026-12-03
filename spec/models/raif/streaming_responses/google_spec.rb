@@ -202,7 +202,6 @@ RSpec.describe Raif::StreamingResponses::Google, type: :model do
       streaming_response.process_streaming_event(nil, streamed_chunk(text: "Hello"))
 
       expect(streaming_response.checkpoint_usage).to be_nil
-      expect(streaming_response.continuation_token).to be_nil
     end
 
     it "treats a chunk with a token and no finish reason as a checkpoint" do
@@ -210,7 +209,6 @@ RSpec.describe Raif::StreamingResponses::Google, type: :model do
       streaming_response.process_streaming_event(nil, streamed_chunk(text: "def"))
 
       expect([delta, finish_reason]).to eq(["abc", nil])
-      expect(streaming_response.continuation_token).to eq("CP_1")
       expect(streaming_response.checkpoint_usage).to include("candidatesTokenCount" => 32_771)
       expect(streaming_response.current_response_json.dig("candidates", 0, "content", "parts")).to eq([{ "text" => "abcdef" }])
       expect(streaming_response.current_response_json.dig("candidates", 0)).not_to have_key("continuationToken")

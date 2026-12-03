@@ -1051,6 +1051,17 @@ RSpec.describe Raif::Llm, type: :model do
         expect(model_completion.max_completion_tokens).to eq(32_768)
         expect(model_completion.request_settings).not_to have_key("long_decode")
       end
+
+      it "warns once per model when long_decode is ignored" do
+        stub_const("Raif::Llm::UNSUPPORTED_LONG_DECODE_WARNINGS", Concurrent::Set.new)
+        allow(Raif.logger).to receive(:warn)
+
+        long_decode_llm.chat(messages: messages, long_decode: true)
+        expect(Raif.logger).not_to have_received(:warn).with(/long decode/)
+
+        2.times { test_llm.chat(messages: messages, long_decode: true) }
+        expect(Raif.logger).to have_received(:warn).with(/#{test_llm.key}.*long decode/).once
+      end
     end
 
     it "reads the cap from the manifest" do

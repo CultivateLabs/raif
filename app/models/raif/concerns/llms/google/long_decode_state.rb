@@ -19,7 +19,7 @@ class Raif::Concerns::Llms::Google::LongDecodeState
   PLAIN_TEXT_KEYS = ["text"].freeze
 
   attr_reader :resume_token, :kept_depth
-  attr_accessor :current_stream
+  attr_accessor :current_stream, :request_params
 
   def initialize
     @kept_parts = []

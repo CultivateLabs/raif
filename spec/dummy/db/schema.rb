@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_09_145838) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_145816) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -251,6 +251,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_09_145838) do
     t.decimal "total_cost", precision: 10, scale: 6
     t.integer "total_tokens"
     t.datetime "updated_at", null: false
+    t.integer "long_decode_hops"
     t.index ["batch_custom_id"], name: "index_raif_model_completions_on_batch_custom_id"
     t.index ["completed_at"], name: "index_raif_model_completions_on_completed_at"
     t.index ["created_at"], name: "index_raif_model_completions_on_created_at"

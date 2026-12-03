@@ -107,6 +107,22 @@ RSpec.describe Raif::Concerns::LlmOutputLimits do
         expect(request_parameters("google_gemini_4_carbon", completion)[:generationConfig][:maxOutputTokens]).to eq(40_000)
       end
 
+      it "sends the model's default limit, above the non-streaming hop size, when the task sets none" do
+        task_class = Class.new(Raif::Task) do
+          def self.name = "Raif::TestLongDecodeDefaultLimitTask"
+
+          llm_response_format :text
+          llm_long_decode true
+
+          def build_prompt = "Write a long answer"
+        end
+        task = run_task(task_class, "google_gemini_4_carbon")
+        completion = task.raif_model_completion
+
+        expect(completion.max_completion_tokens).to eq(65_536)
+        expect(request_parameters("google_gemini_4_carbon", completion)[:generationConfig][:maxOutputTokens]).to eq(65_536)
+      end
+
       it "ignores long decode on a model without the capability" do
         task = run_task(Raif::TestLongDecodeTask, "open_ai_responses_gpt_4o")
 

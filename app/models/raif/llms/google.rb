@@ -116,9 +116,12 @@ private
     restore_long_decode_snapshot!(model_completion, state) if retrying
     endpoint = build_endpoint(model_completion)
 
+    # Google requires each continuation to repeat the original request, so the
+    # body is built once and reused for every hop and retry.
+    state.request_params ||= build_request_parameters(model_completion)
+
     loop do
-      params = build_request_parameters(model_completion)
-      params[:continuationToken] = state.resume_token if state.resume_token
+      params = state.resume_token ? state.request_params.merge(continuationToken: state.resume_token) : state.request_params
 
       response = post_long_decode_hop(model_completion, state, endpoint, params, &block)
       hop_json = model_completion.stream_response? ? state.current_stream.current_response_json : response.body
@@ -142,18 +145,35 @@ private
 
   # Rolls the row back to the last kept hop before a streamed hop's error
   # propagates, so a completion whose retries run out records kept content and
-  # billed usage rather than the last chunk's partial text.
+  # billed usage rather than the last chunk's partial text. A stream that closes
+  # without its final event is retried as a dropped stream.
   def post_long_decode_hop(model_completion, state, endpoint, params, &block)
-    connection.post(endpoint) do |req|
+    response = connection.post(endpoint) do |req|
       req.body = params
       req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
     end
+
+    if model_completion.stream_response? && !stream_finished?(state.current_stream)
+      raise Faraday::ConnectionFailed, "Gemini long decode stream closed before its final event"
+    end
+
+    response
   rescue StandardError
     if model_completion.stream_response?
-      state.record_dropped_stream!(state.current_stream&.checkpoint_usage)
+      state.record_dropped_stream!(dropped_stream_usage(state.current_stream))
       restore_long_decode_snapshot!(model_completion, state)
     end
     raise
+  end
+
+  def stream_finished?(stream)
+    stream&.current_response_json&.dig("candidates", 0, "finishReason").present?
+  end
+
+  # Google bills a dropped stream through its last checkpoint. A hop whose final
+  # event arrived before the error is billed in full.
+  def dropped_stream_usage(stream)
+    stream_finished?(stream) ? stream.current_response_json["usageMetadata"] : stream&.checkpoint_usage
   end
 
   def build_streaming_response(model_completion)
@@ -164,6 +184,9 @@ private
   # as is rather than merged again.
   def restore_long_decode_snapshot!(model_completion, state)
     model_completion.long_decode_hops = state.kept_depth.positive? ? state.kept_depth : nil
+    # calculate_costs sets a cost only when its token count is present, so clear
+    # the costs of the discarded chunks for it to recompute from the snapshot.
+    model_completion.assign_attributes(prompt_token_cost: nil, output_token_cost: nil, total_cost: nil)
     persist_response_json(model_completion, state.restore_json)
   end
 

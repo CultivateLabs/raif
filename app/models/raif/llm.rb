@@ -36,6 +36,9 @@ module Raif
     # [model key, temperature] pairs already warned about by #warn_unsent_temperature.
     UNSENT_TEMPERATURE_WARNINGS = Concurrent::Set.new
 
+    # Model keys already warned about by #warn_unsupported_long_decode.
+    UNSUPPORTED_LONG_DECODE_WARNINGS = Concurrent::Set.new
+
     alias_method :supports_native_tool_use?, :supports_native_tool_use
 
     def initialize(
@@ -237,6 +240,7 @@ module Raif
         )
       end
 
+      warn_unsupported_long_decode if long_decode && !supports_long_decode?
       long_decode = long_decode && supports_long_decode?
 
       # Some models stop a non-streaming response short of the limit they allow when streamed
@@ -616,6 +620,14 @@ module Raif
       return unless UNSENT_TEMPERATURE_WARNINGS.add?([key.to_s, temperature.to_f])
 
       Raif.logger.warn("Raif::Llm - #{key} does not accept a temperature, so the requested temperature (#{temperature}) is not sent")
+    end
+
+    # A task with llm_long_decode passes it on every call, so this warns once per
+    # process for each model rather than on every request.
+    def warn_unsupported_long_decode
+      return unless UNSUPPORTED_LONG_DECODE_WARNINGS.add?(key.to_s)
+
+      Raif.logger.warn("Raif::Llm - #{key} does not support long decode, so the response ends after one hop")
     end
 
     # One parser per streamed request. Raif::Llms::Google also hands it to the

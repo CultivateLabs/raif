@@ -154,13 +154,13 @@ end
 With long decode on, Raif sends the request again with each hop's token until a hop ends any other way, and records the whole response on one `Raif::ModelCompletion`:
 
 - `max_completion_tokens` is the total across all hops, thinking tokens included. A non-streaming request to Carbon or Argon is not lowered to 32,768.
-- Every hop is billed, and each later hop bills the original prompt plus all earlier output as input. The completion's token counts and cost include every billed hop, including a hop that a retry replaced. `request_settings["long_decode_hops"]` records how many hops the response holds.
+- Every hop is billed, and each later hop bills the original prompt plus all earlier output as input. The completion's token counts and cost include every billed hop, including a hop that a retry replaced. `Raif::ModelCompletion#long_decode_hops` records how many hops the response holds.
 - A retry resumes from the last hop that ended in `CONTINUATION` rather than starting over.
 - Citations are collected across hops for non-streaming requests only. Streamed Google completions do not record citations yet (#718).
 - Raise `request_read_timeout` before using long decode. Its default leaves Net::HTTP's 60-second read timeout, and a hop can send nothing for longer than that. A non-streaming hop returns nothing until it ends, which can take many minutes. A streamed hop can be slow to start too: in a test on 2026-12-02, Gemini 4 Carbon's second streamed hop sent its first byte after 212 seconds. Streaming is still recommended, because a streamed hop sends text as it goes once it starts.
-- Without `max_completion_tokens`, the model's default applies (65,536 for these models), which a streamed request reaches in one hop. Set a higher limit for long decode to continue past it.
+- Without `max_completion_tokens`, the model's default applies (65,536 for these models). A streamed request reaches it in one hop, so set a higher limit for long decode to continue past it. A non-streaming request to Carbon or Argon continues at the default, because its hops hold 32,768.
 
-Without the opt-in, a request gets one hop, as before: a response cut off at the hop size ends with `CONTINUATION` and is truncated. Other models, Gemini 4 through OpenRouter, and batch requests ignore the setting.
+Without the opt-in, a request gets one hop, as before: a response cut off at the hop size ends with `MAX_TOKENS` or `CONTINUATION`, and Raif treats both as truncated. Other models and Gemini 4 through OpenRouter ignore the setting and log a warning once per model. Batch requests ignore it.
 
 # Adding LLM Models
 

@@ -82,7 +82,8 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(model_completion.completion_tokens).to eq(32_768 + 3_835)
       expect(model_completion.total_tokens).to eq(102_413 + 106_248)
       expect(model_completion.response_finish_reason).to eq("STOP")
-      expect(model_completion.request_settings).to eq({ "long_decode" => true, "long_decode_hops" => 2 })
+      expect(model_completion.request_settings).to eq({ "long_decode" => true })
+      expect(model_completion.reload.long_decode_hops).to eq(2)
       expect(model_completion.max_completion_tokens).to eq(40_000)
       expect(model_completion).to be_completed
     end
@@ -94,7 +95,7 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(sent_bodies.size).to eq(1)
       expect(sent_bodies[0].dig("generationConfig", "maxOutputTokens")).to eq(32_768)
       expect(sent_bodies[0]).not_to have_key("continuationToken")
-      expect(model_completion.request_settings).not_to have_key("long_decode_hops")
+      expect(model_completion.long_decode_hops).to be_nil
     end
 
     it "stops on MAX_TOKENS and reports truncation" do
@@ -217,6 +218,30 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(model_completion.retry_count).to eq(1)
       expect(model_completion.prompt_token_cost).to be_within(1e-12).of(model_completion.prompt_tokens * rates[:input])
     end
+
+    it "builds the request once and resends it unchanged on every hop and retry" do
+      allow(llm).to receive(:build_request_parameters).and_call_original
+      replies.push(hop1, 500, hop2)
+      chat
+
+      expect(llm).to have_received(:build_request_parameters).once
+      expect(sent_bodies[1].except("continuationToken")).to eq(sent_bodies[0])
+      expect(sent_bodies[2].except("continuationToken")).to eq(sent_bodies[0])
+    end
+
+    it "sends the same thinking level on every hop" do
+      replies.push(hop1, hop2)
+      chat(reasoning_effort: :high)
+
+      expect(sent_bodies.map { |body| body.dig("generationConfig", "thinkingConfig") }).to eq([{ "thinkingLevel" => "HIGH" }] * 2)
+    end
+
+    it "fails on the first attempt when a later hop is refused" do
+      replies.push(hop1, response(parts: [], finish: "SAFETY", usage: { "promptTokenCount" => 10, "totalTokenCount" => 10 }))
+
+      expect { chat }.to raise_error(Raif::Errors::RefusalError)
+      expect(sent_bodies.size).to eq(2)
+    end
   end
 
   describe "streaming" do
@@ -305,6 +330,43 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(model_completion.raw_response).to be_blank
       expect(model_completion.prompt_tokens.to_i).to eq(0)
       expect(model_completion.completion_tokens.to_i).to eq(0)
+      expect(model_completion.prompt_token_cost).to be_nil
+      expect(model_completion.output_token_cost).to be_nil
+      expect(model_completion.total_cost).to be_nil
+      expect(Raif::InferenceCostEvent.find_by(original_model_completion_id: model_completion.id)&.total_cost.to_f).to eq(0)
+    end
+
+    it "retries a continuation stream that closes without its final event" do
+      partial = stream_hop2.first.deep_dup
+      partial["candidates"][0].delete("continuationToken")
+      stream_replies.push(stream_hop1, [partial], stream_hop2)
+      model_completion = stream_chat
+
+      expect(sent_bodies.size).to eq(3)
+      expect(sent_bodies[2]["continuationToken"]).to eq("TOKEN_HOP_1")
+      expect(model_completion.retry_count).to eq(1)
+      expect(model_completion.raw_response).to eq((text_of(stream_hop1) + text_of(stream_hop2)).strip)
+      expect(model_completion.prompt_tokens).to eq(69_645 + 135_181)
+      expect(model_completion.completion_tokens).to eq(65_536 + 3_835)
+    end
+
+    it "bills a finished hop in full when the streaming block raises on its final event" do
+      # No checkpoint before the final event, and the final event carries text, so the block runs on it.
+      hop2 = stream_hop2.deep_dup
+      hop2.first["candidates"][0].delete("continuationToken")
+      hop2.last["candidates"][0]["content"]["parts"][0]["text"] = "."
+      stream_replies.push(stream_hop1, hop2)
+
+      expect do
+        llm.chat(messages: messages, long_decode: true, max_completion_tokens: 76_000) do |_mc, _delta, event|
+          raise ArgumentError, "host callback failed" if event.dig("candidates", 0, "finishReason") == "STOP"
+        end
+      end.to raise_error(ArgumentError)
+
+      model_completion = Raif::ModelCompletion.last
+      expect(model_completion).to be_failed
+      expect(model_completion.prompt_tokens).to eq(69_645 + 135_181)
+      expect(model_completion.completion_tokens).to eq(65_536 + 3_835)
     end
   end
 
@@ -351,6 +413,31 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(sent_bodies.size).to eq(2)
       expect(task).to be_failed
       expect(task.raif_model_completion).to be_truncated
+    end
+
+    it "keeps a failed task's response in step with its rolled-back completion when not streaming" do
+      allow(Raif).to receive(:llm).with(:google_gemini_4_carbon).and_return(llm)
+      replies.push(hop1, 500, 500, 500)
+
+      task = task_class.run(creator: creator, llm_model_key: "google_gemini_4_carbon")
+
+      expect(task).to be_failed
+      expect(task.reload.raw_response).to eq(Raif::ModelCompletion.last.raw_response)
+      expect(task.raw_response).to eq(hop1_text)
+    end
+
+    it "keeps a failed task's response in step with its rolled-back completion when streaming" do
+      allow(Raif).to receive(:llm).with(:google_gemini_4_carbon).and_return(llm)
+      events = ->(name) { File.read(fixture_dir.join(name)).split("\r\n\r\n").map { |e| JSON.parse(e.delete_prefix("data: ")) } }
+      partial = events.call("streaming_hop2.sse").first.deep_dup
+      partial["candidates"][0].delete("continuationToken")
+      stream_replies.push(events.call("streaming_hop1.sse"), [partial, :drop], [partial, :drop], [partial, :drop])
+
+      task = task_class.run(creator: creator, llm_model_key: "google_gemini_4_carbon") { |*| nil }
+
+      expect(task).to be_failed
+      expect(task.reload.raw_response).to eq(Raif::ModelCompletion.last.raw_response)
+      expect(task.raw_response).not_to include(partial.dig("candidates", 0, "content", "parts", 0, "text"))
     end
   end
 end

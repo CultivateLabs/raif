@@ -17,6 +17,7 @@
 #  failure_response_body          :text
 #  failure_response_status        :integer
 #  llm_model_key                  :string           not null
+#  long_decode_hops               :integer
 #  max_completion_tokens          :integer
 #  messages                       :jsonb            not null
 #  model_api_name                 :string           not null
@@ -89,7 +90,6 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   #   reasoning_effort             Raif::Llms::Google `generationConfig.thinkingConfig.thinkingLevel`
   #   stop_sequences               Raif::Llms::Anthropic `stop_sequences`, Raif::Llms::Google `stopSequences`
   #   long_decode                  Raif::Llms::Google: continue the response across hops (opt-in)
-  #   long_decode_hops             not sent: the number of hops whose content the completion holds
   #
   # The prompt caching and parallel tool call flags below stay request-scoped.
   # Persisting Anthropic's would start sending `cache_control` on batched
@@ -105,7 +105,6 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
     reasoning_effort
     stop_sequences
     long_decode
-    long_decode_hops
   ].freeze
 
   # Request-scoped (not persisted): when true, the provider request permits the
@@ -141,6 +140,7 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
 
   validates :llm_model_key, presence: true, inclusion: { in: ->{ Raif.available_llm_keys.map(&:to_s) } }
   validates :model_api_name, presence: true
+  validates :long_decode_hops, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validate :request_settings_keys_are_declared
   validate :request_settings_values_are_valid
 
@@ -206,14 +206,6 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
 
   def long_decode?
     request_settings["long_decode"] == true
-  end
-
-  def long_decode_hops
-    request_settings["long_decode_hops"]
-  end
-
-  def long_decode_hops=(value)
-    write_request_setting("long_decode_hops", value)
   end
 
   # Raw provider-reported finish/stop reasons that indicate the response was cut off
@@ -418,11 +410,6 @@ private
         :request_settings,
         "reasoning_effort must be one of: #{Raif::ReasoningEffort::LEVELS.join(", ")} (got #{reasoning_effort.inspect})"
       )
-    end
-
-    hops = request_settings["long_decode_hops"]
-    unless hops.nil? || (hops.is_a?(Integer) && hops.positive?)
-      errors.add(:request_settings, "long_decode_hops must be a positive integer (got #{hops.inspect})")
     end
 
     stop_sequences = request_settings["stop_sequences"]

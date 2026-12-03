@@ -179,6 +179,7 @@ module Raif
 
       process_completion!(mc)
     rescue StandardError
+      sync_raw_response_from_long_decode_completion
       fail_without_validation!
       raise
     end
@@ -406,6 +407,13 @@ module Raif
     end
 
   private
+
+    # A failed long decode completion rolls back to its last kept hop, so the task
+    # shows that text rather than a discarded hop's partial stream, or nothing.
+    def sync_raw_response_from_long_decode_completion
+      completion = reload_raif_model_completion
+      self.raw_response = completion.raw_response if completion&.long_decode?
+    end
 
     def batch_model_completion_attributes
       {

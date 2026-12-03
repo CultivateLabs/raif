@@ -186,7 +186,7 @@ end
 - `llm_max_completion_tokens` sets the provider's output token limit for this task, on the synchronous path and the batch path.
 - `llm_stop_sequences` sends the strings as Anthropic `stop_sequences` and Google `stopSequences`. Other providers ignore them. Generation ends at the first stop sequence, and the task completes with the response up to that point.
 - `llm_fail_on_truncation` fails the task when its completion ends at the output cap. A stop-sequence hit does not fail the task. The model completion gets `failure_error` `Raif::Errors::TruncatedResponseError`, and its `failure_reason` names the finish reason. Without it, a truncated response completes the task, and parsing a truncated JSON response raises.
-- `llm_long_decode` lets a Gemini 4 model on Google's API continue its response across hops up to `llm_max_completion_tokens`, which needs to be set above the model's default (65,536) for a second hop. Other models and batch requests ignore it. See [Long Decode](../learn_more/customization#long-decode).
+- `llm_long_decode` lets a Gemini 4 model on Google's API continue its response across hops up to `llm_max_completion_tokens`. A streamed request reaches a second hop only when that limit is above the model's default (65,536). A non-streaming request to Gemini 4 Carbon or Argon continues at the default, because its hops hold 32,768. Other models and batch requests ignore it. See [Long Decode](../learn_more/customization#long-decode).
 
 # Task Language Preference
 
