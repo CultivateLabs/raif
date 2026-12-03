@@ -293,6 +293,11 @@ module Raif
     # the batch's before it is saved, instead of Raif.config.default_llm_model_key.
     # A task whose key differs from the batch's raises before anything is saved.
     #
+    # The save, prompts and completion share one transaction, so a failure in any
+    # of them (populate_prompts, an invalid completion, a reasoning effort level
+    # the model does not accept) leaves no new rows and a saved task's prompts as
+    # they were.
+    #
     # @param batch [Raif::ModelCompletionBatch]
     # @param batch_custom_id [String, nil]
     # @param skip_prompt_population [Boolean] preserve any pre-set prompts on this
@@ -306,20 +311,24 @@ module Raif
           "but Raif::ModelCompletionBatch ##{batch.id} uses #{batch.llm_model_key}"
       end
 
-      save! if new_record?
-      populate_prompts unless skip_prompt_population
-      save! if changed?
+      # A savepoint, so a caller that rescues inside its own transaction keeps no
+      # task from a preparation that raised.
+      transaction(requires_new: true) do
+        save! if new_record?
+        populate_prompts unless skip_prompt_population
+        save! if changed?
 
-      mc = llm.build_pending_model_completion(
-        **batch_model_completion_attributes,
-        anthropic_prompt_caching_enabled: self.class.anthropic_prompt_caching_enabled,
-        bedrock_prompt_caching_enabled: self.class.bedrock_prompt_caching_enabled,
-        raif_model_completion_batch: batch,
-        batch_custom_id: batch_custom_id.presence || "raif_task_#{id}"
-      )
+        mc = llm.build_pending_model_completion(
+          **batch_model_completion_attributes,
+          anthropic_prompt_caching_enabled: self.class.anthropic_prompt_caching_enabled,
+          bedrock_prompt_caching_enabled: self.class.bedrock_prompt_caching_enabled,
+          raif_model_completion_batch: batch,
+          batch_custom_id: batch_custom_id.presence || "raif_task_#{id}"
+        )
 
-      self.raif_model_completion = mc
-      mc
+        self.raif_model_completion = mc
+        mc
+      end
     end
 
     # Rewrites a pending batch completion built by #prepare_for_batch! from this

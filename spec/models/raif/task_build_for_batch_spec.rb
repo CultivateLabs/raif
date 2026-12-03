@@ -2,6 +2,12 @@
 
 require "rails_helper"
 
+class Raif::TestBatchEffortTask < Raif::TestTask
+  run_with :reasoning_effort
+
+  llm_reasoning_effort ->(_model_key) { reasoning_effort }
+end
+
 RSpec::Matchers.define_negated_matcher :not_change, :change
 
 RSpec.describe "Raif::Task batch preparation" do
@@ -134,6 +140,55 @@ RSpec.describe "Raif::Task batch preparation" do
       expect { batch.add_task(task) }.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen/)
         .and(not_change { Raif::ModelCompletion.count })
       expect(task.reload.llm_model_key).to eq("google_gemini_4_hydrogen")
+    end
+  end
+
+  describe "a preparation that raises" do
+    let(:batch) { FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_carbon", model_api_name: "gemini-4-carbon") }
+
+    def expect_no_rows_created(&block)
+      expect(&block).to raise_error(ArgumentError, /does not accept reasoning effort :none/)
+        .and(not_change { Raif::Task.count })
+        .and(not_change { batch.raif_model_completions.count })
+    end
+
+    it "leaves no task behind from build_for_batch" do
+      expect_no_rows_created do
+        Raif::TestBatchEffortTask.build_for_batch(batch: batch, creator: creator, llm_model_key: "google_gemini_4_carbon",
+          reasoning_effort: "none")
+      end
+    end
+
+    it "leaves no task behind from add_task" do
+      task = Raif::TestBatchEffortTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon", reasoning_effort: "none")
+
+      expect_no_rows_created { batch.add_task(task) }
+    end
+
+    it "leaves a saved task's prompts as they were when add_task raises" do
+      task = Raif::TestBatchEffortTask.create!(creator: creator, llm_model_key: "google_gemini_4_carbon", reasoning_effort: "none",
+        prompt: "earlier prompt")
+
+      expect_no_rows_created { batch.add_task(task) }
+      expect(task.reload.prompt).to eq("earlier prompt")
+    end
+
+    it "rolls back only its own rows when the caller rescues inside an outer transaction" do
+      kept = nil
+      expect do
+        ActiveRecord::Base.transaction do
+          begin
+            Raif::TestBatchEffortTask.build_for_batch(batch: batch, creator: creator, llm_model_key: "google_gemini_4_carbon",
+              reasoning_effort: "none")
+          rescue ArgumentError
+            nil
+          end
+          kept = Raif::TestBatchEffortTask.build_for_batch(batch: batch, creator: creator, llm_model_key: "google_gemini_4_carbon",
+            reasoning_effort: "low")
+        end
+      end.to change { Raif::Task.count }.by(1)
+        .and(change { batch.raif_model_completions.count }.by(1))
+      expect(kept.raif_model_completion.reasoning_effort).to eq(:low)
     end
   end
 

@@ -54,7 +54,7 @@ batch.submit!
 
 `batch.add_task(task, batch_custom_id: ...)` saves the task if it isn't already and routes it through `Raif::Task#prepare_for_batch!` to build the pending `Raif::ModelCompletion` attached to the batch. No LLM request is made until `batch.submit!`.
 
-The tasks above have no `llm_model_key`, so each takes the batch's (`anthropic_claude_4_6_sonnet`), not `Raif.config.default_llm_model_key`. A task whose `llm_model_key` differs from the batch's raises `ArgumentError`, because its completion would be built for one model and submitted through another.
+The tasks above have no `llm_model_key`, so each takes the batch's (`anthropic_claude_4_6_sonnet`), not `Raif.config.default_llm_model_key`. A task whose `llm_model_key` differs from the batch's raises `ArgumentError`, because its completion would be built for one model and submitted through another. If attaching a task raises, nothing it saved is kept, so no task is left without a completion.
 
 A few details worth knowing:
 
