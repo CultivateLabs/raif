@@ -130,7 +130,9 @@ private
   def fail_stalled!(key, relation)
     now = Time.current
     stalled = relation.where(redacted_at: nil).where(relation.klass.arel_table[:updated_at].lt(@stalled_after.ago))
-    stalled.where.not(id: finished(key, relation).select(:id)).update_all(failed_at: now, updated_at: now)
+    # Plucked first: MySQL refuses an UPDATE whose subquery reads the table it updates.
+    ids = stalled.where.not(id: finished(key, relation).select(:id)).pluck(:id)
+    relation.klass.where(id: ids).update_all(failed_at: now, updated_at: now) if ids.any?
   end
 
   # A completed entry whose follow-up after tool calls has not run, or whose conversation has
