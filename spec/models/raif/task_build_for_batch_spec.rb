@@ -14,6 +14,12 @@ class Raif::TestHydrogenTask < Raif::TestTask
   end
 end
 
+class Raif::TestRollbackPromptTask < Raif::TestTask
+  def build_prompt
+    raise ActiveRecord::Rollback
+  end
+end
+
 RSpec::Matchers.define_negated_matcher :not_change, :change
 
 RSpec.describe "Raif::Task batch preparation" do
@@ -161,6 +167,52 @@ RSpec.describe "Raif::Task batch preparation" do
     end
   end
 
+  describe "keys that the caller did not choose" do
+    let(:batch) { FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_carbon", model_api_name: "gemini-4-carbon") }
+
+    before do
+      allow(Raif.config).to receive(:default_llm_model_key).and_return(:google_gemini_4_hydrogen)
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults)
+        .and_return({ google_gemini_4_hydrogen: :xhigh, google_gemini_4_carbon: :low })
+    end
+
+    it "treats a key that validation filled in from the default like a blank one" do
+      task = Raif::TestTask.new(creator: creator)
+      task.valid?
+      expect(task.llm_model_key).to eq("google_gemini_4_hydrogen")
+
+      batch.add_task(task)
+
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_carbon")
+    end
+
+    it "still raises when the caller sets the key after validation" do
+      task = Raif::TestTask.new(creator: creator)
+      task.valid?
+      task.llm_model_key = "google_gemini_4_hydrogen"
+
+      expect { batch.add_task(task) }.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen/)
+    end
+
+    it "builds the completion for the new key when llm was loaded under an earlier one" do
+      task = Raif::TestTask.new(creator: creator, llm_model_key: "google_gemini_4_hydrogen")
+      task.llm
+      task.llm_model_key = "google_gemini_4_carbon"
+
+      batch.add_task(task)
+
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "does not keep the batch's key on a task whose preparation failed" do
+      task = Raif::TestBatchEffortTask.new(creator: creator, reasoning_effort: "xhigh")
+
+      expect { batch.add_task(task) }.to raise_error(ArgumentError, /does not accept reasoning effort :xhigh/)
+      expect(task.llm_model_key).to be_nil
+    end
+  end
+
   describe "a preparation that raises" do
     let(:batch) { FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_carbon", model_api_name: "gemini-4-carbon") }
 
@@ -207,6 +259,25 @@ RSpec.describe "Raif::Task batch preparation" do
       end.to change { Raif::Task.count }.by(1)
         .and(change { batch.raif_model_completions.count }.by(1))
       expect(kept.raif_model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "refuses to attach an object whose rolled-back row it no longer has" do
+      task = Raif::TestBatchEffortTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon", reasoning_effort: "none")
+
+      ActiveRecord::Base.transaction do
+        expect { batch.add_task(task) }.to raise_error(ArgumentError, /does not accept reasoning effort :none/)
+        task.reasoning_effort = "high"
+        expect { batch.add_task(task) }.to raise_error(ArgumentError, /Build a new task to retry/)
+      end
+
+      expect(batch.raif_model_completions.count).to eq(0)
+    end
+
+    it "re-raises an ActiveRecord::Rollback from prompt building instead of returning the task as attached" do
+      expect { batch.add_task(Raif::TestRollbackPromptTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon")) }
+        .to raise_error(ActiveRecord::Rollback)
+        .and(not_change { Raif::Task.count })
+      expect(batch.raif_model_completions.count).to eq(0)
     end
   end
 
