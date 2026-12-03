@@ -626,6 +626,54 @@ RSpec.describe Raif::Llm, type: :model do
     end
   end
 
+  describe "non-retriable finish reasons" do
+    let(:halting_llm_class) do
+      Class.new(Raif::Llm) do
+        attr_reader :attempts
+
+        def perform_model_completion!(model_completion)
+          @attempts = @attempts.to_i + 1
+          model_completion.update!(raw_response: "Partial answer", response_finish_reason: "HALTED")
+          model_completion
+        end
+
+      private
+
+        def non_retriable_finish_reasons
+          ["HALTED"]
+        end
+      end
+    end
+
+    let(:llm) { halting_llm_class.new(key: :test_halting_llm, api_name: "test_halting_api") }
+
+    before do
+      allow(Raif.config).to receive(:llm_api_requests_enabled).and_return(true)
+      allow(Raif.config).to receive(:llm_request_max_retries).and_return(2)
+      allow(Raif.config).to receive(:llm_request_retriable_exceptions).and_call_original
+      Raif.register_llm(halting_llm_class, { key: :test_halting_llm, api_name: "test_halting_api" })
+    end
+
+    after do
+      Raif.llm_registry.delete(:test_halting_llm)
+    end
+
+    it "raises AbortedResponseError without retrying, even when the response has text" do
+      expect do
+        llm.chat(messages: [{ role: "user", content: "Hello" }])
+      end.to raise_error(Raif::Errors::AbortedResponseError, /\(finish reason: HALTED\)\z/)
+
+      expect(llm.attempts).to eq(1)
+      model_completion = Raif::ModelCompletion.last
+      expect(model_completion).to be_failed
+      expect(model_completion.raw_response).to eq("Partial answer")
+    end
+
+    it "is not a default retriable exception" do
+      expect(Raif::Configuration.new.llm_request_retriable_exceptions).not_to include(Raif::Errors::AbortedResponseError)
+    end
+  end
+
   describe "#retriable_exceptions" do
     it "returns the configured retriable exceptions by default" do
       llm = Raif::Llms::TestLlm.new(key: :raif_test_llm, api_name: "test_api")
@@ -703,6 +751,129 @@ RSpec.describe Raif::Llm, type: :model do
     it "returns true for every model key when the config list is empty" do
       allow(Raif.config).to receive(:streaming_unsupported_model_keys).and_return([])
       expect(described_class.streaming_supported_for_key?(:bedrock_gpt_oss_120b)).to eq(true)
+    end
+  end
+
+  describe "reasoning effort levels" do
+    it "defaults to no levels, so the model accepts none" do
+      llm = described_class.new(key: :custom, api_name: "custom-model")
+      expect(llm.reasoning_effort_levels).to eq([])
+      expect(llm.accepts_reasoning_effort?(:low)).to be(false)
+    end
+
+    it "reads and normalizes the levels from capabilities" do
+      llm = Raif::Llms::Google.new(key: :custom, api_name: "custom-model", capabilities: { reasoning_effort_levels: ["low", :high] })
+      expect(llm.reasoning_effort_levels).to eq([:low, :high])
+      expect(llm.accepts_reasoning_effort?("low")).to be(true)
+      expect(llm.accepts_reasoning_effort?(:medium)).to be(false)
+      expect(llm.accepts_reasoning_effort?(nil)).to be(false)
+    end
+
+    it "carries the Gemini 4 levels from the manifest" do
+      expect(Raif.llm(:google_gemini_4_carbon).reasoning_effort_levels).to eq([:low, :medium, :high])
+      expect(Raif.llm(:google_gemini_4_argon).reasoning_effort_levels).to eq([:low, :medium, :high])
+      expect(Raif.llm(:google_gemini_4_neon).reasoning_effort_levels).to eq([:low, :medium, :high, :xhigh])
+      expect(Raif.llm(:google_gemini_4_hydrogen).reasoning_effort_levels).to eq([:low, :medium, :high, :xhigh])
+    end
+
+    it "is supported only by adapters that send a level" do
+      expect(described_class.supports_reasoning_effort?).to be(false)
+      expect(Raif::Llms::Anthropic.supports_reasoning_effort?).to be(false)
+      expect(Raif::Llms::Google.supports_reasoning_effort?).to be(true)
+    end
+
+    it "is invalid when an adapter that would drop the level declares one" do
+      llm = Raif::Llms::Anthropic.new(key: :custom, api_name: "custom-model", capabilities: { reasoning_effort_levels: [:low] })
+      expect(llm).not_to be_valid
+      expect(llm.errors.full_messages.join).to include("does not send a reasoning effort")
+    end
+
+    it "is invalid with an unknown level" do
+      llm = Raif::Llms::Google.new(key: :custom, api_name: "custom-model", capabilities: { reasoning_effort_levels: [:extreme] })
+      expect(llm).not_to be_valid
+      expect(llm.errors.full_messages.join).to include("extreme")
+    end
+
+    it "makes Raif.register_llm raise for a custom registration whose adapter would drop the level" do
+      expect do
+        Raif.register_llm(
+          Raif::Llms::Anthropic,
+          key: :custom_reasoning_claude,
+          api_name: "custom-model",
+          capabilities: { reasoning_effort_levels: [:low] }
+        )
+      end.to raise_error(ArgumentError, /does not send a reasoning effort/)
+      expect(Raif.llm_registry).not_to have_key(:custom_reasoning_claude)
+    end
+  end
+
+  describe "reasoning effort resolution" do
+    let(:llm) { Raif.llm(:google_gemini_4_carbon) }
+
+    before do
+      allow(Raif.config).to receive(:llm_api_requests_enabled).and_return(true)
+      allow(llm).to receive(:perform_model_completion!) do |model_completion|
+        model_completion.raw_response = "ok"
+        model_completion
+      end
+    end
+
+    def saved_level(**args)
+      llm.chat(message: "Hi", **args).reasoning_effort
+    end
+
+    it "saves an explicit level, given as a symbol or a string" do
+      expect(saved_level(reasoning_effort: :low)).to eq(:low)
+      expect(saved_level(reasoning_effort: "HIGH")).to eq(:high)
+    end
+
+    it "uses the host default when the argument is nil, under a string or symbol key" do
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ "google_gemini_4_carbon" => "low" })
+      expect(saved_level).to eq(:low)
+
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :medium })
+      expect(saved_level).to eq(:medium)
+    end
+
+    it "lets the argument win over the host default" do
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :low })
+      expect(saved_level(reasoning_effort: :high)).to eq(:high)
+    end
+
+    it "saves no level when there is no argument and no host default" do
+      model_completion = llm.chat(message: "Hi")
+      expect(model_completion.reasoning_effort).to be_nil
+      expect(model_completion.request_settings).not_to have_key("reasoning_effort")
+    end
+
+    it "raises before creating a completion for a level the model does not accept" do
+      expect do
+        expect { llm.chat(message: "Hi", reasoning_effort: :none) }
+          .to raise_error(ArgumentError, /google_gemini_4_carbon does not accept reasoning effort :none.*low, medium, high/)
+      end.not_to change(Raif::ModelCompletion, :count)
+    end
+
+    it "raises for an unknown level" do
+      expect { llm.chat(message: "Hi", reasoning_effort: :extreme) }.to raise_error(ArgumentError, /extreme/)
+    end
+
+    it "raises for an unsupported host default too" do
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :xhigh })
+      expect { llm.chat(message: "Hi") }.to raise_error(ArgumentError, /does not accept reasoning effort :xhigh/)
+    end
+
+    it "raises even when API requests are disabled" do
+      allow(Raif.config).to receive(:llm_api_requests_enabled).and_return(false)
+      expect { llm.chat(message: "Hi", reasoning_effort: :none) }.to raise_error(ArgumentError, /does not accept/)
+    end
+
+    it "applies to completions built for later submission" do
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :low })
+      model_completion = llm.build_pending_model_completion(messages: [{ "role" => "user", "content" => "Hi" }])
+      expect(model_completion.reasoning_effort).to eq(:low)
+
+      expect { llm.build_pending_model_completion(messages: [{ "role" => "user", "content" => "Hi" }], reasoning_effort: :none) }
+        .to raise_error(ArgumentError, /does not accept/)
     end
   end
 

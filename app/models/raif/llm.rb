@@ -29,6 +29,7 @@ module Raif
 
     validates :key, presence: true
     validates :api_name, presence: true
+    validate :reasoning_effort_levels_are_sendable
 
     VALID_RESPONSE_FORMATS = [:text, :json, :html].freeze
 
@@ -77,6 +78,21 @@ module Raif
       @lifecycle = lifecycle
       @pricing = pricing
       @capabilities = capabilities
+    end
+
+    # True on adapters that map a Raif::ReasoningEffort level onto their request. A model
+    # may declare reasoning_effort_levels only on such an adapter; otherwise a completion
+    # would record a level the request never carried.
+    def self.supports_reasoning_effort?
+      false
+    end
+
+    def reasoning_effort_levels
+      @reasoning_effort_levels ||= Array(capabilities&.dig(:reasoning_effort_levels)).map { |level| level.to_s.downcase.to_sym }
+    end
+
+    def accepts_reasoning_effort?(level)
+      level.present? && reasoning_effort_levels.include?(level.to_s.downcase.to_sym)
     end
 
     def deprecated?
@@ -145,7 +161,7 @@ module Raif
     def chat(message: nil, messages: nil, response_format: :text, available_model_tools: [], source: nil, system_prompt: nil, temperature: nil,
       max_completion_tokens: nil, stop_sequences: nil, tool_choice: nil, allow_parallel_tool_calls: false,
       anthropic_prompt_caching_enabled: false, bedrock_prompt_caching_enabled: false, open_ai_store_responses: nil,
-      open_router_data_collection: nil, open_router_zdr: nil, &block)
+      open_router_data_collection: nil, open_router_zdr: nil, reasoning_effort: nil, &block)
       unless response_format.is_a?(Symbol)
         raise ArgumentError,
           "Raif::Llm#chat - Invalid response format: #{response_format}. Must be a symbol (you passed #{response_format.class}) and be one of: #{VALID_RESPONSE_FORMATS.join(", ")}" # rubocop:disable Layout/LineLength
@@ -184,6 +200,10 @@ module Raif
 
         validate_tool_choice_support!(:forced)
       end
+
+      # Before the llm_api_requests_enabled guard, like the tool-choice checks, so an
+      # unsupported level fails the same way whether or not requests are enabled.
+      reasoning_effort = resolve_reasoning_effort!(reasoning_effort)
 
       # Runs before the ModelCompletion is created or any provider call is made,
       # and before the llm_api_requests_enabled guard so authorization applies
@@ -240,7 +260,8 @@ module Raif
         bedrock_prompt_caching_enabled: bedrock_prompt_caching_enabled,
         open_ai_store_responses: open_ai_store_responses,
         open_router_data_collection: open_router_data_collection,
-        open_router_zdr: open_router_zdr
+        open_router_zdr: open_router_zdr,
+        reasoning_effort: reasoning_effort
       )
 
       model_completion.started!
@@ -301,7 +322,8 @@ module Raif
     def pending_model_completion_attributes(messages:, response_format: :text, available_model_tools: [], source: nil,
       system_prompt: nil, temperature: nil, max_completion_tokens: nil, stop_sequences: nil, tool_choice: nil,
       stream_response: false, open_ai_store_responses: nil, open_router_data_collection: nil, open_router_zdr: nil,
-      raif_model_completion_batch: nil, batch_custom_id: nil)
+      raif_model_completion_batch: nil, batch_custom_id: nil, reasoning_effort: nil)
+      reasoning_effort = resolve_reasoning_effort!(reasoning_effort)
       temperature = supports_temperature? ? (temperature || default_temperature) : nil
       max_completion_tokens ||= default_max_completion_tokens
       # Some Batch APIs accept fewer output tokens than the synchronous endpoint for the
@@ -329,6 +351,7 @@ module Raif
           "open_ai_store_responses" => open_ai_store_responses,
           "open_router_data_collection" => open_router_data_collection&.to_s.presence,
           "open_router_zdr" => open_router_zdr,
+          "reasoning_effort" => reasoning_effort&.to_s,
           "stop_sequences" => stop_sequences.presence
         }.compact,
         raif_model_completion_batch: raif_model_completion_batch,
@@ -470,6 +493,28 @@ module Raif
 
   private
 
+    def resolve_reasoning_effort!(reasoning_effort)
+      level = Raif::ReasoningEffort.normalize(reasoning_effort) ||
+        Raif::ReasoningEffort.lookup(Raif.config.llm_reasoning_effort_defaults, key)
+      return if level.nil?
+      return level if accepts_reasoning_effort?(level)
+
+      accepted = reasoning_effort_levels.any? ? reasoning_effort_levels.join(", ") : "none declared"
+      raise ArgumentError, "#{key} does not accept reasoning effort #{level.inspect}. Accepted levels: #{accepted}"
+    end
+
+    def reasoning_effort_levels_are_sendable
+      unknown = reasoning_effort_levels - Raif::ReasoningEffort::LEVELS
+      if unknown.any?
+        errors.add(:base, "#{key} declares unknown reasoning effort levels: #{unknown.join(", ")}. " \
+          "Must be among: #{Raif::ReasoningEffort::LEVELS.join(", ")}")
+      end
+
+      if reasoning_effort_levels.any? && !self.class.supports_reasoning_effort?
+        errors.add(:base, "#{key} declares reasoning_effort_levels, but #{self.class.name} does not send a reasoning effort")
+      end
+    end
+
     def retriable_exceptions
       Raif.config.llm_request_retriable_exceptions
     end
@@ -517,6 +562,13 @@ module Raif
             "(finish reason: #{model_completion.response_finish_reason})"
       end
 
+      # Before the early return below for the same reason as refusals: partial output is not an answer.
+      if non_retriable_finish_reasons.include?(model_completion.response_finish_reason.to_s)
+        raise Raif::Errors::AbortedResponseError,
+          "Model completion #{model_completion.id} was stopped by the provider " \
+            "(finish reason: #{model_completion.response_finish_reason})"
+      end
+
       # response_array/raw provider data may still be present for debugging even when
       # the normalized response has no text or tool calls. A generated image (e.g. an
       # OpenAI image_generation_call) is output on its own, even with no text.
@@ -540,6 +592,11 @@ module Raif
 
     # Provider finish reasons that mean the model declined the prompt. Override per provider.
     def refusal_finish_reasons
+      []
+    end
+
+    # Provider finish reasons that raise AbortedResponseError. Override per provider.
+    def non_retriable_finish_reasons
       []
     end
 

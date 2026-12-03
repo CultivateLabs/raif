@@ -249,6 +249,7 @@ if selectors.empty? && options[:stale_days].nil?
   puts "  bin/smoke ALL"
   puts "  bin/smoke --stale 30"
   puts "  bin/smoke x_ai --only batch_inference"
+  puts "  bin/smoke google --only reasoning_effort   # opt-in: one request per declared level, never recorded"
   puts "  bin/smoke anthropic_claude_5_sonnet --record"
   exit 1
 end

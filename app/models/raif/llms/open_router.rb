@@ -24,6 +24,12 @@ class Raif::Llms::OpenRouter < Raif::Llm
 
 private
 
+  # OpenRouter normalizes finish reasons, so Gemini's other stops (TOO_MANY_TOOL_CALLS etc.)
+  # surface only in native_finish_reason, which Raif does not read.
+  def refusal_finish_reasons
+    ["content_filter"]
+  end
+
   def connection
     @connection ||= Faraday.new(url: "https://openrouter.ai/api/v1", request: Raif.default_request_options) do |f|
       f.headers["Authorization"] = "Bearer #{Raif.config.open_router_api_key}"

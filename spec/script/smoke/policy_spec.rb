@@ -138,6 +138,17 @@ RSpec.describe Smoke::Policy do
     end
   end
 
+  describe ".exit_code for a reasoning_effort sweep" do
+    it "passes a pattern sweep where models without levels report SKIP" do
+      results = [
+        model_result("google_gemini_4_carbon", explicit: false, reasoning_effort: :pass),
+        model_result("google_gemini_3_8_flash", explicit: false, reasoning_effort: :skip)
+      ]
+
+      expect(described_class.exit_code(results, explicit_keys: [])).to eq(0)
+    end
+  end
+
   describe ".recordable?" do
     it "records a hard-oracle pass for a recordable capability" do
       expect(described_class.recordable?("streaming", { status: :pass })).to be(true)
@@ -155,6 +166,10 @@ RSpec.describe Smoke::Policy do
 
     it "never records a non-recordable capability" do
       expect(described_class.recordable?("temperature", { status: :pass })).to be(false)
+    end
+
+    it "never records a reasoning_effort pass, which shows only that the level was accepted" do
+      expect(described_class.recordable?("reasoning_effort", { status: :pass })).to be(false)
     end
 
     # :consistent means "the provider rejected a claimed-false capability as declared" -- a
