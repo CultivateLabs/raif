@@ -8,6 +8,8 @@
 # Redacted, for each finished root:
 # - a task's prompt and system prompt
 # - an agent's task, system prompt and conversation history
+# - a conversation entry's conversation's system prompt, which the conversation rebuilds
+#   before each model call
 # - every model completion whose source is the root (request messages, system prompt, raw
 #   response, response arrays, tool calls, citations and failure body)
 # - every model tool invocation whose source is the root (arguments and result)
@@ -68,6 +70,10 @@ private
     Raif::ApplicationRecord.transaction do
       payload = ROOT_PAYLOADS.fetch(key)
       counts[key] += payload.any? ? klass.where(id: ids).update_all(payload.merge(updated_at: now)) : ids.size
+      if key == :conversation_entries
+        counts[:conversations] += Raif::Conversation.where(id: klass.where(id: ids).select(:raif_conversation_id))
+          .where.not(system_prompt: nil).update_all(system_prompt: nil, updated_at: now)
+      end
       counts[:model_completions] += Raif::ModelCompletion.where(source_type: types, source_id: ids)
         .update_all(COMPLETION_PAYLOAD.merge(updated_at: now))
       counts[:model_tool_invocations] += Raif::ModelToolInvocation.where(source_type: types, source_id: ids)

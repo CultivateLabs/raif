@@ -172,7 +172,7 @@ Archive purges reach only what has already been archived. To erase the model inp
 Raif::Redaction.redact!(tasks: tasks, agents: agents, conversation_entries: entries)
 ```
 
-For each finished root, it blanks a task's prompt and system prompt; an agent's task, system prompt and conversation history; and the request and response payload of every `Raif::ModelCompletion`, and the arguments and result of every `Raif::ModelToolInvocation`, whose source is that root. It keeps a task's raw response, an agent's final answer, a conversation entry's messages, and every cost, token, status and timing column; delete those records if their outputs must go too.
+For each finished root, it blanks a task's prompt and system prompt; an agent's task, system prompt and conversation history; a conversation entry's conversation's system prompt, which is rebuilt before each model call; and the request and response payload of every `Raif::ModelCompletion`, and the arguments and result of every `Raif::ModelToolInvocation`, whose source is that root. It keeps a task's raw response, an agent's final answer, a conversation entry's messages, and every cost, token, status and timing column; delete those records if their outputs must go too.
 
 A root that has not finished is skipped, because blanking a running agent's history would break its run. The returned summary counts these under `:unfinished`: call again once they finish. Redaction is idempotent, and the summary is also emitted as `redact.raif`.
 
