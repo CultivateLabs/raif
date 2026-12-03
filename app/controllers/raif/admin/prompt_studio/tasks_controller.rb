@@ -21,7 +21,7 @@ module Raif
           @task = Raif::Task.find(params[:id])
           @comparison = build_prompt_comparison(@task)
           @original_task = @task.source if @task.prompt_studio_run? && @task.source.is_a?(Raif::Task)
-          @available_llm_keys = Raif.available_llm_keys.map(&:to_s).sort
+          @available_llm_keys = Raif.available_llm_keys(eval_judges: false).map(&:to_s).sort
         end
 
         def create
@@ -34,7 +34,7 @@ module Raif
 
           llm_model_key = params[:llm_model_key]
 
-          unless llm_model_key.present? && Raif.available_llm_keys.map(&:to_s).include?(llm_model_key)
+          unless llm_model_key.present? && Raif.available_llm_keys(eval_judges: false).map(&:to_s).include?(llm_model_key)
             redirect_to raif.admin_prompt_studio_task_path(original_task), alert: t("raif.admin.prompt_studio.tasks.rerun.invalid_model")
             return
           end

@@ -4,7 +4,7 @@ provider :open_router do |p|
   p.references(
     models_doc: "https://openrouter.ai/models",
     pricing: "https://openrouter.ai/models",
-    deprecations: "https://openrouter.ai/docs/models"
+    deprecations: "https://openrouter.ai/docs/guides/overview/models"
   )
 
   p.model(
@@ -48,7 +48,7 @@ provider :open_router do |p|
       followed_by: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -78,7 +78,7 @@ provider :open_router do |p|
       followed_by: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -88,8 +88,13 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :active,
-      added_on: Date.new(2026, 10, 14)
+      status: :deprecated,
+      added_on: Date.new(2026, 10, 14),
+      deprecated_on: Date.new(2026, 12, 1),
+      retirement_date: Date.new(2026, 12, 15),
+      replacement_key: :open_router_gemini_4_carbon,
+      migration_note: "Google routes gemini-4-argon to gemini-4-carbon from 2026-12-15. OpenRouter listed no " \
+        "expiration for google/gemini-4-argon on 2026-12-02; Raif removes this key after 2026-12-15."
     }
   )
 
@@ -107,7 +112,7 @@ provider :open_router do |p|
       followed_by: { cache_read_per_million: 0.15, input_per_million: 1.5, output_per_million: 7.5 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -361,12 +366,12 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 11, 9),
       retirement_date: Date.new(2026, 12, 1),
       replacement_key: :open_router_gemini_3_5_flash_lite,
-      migration_note: "Google routes gemini-2.5-flash to gemini-3.5-flash-lite from 2026-12-01. OpenRouter listed no " \
-        "expiration for google/gemini-2.5-flash on 2026-11-09; Raif removes this key after 2026-12-01."
+      migration_note: "Retired on 2026-12-01, when Google began to route gemini-2.5-flash requests to " \
+        "gemini-3.5-flash-lite and bill them at Gemini 3.5 Flash-Lite rates."
     }
   )
 
@@ -384,7 +389,7 @@ provider :open_router do |p|
       followed_by: { cache_read_per_million: 0.15, input_per_million: 1.5, output_per_million: 7.5 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -418,7 +423,7 @@ provider :open_router do |p|
       followed_by: { cache_read_per_million: 0.15, input_per_million: 1.5, output_per_million: 7.5 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -465,7 +470,7 @@ provider :open_router do |p|
     display_name: "Gemini 3.5 Flash-Lite (via OpenRouter)",
     pricing: { cache_read_per_million: 0.03, input_per_million: 0.3, output_per_million: 2.5 },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -502,12 +507,12 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 9, 28),
       retirement_date: Date.new(2026, 12, 1),
       replacement_key: :open_router_gemini_3_8_flash,
-      migration_note: "Google routes gemini-2.5-pro to gemini-3.8-flash from 2026-12-01. OpenRouter listed no expiration " \
-        "for google/gemini-2.5-pro on 2026-11-09; Raif removes this key after 2026-12-01."
+      migration_note: "Retired on 2026-12-01, when Google began to route gemini-2.5-pro requests to gemini-3.8-flash " \
+        "and bill them at Gemini 3.8 Flash rates."
     }
   )
 

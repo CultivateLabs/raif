@@ -8,6 +8,7 @@ RSpec.describe "Admin::Config", type: :feature do
       allow(Raif.config).to receive(:open_ai_api_key).and_return("oai-key-1234567890abcdef")
       allow(Raif.config).to receive(:anthropic_api_key).and_return("an-key-1234567890abcdef")
       allow(Raif.config).to receive(:archive_partition_column).and_return(:account_id)
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :low })
 
       visit raif.admin_config_path
 
@@ -27,6 +28,9 @@ RSpec.describe "Admin::Config", type: :feature do
       expect(page).to have_content("archive_partition_column")
       expect(page).to have_content(":account_id")
       expect(page).to have_content("archive_partition_fallback")
+
+      expect(page).to have_content("llm_reasoning_effort_defaults")
+      expect(page).to have_content("google_gemini_4_carbon: low")
 
       # Check for LLM registry section
       expect(page).to have_content(I18n.t("raif.admin.config.show.registered_llms"))

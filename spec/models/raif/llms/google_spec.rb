@@ -60,15 +60,15 @@ RSpec.describe Raif::Llms::Google, type: :model do
         model_completion = llm.chat(messages: [{ role: "user", content: "Hello" }], system_prompt: "You are a helpful assistant")
 
         expect(model_completion.raw_response).to eq("Hello! How can I help you today?")
-        # candidatesTokenCount (9) + thoughtsTokenCount (80) -- Gemini reports
+        # candidatesTokenCount (9) + thoughtsTokenCount (32) -- Gemini reports
         # thinking tokens separately but bills them at the output rate.
-        expect(model_completion.completion_tokens).to eq(89)
+        expect(model_completion.completion_tokens).to eq(41)
         expect(model_completion.prompt_tokens).to eq(7)
-        expect(model_completion.total_tokens).to eq(96)
+        expect(model_completion.total_tokens).to eq(48)
         expect(model_completion).to be_persisted
         expect(model_completion.messages).to eq([{ "role" => "user", "parts" => [{ "text" => "Hello" }] }])
         expect(model_completion.system_prompt).to eq("You are a helpful assistant")
-        expect(model_completion.temperature).to eq(0.7)
+        expect(model_completion.temperature).to be_nil
         expect(model_completion.max_completion_tokens).to eq(65_536)
         expect(model_completion.response_format).to eq("text")
         expect(model_completion.source).to be_nil
@@ -135,20 +135,17 @@ RSpec.describe Raif::Llms::Google, type: :model do
 
         model_completion = llm.chat(messages: messages, response_format: :json, system_prompt: system_prompt)
 
-        expected_raw_response = <<~RESPONSE.chomp
-          {
-            "joke": "Why do programmers prefer dark mode? Because light attracts bugs."
-          }
-        RESPONSE
-        expect(model_completion.raw_response).to eq(expected_raw_response)
+        expect(model_completion.raw_response).to eq(
+          %({"joke": "Why do we tell actors to 'break a leg'? Because every play has a cast."})
+        )
         expect(model_completion.parsed_response).to eq({
-          "joke" => "Why do programmers prefer dark mode? Because light attracts bugs."
+          "joke" => "Why do we tell actors to 'break a leg'? Because every play has a cast."
         })
-        # candidatesTokenCount (21) + thoughtsTokenCount (189) -- Gemini reports
+        # candidatesTokenCount (23) + thoughtsTokenCount (328) -- Gemini reports
         # thinking tokens separately but bills them at the output rate.
-        expect(model_completion.completion_tokens).to eq(210)
+        expect(model_completion.completion_tokens).to eq(351)
         expect(model_completion.prompt_tokens).to eq(66)
-        expect(model_completion.total_tokens).to eq(276)
+        expect(model_completion.total_tokens).to eq(417)
         expect(model_completion).to be_persisted
         expect(model_completion.messages).to eq([
           { "role" => "user", "parts" => [{ "text" => "Hello" }] },
@@ -156,7 +153,7 @@ RSpec.describe Raif::Llms::Google, type: :model do
           { "role" => "user", "parts" => [{ "text" => "Can you tell me a joke? Respond in json." }] }
         ])
         expect(model_completion.system_prompt).to eq(system_prompt)
-        expect(model_completion.temperature).to eq(0.7)
+        expect(model_completion.temperature).to be_nil
         expect(model_completion.max_completion_tokens).to eq(65_536)
         expect(model_completion.response_format).to eq("json")
         expect(model_completion.source).to be_nil
@@ -177,12 +174,12 @@ RSpec.describe Raif::Llms::Google, type: :model do
         expect(model_completion.response_tool_calls.first["name"]).to eq("fetch_url")
         expect(model_completion.response_tool_calls.first["arguments"]).to eq({ "url" => "https://www.wsj.com" })
         expect(model_completion.response_tool_calls.first["provider_tool_call_id"]).to be_present
-        # candidatesTokenCount (23) + thoughtsTokenCount (47) -- Gemini reports
+        # candidatesTokenCount (23) + thoughtsTokenCount (52) -- Gemini reports
         # thinking tokens separately but bills them at the output rate.
-        expect(model_completion.completion_tokens).to eq(70)
+        expect(model_completion.completion_tokens).to eq(75)
         expect(model_completion.prompt_tokens).to eq(76)
         # total_tokens = prompt + candidates + thoughts
-        expect(model_completion.total_tokens).to eq(146)
+        expect(model_completion.total_tokens).to eq(151)
         # raw_response should be blank when only tool calls are returned
         expect(model_completion.raw_response).to be_blank
       end
@@ -216,20 +213,20 @@ RSpec.describe Raif::Llms::Google, type: :model do
         expect(model_completion.raw_response).to include("Ruby on Rails")
         expect(model_completion.raw_response).to include("Rails 8.0")
         expect(model_completion.available_model_tools).to eq(["Raif::ModelTools::ProviderManaged::WebSearch"])
-        # candidatesTokenCount (1376) + thoughtsTokenCount (926) -- Gemini reports
+        # candidatesTokenCount (1155) + thoughtsTokenCount (748) -- Gemini reports
         # thinking tokens separately but bills them at the output rate.
-        expect(model_completion.completion_tokens).to eq(2302)
-        # promptTokenCount (186); this recording reports no separate toolUsePromptTokenCount.
-        expect(model_completion.prompt_tokens).to eq(186)
+        expect(model_completion.completion_tokens).to eq(1903)
+        # promptTokenCount (158); this recording reports no separate toolUsePromptTokenCount.
+        expect(model_completion.prompt_tokens).to eq(158)
         # total_tokens = prompt + candidates + thoughts
-        expect(model_completion.total_tokens).to eq(2488)
+        expect(model_completion.total_tokens).to eq(2061)
 
         # Test that citations are extracted from grounding metadata
         expect(model_completion.citations).to be_an(Array)
-        expect(model_completion.citations.length).to eq(7)
+        expect(model_completion.citations.length).to eq(6)
         expect(model_completion.citations.first).to have_key("url")
         expect(model_completion.citations.first).to have_key("title")
-        expect(model_completion.citations.first["title"]).to eq("rubyroidlabs.com")
+        expect(model_completion.citations.first["title"]).to eq("avohq.io")
 
         # Verify citation sources include expected domains
         citation_titles = model_completion.citations.map { |c| c["title"] }
@@ -251,23 +248,21 @@ RSpec.describe Raif::Llms::Google, type: :model do
         end
 
         expect(deltas).to eq([
-          "The edge of night begins",
-          " to fray,  \nIn threads of silver, then of gray.  \nThe stars fold up their quiet light,",
-          "  \nAnd slip beyond the reach of sight.  \n\nA breath of wind stirs through the pine,  \nWhere",
-          " shadows soften their design.  \nUpon the grass, the dew clings low,  \nTo catch the morning’s",
-          " earliest glow.  \n\nThen comes the amber, soft and wide,  \nA golden wave, a quiet tide,",
-          "  \nThat spills across the windowsill  \nAnd warms what once was pale and still.  \n\nAnd every sorrow turns to run  ",
-          "\nBeneath the promise of the sun;  \nA brand-new world, unwritten, clean,  \n",
-          "Stepping out from what has been."
+          "The quiet sits upon the sill,\nIn folds of slate and morning blue;\nThe waking world is standing",
+          " still,\nAnd keeps its heavy news from you.\n\nThe streetlights blink their weary eyes,\nA lone bird",
+          " tests the silver air;\nBefore the sun reclaims the skies,\nThere is no burden left to bear.\n\nThe kettle sighs with",
+          " rising steam,\nA warmth against the fading chill;\nYou hold the remnants of a dream,\nWhile shadows linger",
+          " on the hill.\n\nSo breathe it in, this unmade day,\nBefore the clock begins to run—\nThe night has washed the",
+          " slate away,\nAnd life waits softly for the sun."
         ])
 
-        expect(model_completion.raw_response).to eq("The edge of night begins to fray,  \nIn threads of silver, then of gray.  \nThe stars fold up their quiet light,  \nAnd slip beyond the reach of sight.  \n\nA breath of wind stirs through the pine,  \nWhere shadows soften their design.  \nUpon the grass, the dew clings low,  \nTo catch the morning’s earliest glow.  \n\nThen comes the amber, soft and wide,  \nA golden wave, a quiet tide,  \nThat spills across the windowsill  \nAnd warms what once was pale and still.  \n\nAnd every sorrow turns to run  \nBeneath the promise of the sun;  \nA brand-new world, unwritten, clean,  \nStepping out from what has been.") # rubocop:disable Layout/LineLength
-        # candidatesTokenCount (160) + thoughtsTokenCount (1052) -- Gemini reports
+        expect(model_completion.raw_response).to eq("The quiet sits upon the sill,\nIn folds of slate and morning blue;\nThe waking world is standing still,\nAnd keeps its heavy news from you.\n\nThe streetlights blink their weary eyes,\nA lone bird tests the silver air;\nBefore the sun reclaims the skies,\nThere is no burden left to bear.\n\nThe kettle sighs with rising steam,\nA warmth against the fading chill;\nYou hold the remnants of a dream,\nWhile shadows linger on the hill.\n\nSo breathe it in, this unmade day,\nBefore the clock begins to run—\nThe night has washed the slate away,\nAnd life waits softly for the sun.") # rubocop:disable Layout/LineLength
+        # candidatesTokenCount (139) + thoughtsTokenCount (896) -- Gemini reports
         # thinking tokens separately but bills them at the output rate.
-        expect(model_completion.completion_tokens).to eq(1212)
+        expect(model_completion.completion_tokens).to eq(1035)
         expect(model_completion.prompt_tokens).to eq(6)
-        # total_tokens includes thoughtsTokenCount (1052) in addition to prompt + completion
-        expect(model_completion.total_tokens).to eq(1218)
+        # total_tokens includes thoughtsTokenCount (896) in addition to prompt + completion
+        expect(model_completion.total_tokens).to eq(1041)
         expect(model_completion).to be_persisted
         expect(model_completion.messages).to eq([{ "role" => "user", "parts" => [{ "text" => "Please write me a poem" }] }])
       end
@@ -288,21 +283,18 @@ RSpec.describe Raif::Llms::Google, type: :model do
           deltas << delta
         end
 
-        expected_raw_response = <<~RESPONSE.chomp
-          {
-            "joke": "Why do programmers prefer dark mode? Because light attracts bugs."
-          }
-        RESPONSE
-        expect(model_completion.raw_response).to eq(expected_raw_response)
+        expect(model_completion.raw_response).to eq(
+          %({"joke": "Why do programmers prefer dark mode? Because light attracts bugs."})
+        )
         expect(model_completion.parsed_response).to eq({
           "joke" => "Why do programmers prefer dark mode? Because light attracts bugs."
         })
-        # candidatesTokenCount (21) + thoughtsTokenCount (225) -- Gemini reports
+        # candidatesTokenCount (17) + thoughtsTokenCount (208) -- Gemini reports
         # thinking tokens separately but bills them at the output rate.
-        expect(model_completion.completion_tokens).to eq(246)
+        expect(model_completion.completion_tokens).to eq(225)
         expect(model_completion.prompt_tokens).to eq(54)
-        # total_tokens includes thoughtsTokenCount (225) in addition to prompt + completion
-        expect(model_completion.total_tokens).to eq(300)
+        # total_tokens includes thoughtsTokenCount (208) in addition to prompt + completion
+        expect(model_completion.total_tokens).to eq(279)
         expect(model_completion).to be_persisted
         expect(model_completion.messages).to eq([{
           "role" => "user",
@@ -326,12 +318,12 @@ RSpec.describe Raif::Llms::Google, type: :model do
         expect(model_completion.response_tool_calls.first["name"]).to eq("fetch_url")
         expect(model_completion.response_tool_calls.first["arguments"]).to eq({ "url" => "https://www.wsj.com" })
         expect(model_completion.response_tool_calls.first["provider_tool_call_id"]).to be_present
-        # candidatesTokenCount (23) + thoughtsTokenCount (42) -- Gemini reports
+        # candidatesTokenCount (23) + thoughtsTokenCount (47) -- Gemini reports
         # thinking tokens separately but bills them at the output rate.
-        expect(model_completion.completion_tokens).to eq(65)
+        expect(model_completion.completion_tokens).to eq(70)
         expect(model_completion.prompt_tokens).to eq(76)
         # total_tokens = prompt + candidates + thoughts
-        expect(model_completion.total_tokens).to eq(141)
+        expect(model_completion.total_tokens).to eq(146)
         # raw_response should be blank when only tool calls are returned
         expect(model_completion.raw_response).to be_blank
 
@@ -423,6 +415,32 @@ RSpec.describe Raif::Llms::Google, type: :model do
   describe "#build_request_parameters" do
     let(:parameters) { llm.send(:build_request_parameters, model_completion) }
 
+    context "with a reasoning effort" do
+      let(:llm) { Raif.llm(:google_gemini_4_carbon) }
+      let(:model_completion) do
+        Raif::ModelCompletion.new(
+          messages: [{ role: "user", content: "Hello" }],
+          llm_model_key: "google_gemini_4_carbon",
+          model_api_name: "gemini-4-carbon",
+          response_format: "text"
+        )
+      end
+
+      it "sends the saved level as thinkingConfig.thinkingLevel" do
+        model_completion.reasoning_effort = :low
+        expect(parameters[:generationConfig][:thinkingConfig]).to eq({ thinkingLevel: "LOW" })
+      end
+
+      it "sends no thinkingConfig when the completion has no level" do
+        expect(parameters[:generationConfig]).not_to have_key(:thinkingConfig)
+      end
+
+      it "reads only the completion, never the host default" do
+        allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :high })
+        expect(parameters[:generationConfig]).not_to have_key(:thinkingConfig)
+      end
+    end
+
     context "for text response format" do
       let(:model_completion) do
         Raif::ModelCompletion.new(
@@ -441,7 +459,6 @@ RSpec.describe Raif::Llms::Google, type: :model do
         it "includes system_instruction in the parameters" do
           expect(parameters[:contents]).to eq([{ "role" => "user", "content" => "Hello" }])
           expect(parameters[:system_instruction]).to eq({ parts: [{ text: "You are a helpful assistant" }] })
-          expect(parameters[:generationConfig][:temperature]).to eq(0.8)
         end
       end
 
@@ -451,6 +468,24 @@ RSpec.describe Raif::Llms::Google, type: :model do
         it "builds parameters without system_instruction" do
           expect(parameters[:contents]).to eq([{ "role" => "user", "content" => "Hello" }])
           expect(parameters).not_to have_key(:system_instruction)
+        end
+      end
+
+      context "on a model that claims temperature" do
+        let(:llm) { Raif.llm(:google_gemini_3_1_pro) }
+        let(:system_prompt) { nil }
+        let(:model_completion) do
+          Raif::ModelCompletion.new(
+            messages: [{ role: "user", content: "Hello" }],
+            llm_model_key: "google_gemini_3_1_pro",
+            model_api_name: "gemini-3.1-pro-preview",
+            temperature: 0.8,
+            response_format: "text"
+          )
+        end
+
+        it "sends the completion's temperature" do
+          expect(parameters[:generationConfig][:temperature]).to eq(0.8)
         end
       end
 
@@ -1369,6 +1404,246 @@ RSpec.describe Raif::Llms::Google, type: :model do
         result = llm.send(:extract_text_response, response)
         expect(result).to eq("Text content")
       end
+    end
+  end
+
+  describe "finish reason handling" do
+    let(:stubs) { Faraday::Adapter::Test::Stubs.new }
+    let(:test_connection) do
+      Faraday.new do |builder|
+        builder.adapter :test, stubs
+        builder.request :json
+        builder.response :json
+        builder.response :raise_error
+      end
+    end
+    let(:request_count) { [0] }
+    let(:usage) { { "promptTokenCount" => 12, "candidatesTokenCount" => 4, "totalTokenCount" => 16 } }
+    let(:text_parts) { [{ "text" => "Here is the first part of" }] }
+    let(:tool_call_parts) { [{ "functionCall" => { "name" => "fetch_url", "args" => { "url" => "https://example.com" } } }] }
+
+    before do
+      allow(llm).to receive(:connection).and_return(test_connection)
+      allow(Raif.config).to receive(:llm_request_max_retries).and_return(2)
+    end
+
+    def stub_generate_content(body)
+      stubs.post(%r{models/.*:generateContent}) do |_env|
+        request_count[0] += 1
+        [200, { "Content-Type" => "application/json" }, body]
+      end
+    end
+
+    # The Faraday test adapter does not invoke on_data for a streamed body, so the stub feeds
+    # the SSE events to the request's on_data callback itself.
+    def stub_stream_generate_content(*events)
+      stubs.post(%r{models/.*:streamGenerateContent}) do |env|
+        request_count[0] += 1
+        sse = events.map { |event| "data: #{event.to_json}\r\n\r\n" }.join
+        env.request.on_data.call(sse, sse.bytesize, env)
+        [200, { "Content-Type" => "text/event-stream" }, ""]
+      end
+    end
+
+    def candidate_body(finish_reason, parts: nil, usage_metadata: usage)
+      candidate = { "finishReason" => finish_reason }
+      candidate["content"] = { "parts" => parts, "role" => "model" } if parts
+      { "candidates" => [candidate], "usageMetadata" => usage_metadata }
+    end
+
+    def chat
+      llm.chat(messages: [{ role: "user", content: "Hello" }])
+    end
+
+    context "with a safety or policy finish reason" do
+      it "raises RefusalError on the first attempt for a blank response" do
+        stub_generate_content(candidate_body("SAFETY"))
+
+        expect { chat }.to raise_error(Raif::Errors::RefusalError, /\(finish reason: SAFETY\)\z/)
+
+        expect(request_count[0]).to eq(1)
+        model_completion = Raif::ModelCompletion.last
+        expect(model_completion).to be_failed
+        expect(model_completion.retry_count).to eq(0)
+        expect(model_completion.failure_error).to eq("Raif::Errors::RefusalError")
+        expect(model_completion.response_finish_reason).to eq("SAFETY")
+      end
+
+      it "raises RefusalError rather than completing with partial text" do
+        stub_generate_content(candidate_body("PROHIBITED_CONTENT", parts: text_parts))
+
+        expect { chat }.to raise_error(Raif::Errors::RefusalError, /\(finish reason: PROHIBITED_CONTENT\)\z/)
+
+        expect(Raif::ModelCompletion.last).to be_failed
+      end
+
+      it "raises RefusalError for a response holding only tool calls" do
+        stub_generate_content(candidate_body("SAFETY", parts: tool_call_parts))
+
+        expect { chat }.to raise_error(Raif::Errors::RefusalError)
+        expect(Raif::ModelCompletion.last.response_tool_calls).to be_present
+      end
+
+      %w[BLOCKLIST SPII ESCALATION PUP_LIMITED_DISABLED].each do |finish_reason|
+        it "raises RefusalError for #{finish_reason}" do
+          stub_generate_content(candidate_body(finish_reason))
+
+          expect { chat }.to raise_error(Raif::Errors::RefusalError, /\(finish reason: #{finish_reason}\)\z/)
+          expect(request_count[0]).to eq(1)
+        end
+      end
+    end
+
+    context "when the prompt is blocked before generation" do
+      it "raises RefusalError naming the block reason and leaves the finish reason blank" do
+        stub_generate_content({ "promptFeedback" => { "blockReason" => "OTHER" }, "usageMetadata" => { "promptTokenCount" => 12 } })
+
+        expect { chat }.to raise_error(Raif::Errors::RefusalError, /\(prompt blocked: OTHER\)\z/)
+
+        expect(request_count[0]).to eq(1)
+        model_completion = Raif::ModelCompletion.last
+        expect(model_completion).to be_failed
+        expect(model_completion.response_finish_reason).to be_nil
+        expect(model_completion.prompt_tokens).to eq(12)
+      end
+
+      it "keeps each completion's block reason separate on a shared adapter" do
+        blocked = Raif::ModelCompletion.new(llm_model_key: "google_gemini_3_8_flash", model_api_name: "gemini-3.8-flash")
+        answered = Raif::ModelCompletion.new(llm_model_key: "google_gemini_3_8_flash", model_api_name: "gemini-3.8-flash")
+
+        llm.send(:update_model_completion, blocked, { "promptFeedback" => { "blockReason" => "SAFETY" } })
+        llm.send(:update_model_completion, answered, candidate_body("STOP", parts: text_parts))
+
+        expect { llm.send(:ensure_model_completion_present!, answered) }.not_to raise_error
+        expect { llm.send(:ensure_model_completion_present!, blocked) }
+          .to raise_error(Raif::Errors::RefusalError, /\(prompt blocked: SAFETY\)\z/)
+      end
+
+      it "raises RefusalError for a streamed block" do
+        stub_stream_generate_content({ "promptFeedback" => { "blockReason" => "OTHER" }, "usageMetadata" => { "promptTokenCount" => 12 } })
+
+        expect { llm.chat(messages: [{ role: "user", content: "Hello" }]) { |*| } }
+          .to raise_error(Raif::Errors::RefusalError, /\(prompt blocked: OTHER\)\z/)
+
+        expect(request_count[0]).to eq(1)
+        model_completion = Raif::ModelCompletion.last
+        expect(model_completion).to be_failed
+        expect(model_completion.response_finish_reason).to be_nil
+      end
+    end
+
+    context "with a finish reason a retry will not change" do
+      it "raises AbortedResponseError and keeps the partial output" do
+        stub_generate_content(candidate_body("RECITATION", parts: text_parts))
+
+        expect { chat }.to raise_error(Raif::Errors::AbortedResponseError, /\(finish reason: RECITATION\)\z/)
+
+        expect(request_count[0]).to eq(1)
+        model_completion = Raif::ModelCompletion.last
+        expect(model_completion).to be_failed
+        expect(model_completion.failure_error).to eq("Raif::Errors::AbortedResponseError")
+        expect(model_completion.response_finish_reason).to eq("RECITATION")
+        expect(model_completion.raw_response).to eq("Here is the first part of")
+        expect(model_completion.response_array).to eq(text_parts)
+      end
+
+      it "raises AbortedResponseError for a response holding only tool calls" do
+        stub_generate_content(candidate_body("TOO_MANY_TOOL_CALLS", parts: tool_call_parts))
+
+        expect { chat }.to raise_error(Raif::Errors::AbortedResponseError)
+        expect(Raif::ModelCompletion.last.response_tool_calls).to be_present
+      end
+
+      %w[TOO_MANY_TOOL_CALLS MISSING_THOUGHT_SIGNATURE LANGUAGE].each do |finish_reason|
+        it "raises AbortedResponseError for a blank #{finish_reason} on the first attempt" do
+          stub_generate_content(candidate_body(finish_reason))
+
+          expect { chat }.to raise_error(Raif::Errors::AbortedResponseError, /\(finish reason: #{finish_reason}\)\z/)
+
+          expect(request_count[0]).to eq(1)
+          expect(Raif::ModelCompletion.last.retry_count).to eq(0)
+        end
+      end
+
+      it "keeps the finish reason and thinking tokens of a blank streamed TOO_MANY_TOOL_CALLS" do
+        stub_stream_generate_content(
+          candidate_body(
+            "TOO_MANY_TOOL_CALLS",
+            parts: [{ "text" => "" }],
+            usage_metadata: { "promptTokenCount" => 30, "thoughtsTokenCount" => 250, "totalTokenCount" => 280 }
+          )
+        )
+
+        expect { llm.chat(messages: [{ role: "user", content: "Hello" }]) { |*| } }
+          .to raise_error(Raif::Errors::AbortedResponseError)
+
+        expect(request_count[0]).to eq(1)
+        model_completion = Raif::ModelCompletion.last
+        expect(model_completion).to be_failed
+        expect(model_completion.retry_count).to eq(0)
+        expect(model_completion.response_finish_reason).to eq("TOO_MANY_TOOL_CALLS")
+        expect(model_completion.prompt_tokens).to eq(30)
+        expect(model_completion.completion_tokens).to eq(250)
+      end
+    end
+
+    context "when a stream ends in a refusal after partial text" do
+      before do
+        allow(Raif.config).to receive(:streaming_update_chunk_size_threshold).and_return(5)
+      end
+
+      it "passes the partial deltas to the block before raising RefusalError" do
+        stub_stream_generate_content(
+          { "candidates" => [{ "content" => { "parts" => [{ "text" => "Here is the first part of" }], "role" => "model" } }] },
+          candidate_body("SAFETY", parts: [{ "text" => "" }])
+        )
+        deltas = []
+
+        expect do
+          llm.chat(messages: [{ role: "user", content: "Hello" }]) { |_model_completion, delta, _event| deltas << delta }
+        end.to raise_error(Raif::Errors::RefusalError)
+
+        expect(deltas).to eq(["Here is the first part of"])
+        expect(Raif::ModelCompletion.last.raw_response).to eq("Here is the first part of")
+      end
+    end
+
+    context "with finish reasons that are unchanged" do
+      it "retries a blank OTHER as a blank response" do
+        stub_generate_content(candidate_body("OTHER"))
+
+        expect { chat }.to raise_error(Raif::Errors::BlankResponseError, /\(finish reason: OTHER\)\z/)
+        expect(request_count[0]).to eq(3)
+      end
+
+      it "completes partial text with OTHER" do
+        stub_generate_content(candidate_body("OTHER", parts: text_parts))
+
+        model_completion = chat
+
+        expect(model_completion).to be_completed
+        expect(model_completion.raw_response).to eq("Here is the first part of")
+        expect(model_completion.response_finish_reason).to eq("OTHER")
+      end
+
+      it "retries a blank MALFORMED_FUNCTION_CALL as a blank response" do
+        stub_generate_content(candidate_body("MALFORMED_FUNCTION_CALL"))
+
+        expect { chat }.to raise_error(Raif::Errors::BlankResponseError)
+        expect(request_count[0]).to eq(3)
+      end
+    end
+  end
+
+  describe "#derive_completion_tokens" do
+    it "counts thinking tokens when Google reports no visible output tokens" do
+      response_json = { "usageMetadata" => { "promptTokenCount" => 30, "thoughtsTokenCount" => 250 } }
+
+      expect(llm.send(:derive_completion_tokens, response_json)).to eq(250)
+    end
+
+    it "returns nil when Google reports neither count" do
+      expect(llm.send(:derive_completion_tokens, { "usageMetadata" => { "promptTokenCount" => 30 } })).to be_nil
     end
   end
 end

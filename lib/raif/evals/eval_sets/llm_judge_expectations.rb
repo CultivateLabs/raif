@@ -78,11 +78,8 @@ module Raif
           combined_metadata = result_metadata.merge(judge_metadata)
 
           expectation_result = expect label || "LLM judge: #{criteria}", result_metadata: combined_metadata do
+            ensure_judged!(judge_task)
             judge_task.passes?
-          end
-
-          if expectation_result && judge_task.errors.any?
-            expectation_result.error_message = judge_task.errors.full_messages.join(", ")
           end
 
           expectation_result
@@ -206,11 +203,8 @@ module Raif
 
           expectation_result = expect label || "LLM judge score (#{rubric_name}): >= #{min_passing_score}",
             result_metadata: combined_metadata do
-            judge_task.completed? && judge_task.judgment_score && judge_task.judgment_score >= min_passing_score
-          end
-
-          if expectation_result && judge_task.errors.any?
-            expectation_result.error_message = judge_task.errors.full_messages.join(", ")
+            ensure_judged!(judge_task)
+            judge_task.judgment_score && judge_task.judgment_score >= min_passing_score
           end
 
           expectation_result
@@ -294,14 +288,21 @@ module Raif
           combined_metadata = result_metadata.merge(judge_metadata)
 
           expectation_result = expect label || "LLM judge prefers A over B: #{criteria}", result_metadata: combined_metadata do
-            judge_task.completed? && judge_task.correct_expected_winner?
-          end
-
-          if expectation_result && judge_task.errors.any?
-            expectation_result.error_message = judge_task.errors.full_messages.join(", ")
+            ensure_judged!(judge_task)
+            judge_task.correct_expected_winner?
           end
 
           expectation_result
+        end
+
+        # Raises when the judge could not run, inside an expect block, so the expectation is recorded
+        # as an error rather than a failure: a judge outage then leaves the pass rate's denominator,
+        # as other errors do, instead of reading as the model under test failing. Use it in an
+        # app's own judge expectations too.
+        def ensure_judged!(judge_task)
+          return if judge_task.completed?
+
+          raise Raif::Errors::JudgeUnavailableError, judge_failure_message(judge_task) || "LLM judge did not complete"
         end
 
       private
@@ -311,6 +312,18 @@ module Raif
         # fails and takes the eval's transaction with it.
         def resolved_judge_attributes(judge_attributes)
           judge_task_attributes.merge(judge_attributes || {})
+        end
+
+        # Task.run records a failed model call on the completion and returns the task, so the
+        # reason (a provider error, or a CLI judge's "run `codex login`") is there, not in errors.
+        def judge_failure_message(judge_task)
+          return judge_task.errors.full_messages.join(", ") if judge_task.errors.any?
+          return unless judge_task.failed?
+
+          completion = judge_task.raif_model_completion
+          return "LLM judge failed before calling the model" unless completion&.failure_reason
+
+          "LLM judge failed: #{completion.failure_error}: #{completion.failure_reason}"
         end
       end
     end

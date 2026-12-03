@@ -7,7 +7,8 @@
 /spec/dummy/storage/
 /spec/dummy/tmp/
 /spec/examples.txt
-/node_modules/
+# No trailing slash: bin/worktree links node_modules in a worktree.
+/node_modules
 /.yardoc/
 /doc/
 *.gem

@@ -202,6 +202,13 @@ Raif.configure do |config|
   # deltas for gpt-oss). Set to [] to disable the workaround.
   # config.streaming_unsupported_model_keys = [/\Abedrock_gpt_oss_/]
 
+  # A reasoning effort level per model key, used when no task, conversation, agent,
+  # or Raif::Llm#chat call sets one. Levels are :none, :minimal, :low, :medium,
+  # :high, and :xhigh; each model accepts only the levels its manifest entry
+  # declares, and an unknown key or unsupported level raises at boot. Models not
+  # listed here send no level, so the provider's default applies. Defaults to {}.
+  # config.llm_reasoning_effort_defaults = { google_gemini_4_carbon: :low }
+
   # Whether LLM API requests are enabled. Defaults to true.
   # Use this to globally disable requests to LLM APIs.
   # config.llm_api_requests_enabled = true
@@ -315,6 +322,14 @@ Raif.configure do |config|
   # output and comparing two models switches the judge along with the subject. Set this to hold the
   # judge fixed, ideally to a model from outside the family under test.
   # config.evals_default_llm_judge_model_key = ENV["RAIF_EVALS_DEFAULT_LLM_JUDGE_MODEL_KEY"].presence
+
+  # Registers judge keys that run through a locally authenticated `claude` or `codex` CLI instead of
+  # an API key (claude_cli_opus_5_5, claude_cli_sonnet_5_5, codex_cli_gpt_6_2_sol). They serve LLM
+  # judges only and need the CLI installed and signed in where evals run. Defaults to false.
+  # config.evals_cli_judges_enabled = ENV["RAIF_EVALS_CLI_JUDGES_ENABLED"] == "true"
+
+  # Seconds a CLI judge call may run before it is killed and retried. Defaults to 300.
+  # config.evals_cli_judge_timeout = 300
 
   # Whether to output verbose information during evaluation runs. Defaults to false.
   # When true, provides more detailed output including individual test results.

@@ -1,0 +1,106 @@
+# Keeps a PR's ci:, ai-review: and "Ready to merge" labels in step with its live
+# state. The logic is in .github/scripts/pr_state.sh.
+#
+# It starts from workflow_run, not from PR events, for two reasons. A label written
+# with GITHUB_TOKEN raises no event, so a gate that listened for labels would never
+# hear about its own writes. And a fork or Dependabot PR's own events get a read-only
+# token, while workflow_run runs in this repo's context. pr-events.yml relays the
+# PR events that have no workflow of their own.
+#
+# workflow_run gets a write token even for a fork PR, so nothing here may check out
+# or run PR code. The checkout is the default branch, for the script only.
+name: PR State
+
+on:
+  workflow_run:
+    workflows: [CI, Claude Code Review, PR Events]
+    # A rerun of a CI run raises no `requested`, only `in_progress`.
+    types: [requested, in_progress, completed]
+
+permissions: {}
+
+jobs:
+  resolve:
+    # A CI run starting is the "new commit" or rerun signal; any other run matters
+    # only when it ends.
+    if: >-
+      github.event.workflow_run.event != 'push'
+      && (github.event.action == 'completed' || github.event.workflow_run.name == 'CI')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.find.outputs.pr }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          TITLE: ${{ github.event.workflow_run.display_title }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+        run: |
+          set -uo pipefail
+
+          pr=""
+          # A dispatched review runs at the default branch's head, so only its run-name
+          # carries the PR. A fork can rewrite that name, which at worst re-labels
+          # another PR from that PR's own live state.
+          if [[ "$RUN_EVENT" == "workflow_dispatch" ]]; then
+            [[ "$TITLE" =~ \(#([0-9]+)\)$ ]] && pr="${BASH_REMATCH[1]}"
+          elif [[ -n "$EVENT_PR" ]]; then
+            pr="$EVENT_PR"
+          elif [[ "$WORKFLOW" == "PR Events" && "$TITLE" =~ \(#([0-9]+)\)$ ]]; then
+            # workflow_run lists no PRs for a fork's run. The relay's run-name carries
+            # the PR, and its head commit must match the run's.
+            candidate="${BASH_REMATCH[1]}"
+            candidate_sha="$(gh pr view "$candidate" -R "$REPO" --json headRefOid --jq .headRefOid)" || candidate_sha=""
+            [[ "$candidate_sha" == "$HEAD_SHA" ]] && pr="$candidate"
+          else
+            # A fork's CI run carries no PR number; match the head commit instead.
+            matches="$(gh pr list -R "$REPO" --state open --search "$HEAD_SHA" --json number,headRefOid \
+              --jq "[.[] | select(.headRefOid == \"$HEAD_SHA\") | .number] | map(tostring) | join(\" \")")"
+            pr="${matches%% *}"
+            if [[ "$matches" == *" "* ]]; then
+              echo "::warning::Open PRs ${matches} share head ${HEAD_SHA}. Only #${pr} is reconciled."
+            fi
+          fi
+
+          if [[ "$pr" =~ ^[0-9]+$ ]]; then
+            echo "PR #${pr}"
+            echo "pr=${pr}" >> "$GITHUB_OUTPUT"
+          else
+            echo "No open PR for this run."
+          fi
+
+  reconcile:
+    needs: resolve
+    if: needs.resolve.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Each run reads the live state, so a pending run that a newer one replaces
+    # loses nothing. Never cancel a run that is writing.
+    concurrency:
+      group: pr-state-${{ needs.resolve.outputs.pr }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout the default branch
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Set labels from the live PR state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr }}
+        run: .github/scripts/pr_state.sh "$PR_NUMBER"

@@ -296,8 +296,8 @@ RSpec.describe Raif::ModelCompletion, type: :model do
           # Anthropic: prompt_tokens does NOT include cached tokens
           # Cache read multiplier is 0.1x, cache creation multiplier is 1.25x
           model_completion = described_class.new(
-            llm_model_key: "anthropic_claude_4_5_sonnet",
-            model_api_name: "claude-sonnet-4-5",
+            llm_model_key: "anthropic_claude_4_6_sonnet",
+            model_api_name: "claude-sonnet-4-6",
             prompt_tokens: 400,
             cache_read_input_tokens: 600,
             cache_creation_input_tokens: 200
@@ -987,6 +987,33 @@ RSpec.describe Raif::ModelCompletion, type: :model do
 
       expect(model_completion).not_to be_valid
       expect(model_completion.errors[:request_settings].join).to include("open_router_zdr must be true or false")
+    end
+
+    it "records reasoning_effort as a lowercase string and reads it back as a symbol" do
+      model_completion.reasoning_effort = "LOW"
+
+      expect(model_completion.request_settings).to eq({ "reasoning_effort" => "low" })
+      expect(model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "reads an absent reasoning_effort as nil, never as a host default" do
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ model_completion.llm_model_key => :high })
+
+      expect(model_completion.reasoning_effort).to be_nil
+    end
+
+    it "clears reasoning_effort when assigned nil" do
+      model_completion.reasoning_effort = :high
+      model_completion.reasoning_effort = nil
+
+      expect(model_completion.request_settings).to eq({})
+    end
+
+    it "rejects a reasoning_effort outside the shared levels" do
+      model_completion.request_settings = { "reasoning_effort" => "extreme" }
+
+      expect(model_completion).not_to be_valid
+      expect(model_completion.errors[:request_settings].join).to include("reasoning_effort must be one of: none, minimal, low, medium, high, xhigh")
     end
 
     it "rejects an open_router_data_collection outside allow/deny" do

@@ -32,7 +32,13 @@ class Raif::StreamingResponses::Google
     usage_metadata = event["usageMetadata"]
     @response_json["usageMetadata"] = usage_metadata if usage_metadata.present?
 
-    [delta, @finish_reason]
+    # A blocked prompt streams one event with promptFeedback and no candidates, text, or finish
+    # reason. Its block reason is returned in the finish reason slot so the stream handler treats
+    # the event as terminal and saves it; it is not stored as the candidate's finishReason.
+    prompt_feedback = event["promptFeedback"]
+    @response_json["promptFeedback"] = prompt_feedback if prompt_feedback.present?
+
+    [delta, @finish_reason || prompt_feedback&.dig("blockReason")]
   end
 
   def current_response_json

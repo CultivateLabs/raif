@@ -35,6 +35,8 @@ module Raif
       :deferred_model_tool_invocation_deadline,
       :default_llm_model_key,
       :evals_capture_model_completions,
+      :evals_cli_judge_timeout,
+      :evals_cli_judges_enabled,
       :evals_concurrency,
       :evals_database_suffix,
       :evals_default_llm_judge_model_key,
@@ -47,6 +49,7 @@ module Raif
       :inference_cost_event_metadata,
       :inference_cost_events_enabled,
       :llm_api_requests_enabled,
+      :llm_reasoning_effort_defaults,
       :llm_request_max_retries,
       :llm_request_retriable_exceptions,
       :model_completion_authorizer,
@@ -163,6 +166,12 @@ module Raif
       # unmanageable for a dataset run. :summary keeps tokens and cost, :none omits the
       # per-call array. Usage totals are identical in all three modes.
       @evals_capture_model_completions = :full
+      # Seconds one CLI judge call may run before its process group is killed. See Raif::Evals::CliJudges.
+      @evals_cli_judge_timeout = 300
+      # Registers the CLI judge model keys (judging through a locally authenticated `claude` or `codex`
+      # CLI). Off by default: they spawn processes on the host and only work where a developer has
+      # signed those CLIs in.
+      @evals_cli_judges_enabled = ENV["RAIF_EVALS_CLI_JUDGES_ENABLED"] == "true"
       # How many eval executions run at once, each in a forked worker process. An eval run is almost
       # entirely waiting on provider responses, so this is the wall clock. Serial by default:
       # raising it needs enough provider rate limit to absorb it. See Raif::Evals::WorkerPool.
@@ -195,6 +204,9 @@ module Raif
       # model completion that reaches a terminal state (completed or failed).
       @inference_cost_events_enabled = true
       @llm_api_requests_enabled = !default_disable_llm_api_requests?
+      # Model key => Raif::ReasoningEffort level, applied when nothing more specific
+      # (a chat argument or a task, conversation or agent declaration) sets one.
+      @llm_reasoning_effort_defaults = {}
       @llm_request_max_retries = 2
       @llm_request_retriable_exceptions = [
         Faraday::ConnectionFailed,
@@ -376,7 +388,11 @@ module Raif
       # which is the permissive one for both providers.
       validate_provider_data_retention_config!
 
-      if Raif.llm_registry.blank?
+      # Also before the early return, and checked against the manifest when a key is not
+      # registered, so a worker with no API keys still fails on a typo.
+      validate_llm_reasoning_effort_defaults!
+
+      if Raif.available_llm_keys(eval_judges: false).empty?
         puts <<~EOS
 
           !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -390,9 +406,10 @@ module Raif
         return
       end
 
-      unless Raif.available_llm_keys.include?(default_llm_model_key.to_sym)
+      model_keys = Raif.available_llm_keys(eval_judges: false)
+      unless model_keys.include?(default_llm_model_key.to_sym)
         raise Raif::Errors::InvalidConfigError,
-          "Raif.config.default_llm_model_key was set to #{default_llm_model_key}, but must be one of: #{Raif.available_llm_keys.join(", ")}"
+          "Raif.config.default_llm_model_key was set to #{default_llm_model_key}, but must be one of: #{model_keys.join(", ")}"
       end
 
       default_llm_config = Raif.llm_config(default_llm_model_key.to_sym)
@@ -512,6 +529,32 @@ module Raif
 
       raise Raif::Errors::InvalidConfigError,
         "Raif.config.open_router_data_collection must be one of: #{OPEN_ROUTER_DATA_COLLECTION_VALUES.join(", ")} (got #{open_router_data_collection.inspect})" # rubocop:disable Layout/LineLength
+    end
+
+    def validate_llm_reasoning_effort_defaults!
+      unless llm_reasoning_effort_defaults.is_a?(Hash)
+        raise Raif::Errors::InvalidConfigError,
+          "Raif.config.llm_reasoning_effort_defaults must be a Hash of model key to level (got #{llm_reasoning_effort_defaults.inspect})"
+      end
+
+      llm_reasoning_effort_defaults.each do |model_key, value|
+        accepted = Raif::ReasoningEffort.accepted_levels_for(model_key)
+        if accepted.nil?
+          raise Raif::Errors::InvalidConfigError,
+            "Raif.config.llm_reasoning_effort_defaults names #{model_key.inspect}, which is not a known model key"
+        end
+
+        begin
+          level = Raif::ReasoningEffort.normalize(value)
+        rescue ArgumentError => e
+          raise Raif::Errors::InvalidConfigError, "Raif.config.llm_reasoning_effort_defaults[#{model_key.inspect}]: #{e.message}"
+        end
+        next if level.nil? || accepted.include?(level)
+
+        raise Raif::Errors::InvalidConfigError,
+          "Raif.config.llm_reasoning_effort_defaults: #{model_key} does not accept #{level.inspect}. " \
+            "Accepted levels: #{accepted.any? ? accepted.join(", ") : "none declared"}"
+      end
     end
 
     def validate_archive_config!

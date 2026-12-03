@@ -5,7 +5,8 @@ provider :google do |p|
     models_doc: "https://aistudio.google.com/docs/models",
     pricing: "https://aistudio.google.com/docs/pricing",
     deprecations: "https://aistudio.google.com/docs/deprecations",
-    api_versions: "https://aistudio.google.com/api-reference/api-versions"
+    api_versions: "https://aistudio.google.com/api-reference/api-versions",
+    docs_index: "https://aistudio.google.com/llms.txt"
   )
 
   p.model(
@@ -26,7 +27,9 @@ provider :google do |p|
       batch_inference: true,
       images: true,
       pdfs: true,
-      provider_managed_tools: %i[web_search code_execution]
+      provider_managed_tools: %i[web_search code_execution],
+      # Per https://aistudio.google.com/docs/thinking, checked 2026-12-02.
+      reasoning_effort_levels: %i[low medium high xhigh]
     },
     lifecycle: {
       status: :active,
@@ -53,7 +56,9 @@ provider :google do |p|
       batch_inference: true,
       images: true,
       pdfs: true,
-      provider_managed_tools: %i[web_search code_execution]
+      provider_managed_tools: %i[web_search code_execution],
+      # Per https://aistudio.google.com/docs/thinking, checked 2026-12-02.
+      reasoning_effort_levels: %i[low medium high xhigh]
     },
     lifecycle: {
       status: :active,
@@ -77,14 +82,16 @@ provider :google do |p|
       followed_by: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
       batch_inference: true,
       images: true,
       pdfs: true,
-      provider_managed_tools: %i[web_search code_execution]
+      provider_managed_tools: %i[web_search code_execution],
+      # Per https://aistudio.google.com/docs/thinking, checked 2026-12-02.
+      reasoning_effort_levels: %i[low medium high]
     },
     lifecycle: {
       status: :active,
@@ -108,18 +115,26 @@ provider :google do |p|
       followed_by: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
       batch_inference: true,
       images: true,
       pdfs: true,
-      provider_managed_tools: %i[web_search code_execution]
+      provider_managed_tools: %i[web_search code_execution],
+      # Per https://aistudio.google.com/docs/thinking, checked 2026-12-02.
+      reasoning_effort_levels: %i[low medium high]
     },
     lifecycle: {
-      status: :active,
-      added_on: Date.new(2026, 10, 14)
+      status: :deprecated,
+      added_on: Date.new(2026, 10, 14),
+      deprecated_on: Date.new(2026, 12, 1),
+      retirement_date: Date.new(2026, 12, 15),
+      replacement_key: :google_gemini_4_carbon,
+      migration_note: "From 2026-12-15 Google routes gemini-4-argon requests to gemini-4-carbon and bills them at " \
+        "Gemini 4 Carbon rates, which match Argon's; Raif removes this key after that date. " \
+        "Google says Carbon can spend more thinking tokens on complex tasks."
     }
   )
 
@@ -137,7 +152,7 @@ provider :google do |p|
       followed_by: { cache_read_per_million: 0.15, input_per_million: 1.5, output_per_million: 7.5 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -164,7 +179,7 @@ provider :google do |p|
       followed_by: { input_per_million: 1.5, output_per_million: 7.5 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -198,7 +213,7 @@ provider :google do |p|
       followed_by: { cache_read_per_million: 0.15, input_per_million: 1.5, output_per_million: 7.5 }
     },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -245,7 +260,7 @@ provider :google do |p|
     display_name: "Google Gemini 3.5 Flash-Lite",
     pricing: { cache_read_per_million: 0.03, input_per_million: 0.3, output_per_million: 2.5 },
     capabilities: {
-      temperature: true,
+      temperature: false,
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
@@ -351,12 +366,12 @@ provider :google do |p|
       provider_managed_tools: %i[web_search code_execution]
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 11, 9),
       retirement_date: Date.new(2026, 12, 1),
       replacement_key: :google_gemini_3_8_flash,
-      migration_note: "From 2026-12-01 Google routes gemini-2.5-pro requests to gemini-3.8-flash and bills them at " \
-        "Gemini 3.8 Flash rates; Raif removes this key after that date."
+      migration_note: "Retired on 2026-12-01, when Google began to route gemini-2.5-pro requests to gemini-3.8-flash and bill them at " \
+        "Gemini 3.8 Flash rates."
     }
   )
 
@@ -376,12 +391,12 @@ provider :google do |p|
       provider_managed_tools: %i[web_search code_execution]
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 11, 9),
       retirement_date: Date.new(2026, 12, 1),
       replacement_key: :google_gemini_3_5_flash_lite,
-      migration_note: "From 2026-12-01 Google routes gemini-2.5-flash requests to gemini-3.5-flash-lite and bills them at " \
-        "Gemini 3.5 Flash Lite rates; Raif removes this key after that date."
+      migration_note: "Retired on 2026-12-01, when Google began to route gemini-2.5-flash requests to gemini-3.5-flash-lite and bill them at " \
+        "Gemini 3.5 Flash Lite rates."
     }
   )
 end

@@ -2,7 +2,7 @@
 
 provider :bedrock do |p|
   p.references(
-    mantle_api: "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions-mantle.html",
+    mantle_api: "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html",
     model_cards: "https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html",
     regional_lifecycle: "https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html",
     models_doc: "https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html",
@@ -987,7 +987,7 @@ provider :bedrock do |p|
     pricing: { input_per_million: 0.07, output_per_million: 0.2 },
     capabilities: {
       temperature: true,
-      structured_outputs: true,
+      structured_outputs: false,
       native_tool_use: true,
       streaming: true,
       batch_inference: false,

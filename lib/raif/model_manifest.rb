@@ -58,7 +58,11 @@ module Raif
     # strict_structured_outputs: the model's Bedrock card says JSON schema output on Converse also
     # needs additionalModelRequestFields.text.format.strict set to true (the OpenAI GPT models).
     OPTIONAL_CAPABILITY_KEYS = %i[encrypted_reasoning strict_structured_outputs].freeze
-    CAPABILITY_KEYS = (SMOKE_CAPABILITY_KEYS + TOOL_CHOICE_CAPABILITY_KEYS + OPTIONAL_CAPABILITY_KEYS).freeze
+
+    # List-valued capabilities that are not smoke-recordable claims; the loader fills in [].
+    # reasoning_effort_levels: the Raif::ReasoningEffort levels the endpoint accepts.
+    LIST_CAPABILITY_KEYS = %i[reasoning_effort_levels].freeze
+    CAPABILITY_KEYS = (SMOKE_CAPABILITY_KEYS + TOOL_CHOICE_CAPABILITY_KEYS + OPTIONAL_CAPABILITY_KEYS + LIST_CAPABILITY_KEYS).freeze
 
     LIFECYCLE_STATUSES = %i[active deprecated retired].freeze
 
@@ -127,6 +131,7 @@ module Raif
         when "completion" then true
         when "streaming_tool_calls" then capabilities[:streaming] && capabilities[:native_tool_use]
         when "provider_managed_tools" then capabilities[:provider_managed_tools]
+        when "reasoning_effort" then Array(capabilities[:reasoning_effort_levels]).any?
         else capabilities[capability.to_sym]
         end
       end

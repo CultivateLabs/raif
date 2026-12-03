@@ -20,7 +20,7 @@ jobs:
       id-token: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 1
 
@@ -30,7 +30,7 @@ jobs:
         # and the steps below never execute, so a runaway sweep would report
         # nothing at all. A step timeout fails this step and lets them run.
         timeout-minutes: 25
-        uses: anthropics/claude-code-action@v1.0.276
+        uses: anthropics/claude-code-action@v1.0.290
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Supplying a token skips the OIDC exchange, and with it the check that
@@ -107,7 +107,7 @@ jobs:
       # for one run, re-run with debug logging, which the action also honors.
       - name: Upload Claude execution log
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         continue-on-error: true
         with:
           name: claude-execution-output
