@@ -101,4 +101,90 @@ RSpec.describe Raif::StreamingResponses::Google, type: :model do
       expect(accumulated_parts).to eq([function_call_part, { "text" => "Searching now." }])
     end
   end
+
+  describe "grounding metadata" do
+    # Modeled on a live Google Search grounded stream: text chunks carry no
+    # groundingMetadata, and the final chunk carries all of it beside the finish
+    # reason and an empty text part. Redirect tokens, the thought signature and
+    # the response id are fake.
+    def grounding_metadata
+      {
+        "searchEntryPoint" => { "renderedContent" => "<div>search suggestions</div>" },
+        "groundingChunks" => [
+          { "web" => { "uri" => "https://vertexaisearch.cloud.google.com/grounding-api-redirect/fake-token-1", "title" => "example.com" } },
+          { "web" => { "uri" => "https://vertexaisearch.cloud.google.com/grounding-api-redirect/fake-token-2", "title" => "example.org" } }
+        ],
+        "groundingSupports" => [
+          { "segment" => { "startIndex" => 0, "endIndex" => 22, "text" => "Chipmakers testified." }, "groundingChunkIndices" => [0, 1] }
+        ],
+        "webSearchQueries" => ["biggest tech news this week"]
+      }
+    end
+
+    def grounded_text_chunk(text)
+      {
+        "candidates" => [{ "content" => { "parts" => [{ "text" => text }], "role" => "model" }, "index" => 0 }],
+        "usageMetadata" => { "promptTokenCount" => 20, "candidatesTokenCount" => 8, "totalTokenCount" => 28 },
+        "modelVersion" => "gemini-3.5-flash-lite",
+        "responseId" => "fake-response-id"
+      }
+    end
+
+    def grounded_final_chunk
+      {
+        "candidates" => [{
+          "content" => { "parts" => [{ "text" => "", "thoughtSignature" => "fake-signature" }], "role" => "model" },
+          "finishReason" => "STOP",
+          "index" => 0,
+          "groundingMetadata" => grounding_metadata
+        }],
+        "usageMetadata" => { "promptTokenCount" => 20, "candidatesTokenCount" => 8, "totalTokenCount" => 28 },
+        "modelVersion" => "gemini-3.5-flash-lite",
+        "responseId" => "fake-response-id"
+      }
+    end
+
+    def accumulated_grounding_metadata
+      streaming_response.current_response_json.dig("candidates", 0, "groundingMetadata")
+    end
+
+    it "records the same citations as a non-streamed response" do
+      streaming_response.process_streaming_event(nil, grounded_text_chunk("Chipmakers "))
+      streaming_response.process_streaming_event(nil, grounded_text_chunk("testified."))
+      expect(accumulated_grounding_metadata).to be_nil
+
+      streaming_response.process_streaming_event(nil, grounded_final_chunk)
+      expect(accumulated_grounding_metadata).to eq(grounding_metadata)
+
+      non_streamed_json = {
+        "candidates" => [{
+          "content" => { "parts" => [{ "text" => "Chipmakers testified." }], "role" => "model" },
+          "finishReason" => "STOP",
+          "groundingMetadata" => grounding_metadata
+        }]
+      }
+
+      llm.send(:update_model_completion, model_completion, streaming_response.current_response_json)
+      expect(model_completion.citations).to eq(llm.send(:extract_citations, non_streamed_json))
+      expect(model_completion.citations.map { |citation| citation["title"] }).to eq(["example.com", "example.org"])
+    end
+
+    it "keeps recorded grounding metadata when a later chunk carries none" do
+      streaming_response.process_streaming_event(nil, grounded_final_chunk)
+      streaming_response.process_streaming_event(nil, grounded_text_chunk(""))
+
+      expect(accumulated_grounding_metadata).to eq(grounding_metadata)
+    end
+
+    it "replaces earlier grounding metadata rather than appending to it" do
+      partial = grounding_metadata.merge("groundingChunks" => grounding_metadata["groundingChunks"].first(1))
+      first_chunk = grounded_text_chunk("Chipmakers ")
+      first_chunk["candidates"][0]["groundingMetadata"] = partial
+
+      streaming_response.process_streaming_event(nil, first_chunk)
+      streaming_response.process_streaming_event(nil, grounded_final_chunk)
+
+      expect(accumulated_grounding_metadata["groundingChunks"].size).to eq(2)
+    end
+  end
 end
