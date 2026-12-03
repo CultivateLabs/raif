@@ -32,6 +32,8 @@
 #  index_raif_model_tool_invocations_on_source              (source_type,source_id)
 #
 class Raif::ModelToolInvocation < Raif::ApplicationRecord
+  include Raif::Concerns::RedactionFence
+
   NO_RESULT = Object.new.freeze
   private_constant :NO_RESULT
 

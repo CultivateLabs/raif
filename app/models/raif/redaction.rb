@@ -11,25 +11,33 @@
 # - a conversation entry's conversation's system prompt, which the conversation rebuilds
 #   before each model call
 # - every model completion whose source is the root (request messages, system prompt, raw
-#   response, response arrays, tool calls, citations and failure body)
-# - every model tool invocation whose source is the root (arguments and result)
+#   response, response arrays, tool calls, citations, failure reason and failure body)
+# - every model tool invocation whose source is the root (arguments, result and failure
+#   message)
 #
 # Kept: what the host shows its users or already copied out of the record (a task's raw
 # response, an agent's final answer, a conversation entry's messages), and every cost,
 # token, status and timing column. A host that must also erase outputs deletes those records.
 #
 # A root that has not finished is skipped and counted under :unfinished, because blanking a
-# running agent's history or a pending task's prompt would break its run. So is a finished
-# root that still has a model completion or tool invocation in flight (an agent canceled
-# mid-call), because that call saves its response when it returns and would write the
-# payload back. A call not updated for IN_FLIGHT_GRACE is taken as abandoned by a stopped
-# worker and redacted. Call again once they finish; redaction is idempotent.
+# running agent's history or a pending task's prompt would break its run. A conversation
+# entry also counts as unfinished while its follow-up after tool calls has not run, or while
+# a later entry of its conversation has not finished, because that model call reads the
+# entry's tool results.
+#
+# Each redacted root is stamped with redacted_at. A call of a finished root can still be
+# running (a tool of a canceled agent, a deferred invocation): its unfinished invocations are
+# canceled, and Raif::Concerns::RedactionFence blanks whatever it saves later. A root that
+# is already stamped is skipped, so a retry rewrites nothing.
+#
+# Runs under the archive advisory lock, so no archive upload serializes a row while it is
+# blanked. Raises Raif::Errors::ArchiveBusyError when an archive run or purge holds the lock.
 #
 # Returns a summary and emits it via ActiveSupport::Notifications ("redact.raif").
 class Raif::Redaction
   COMPLETION_PAYLOAD = {
     messages: [], system_prompt: nil, raw_response: nil, response_array: [], response_tool_calls: nil, citations: [],
-    failure_response_body: nil
+    failure_reason: nil, failure_response_body: nil
   }.freeze
   # failure_reason holds the message a host passed to fail!, which the model reads as the result.
   TOOL_INVOCATION_PAYLOAD = { tool_arguments: {}, result: {}, failure_reason: nil }.freeze
@@ -39,11 +47,14 @@ class Raif::Redaction
     conversation_entries: {}
   }.freeze
   BATCH_SIZE = 1_000
-  # Longer than any provider request or tool deadline, so only a call whose worker stopped exceeds it.
-  IN_FLIGHT_GRACE = 1.hour
 
   def self.redact!(tasks: Raif::Task.none, agents: Raif::Agent.none, conversation_entries: Raif::ConversationEntry.none)
     new(tasks: tasks, agents: agents, conversation_entries: conversation_entries).call
+  end
+
+  # The columns of a dependent record that redaction blanks.
+  def self.payload_for(klass)
+    klass <= Raif::ModelCompletion ? COMPLETION_PAYLOAD : TOOL_INVOCATION_PAYLOAD
   end
 
   def initialize(tasks:, agents:, conversation_entries:)
@@ -51,22 +62,13 @@ class Raif::Redaction
   end
 
   def call
-    result = { redacted: Hash.new(0), unfinished: {} }
-    @roots.each do |key, relation|
-      finished = relation.where.not(completed_at: nil).or(relation.where.not(failed_at: nil))
-      finished = finished.or(relation.where.not(canceled_at: nil)) if relation.klass.column_names.include?("canceled_at")
-      result[:unfinished][key] = relation.count - finished.count
-
-      finished.in_batches(of: BATCH_SIZE) do |batch|
-        rows = batch.pluck(:id, *(:type if relation.klass.column_names.include?("type")))
-        types = source_types(relation.klass, rows)
-        in_flight = in_flight_source_ids(types, rows.map { |row| Array(row).first })
-        result[:unfinished][key] += in_flight.size
-        ids = rows.map { |row| Array(row).first } - in_flight
-        redact_batch!(key, relation.klass, ids, types, result[:redacted]) if ids.any?
-      end
+    result = nil
+    acquired = Raif::ArchiveAdvisoryLock.acquire { result = redact_roots }
+    unless acquired
+      raise Raif::Errors::ArchiveBusyError,
+        "Raif::Redaction.redact! could not acquire the archive advisory lock (an archive job run or a partition " \
+          "purge is in progress); nothing was redacted, retry later"
     end
-    result[:redacted] = result[:redacted].to_h
 
     ActiveSupport::Notifications.instrument("redact.raif", result)
     result
@@ -74,27 +76,71 @@ class Raif::Redaction
 
 private
 
+  def redact_roots
+    result = { redacted: Hash.new(0), unfinished: {} }
+    @roots.each do |key, relation|
+      selected = selection(relation)
+      finished = finished(key, selected)
+      result[:unfinished][key] = selected.count - finished.count
+
+      finished.where(redacted_at: nil).in_batches(of: BATCH_SIZE) do |batch|
+        rows = batch.pluck(:id, *(:type if relation.klass.column_names.include?("type")))
+        ids = rows.map { |row| Array(row).first }
+        redact_batch!(key, relation.klass, ids, source_types(relation.klass, rows), result[:redacted])
+      end
+    end
+    result[:redacted] = result[:redacted].to_h
+    result
+  end
+
+  # The records the caller selected, as a plain id condition. Filtering the caller's relation
+  # directly would apply its limit after the finished filter, and in_batches drops its order,
+  # so either could reach records the caller did not select.
+  def selection(relation)
+    ids = relation.limit_value || relation.offset_value ? relation.pluck(:id) : relation.unscope(:order).reselect(:id)
+    relation.klass.where(id: ids)
+  end
+
+  def finished(key, relation)
+    finished = relation.where.not(completed_at: nil).or(relation.where.not(failed_at: nil))
+    finished = finished.or(relation.where.not(canceled_at: nil)) if relation.klass.column_names.include?("canceled_at")
+    key == :conversation_entries ? without_pending_follow_up(finished) : finished
+  end
+
+  # A completed entry whose follow-up after tool calls has not run, or whose conversation has
+  # a later entry that has not finished, still has a model call to come that reads its tool results.
+  def without_pending_follow_up(entries)
+    table = Raif::ConversationEntry.quoted_table_name
+    columns = Raif::ConversationEntry.arel_table
+    awaiting_follow_up = columns[:tools_dispatched_at].not_eq(nil).and(columns[:finalized_at].eq(nil)).and(columns[:failed_at].eq(nil))
+    entries
+      .where(awaiting_follow_up.not)
+      .where(<<~SQL.squish)
+        NOT EXISTS (
+          SELECT 1 FROM #{table} later
+          WHERE later.raif_conversation_id = #{table}.raif_conversation_id
+            AND later.id > #{table}.id AND later.completed_at IS NULL AND later.failed_at IS NULL
+        )
+      SQL
+  end
+
+  # Roots are written first: Raif::Concerns::RedactionFence locks the root before a dependent
+  # saves, so this order cannot deadlock with it.
   def redact_batch!(key, klass, ids, types, counts)
     now = Time.current
     Raif::ApplicationRecord.transaction do
-      payload = ROOT_PAYLOADS.fetch(key)
-      counts[key] += payload.any? ? klass.where(id: ids).update_all(payload.merge(updated_at: now)) : ids.size
+      counts[key] += klass.where(id: ids).update_all(ROOT_PAYLOADS.fetch(key).merge(redacted_at: now))
       if key == :conversation_entries
         counts[:conversations] += Raif::Conversation.where(id: klass.where(id: ids).select(:raif_conversation_id))
           .where.not(system_prompt: nil).update_all(system_prompt: nil, updated_at: now)
       end
-      counts[:model_completions] += Raif::ModelCompletion.where(source_type: types, source_id: ids)
-        .update_all(COMPLETION_PAYLOAD.merge(updated_at: now))
-      counts[:model_tool_invocations] += Raif::ModelToolInvocation.where(source_type: types, source_id: ids)
-        .update_all(TOOL_INVOCATION_PAYLOAD.merge(updated_at: now))
-    end
-  end
+      counts[:model_completions] += Raif::ModelCompletion.where(source_type: types, source_id: ids).update_all(COMPLETION_PAYLOAD)
 
-  def in_flight_source_ids(types, ids)
-    recent = IN_FLIGHT_GRACE.ago
-    completions = Raif::ModelCompletion.where(source_type: types, source_id: ids, completed_at: nil, failed_at: nil)
-    invocations = Raif::ModelToolInvocation.where(source_type: types, source_id: ids).unfinished
-    [completions, invocations].flat_map { |relation| relation.where(updated_at: recent..).distinct.pluck(:source_id) }.uniq
+      invocations = Raif::ModelToolInvocation.where(source_type: types, source_id: ids)
+      # complete!, fail! and a deadline then return false and write nothing.
+      invocations.unfinished.update_all(canceled_at: now, updated_at: now)
+      counts[:model_tool_invocations] += invocations.update_all(TOOL_INVOCATION_PAYLOAD)
+    end
   end
 
   # A polymorphic source records its base class, or its STI subclass on records written

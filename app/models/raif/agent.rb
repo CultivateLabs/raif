@@ -16,6 +16,7 @@
 #  iteration_count        :integer          default(0), not null
 #  llm_model_key          :string           not null
 #  max_iterations         :integer          default(10), not null
+#  redacted_at            :datetime
 #  requested_language_key :string
 #  run_mode               :string
 #  run_token              :string

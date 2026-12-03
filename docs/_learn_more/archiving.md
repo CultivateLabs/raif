@@ -172,9 +172,15 @@ Archive purges reach only what has already been archived. To erase the model inp
 Raif::Redaction.redact!(tasks: tasks, agents: agents, conversation_entries: entries)
 ```
 
-For each finished root, it blanks a task's prompt and system prompt; an agent's task, system prompt and conversation history; a conversation entry's conversation's system prompt, which is rebuilt before each model call; and the request and response payload of every `Raif::ModelCompletion`, and the arguments, result and failure message of every `Raif::ModelToolInvocation`, whose source is that root. It keeps a task's raw response, an agent's final answer, a conversation entry's messages, and every cost, token, status and timing column; delete those records if their outputs must go too.
+For each finished root, it blanks a task's prompt and system prompt; an agent's task, system prompt and conversation history; a conversation entry's conversation's system prompt, which is rebuilt before each model call; and the request and response payload and failure reason of every `Raif::ModelCompletion`, and the arguments, result and failure message of every `Raif::ModelToolInvocation`, whose source is that root. It keeps a task's raw response, an agent's final answer, a conversation entry's messages, and every cost, token, status and timing column; delete those records if their outputs must go too.
 
-A root that has not finished is skipped, because blanking a running agent's history would break its run. So is one with a model call or tool invocation still in flight, such as an agent canceled mid-call, because that call writes its response when it returns; a call not updated for an hour is treated as abandoned and redacted. The returned summary counts these under `:unfinished`: call again once they finish. Redaction is idempotent, and the summary is also emitted as `redact.raif`.
+A tool invocation's `result` is redacted even where your app shows it to users: the partial that `rails g raif:model_tool` generates renders `result`, so after redaction it shows an empty object. If a redacted conversation must still show a tool result, store your own display copy of it.
+
+A root that has not finished is skipped, because blanking a running agent's history would break its run. A conversation entry is also skipped while the follow-up model call after its tool calls has not run, or while a later entry of its conversation has not finished, because that call reads the entry's tool results. The returned summary counts these under `:unfinished`: call again once they finish. The summary is also emitted as `redact.raif`.
+
+Each redacted root is stamped with `redacted_at`, and a later call skips it. A finished root can still have a call running, such as a tool of an agent canceled mid-call, or a deferred invocation the host has not completed. Redaction cancels its unfinished tool invocations, so `complete!` and `fail!` then return `false`. A completion or invocation whose source is redacted saves a blank payload, so a call that returns later stores nothing.
+
+Redaction runs under the archive advisory lock, so no archive upload copies a row while it is blanked. If an archive run or a partition purge holds the lock, `redact!` raises `Raif::Errors::ArchiveBusyError` and changes nothing: retry later.
 
 Work is scheduled in round-robin passes, at most one object per partition per pass, visiting eligible partitions oldest-first. Many small partitions drain within a single run while one large-backlog partition cannot monopolize it.
 

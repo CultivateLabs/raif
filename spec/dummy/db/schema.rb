@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_18_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -77,6 +77,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_18_000002) do
     t.integer "iteration_count", default: 0, null: false
     t.string "llm_model_key", null: false
     t.integer "max_iterations", default: 10, null: false
+    t.datetime "redacted_at"
     t.string "requested_language_key"
     t.string "run_mode"
     t.string "run_token"
@@ -124,6 +125,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_18_000002) do
     t.text "model_response_message"
     t.bigint "raif_conversation_id", null: false
     t.text "raw_response"
+    t.datetime "redacted_at"
     t.datetime "started_at"
     t.datetime "tools_completed_at"
     t.datetime "tools_dispatched_at"
@@ -350,6 +352,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_18_000002) do
     t.text "prompt"
     t.boolean "prompt_studio_run", default: false, null: false
     t.text "raw_response"
+    t.datetime "redacted_at"
     t.string "requested_language_key"
     t.integer "response_format", default: 0, null: false
     t.jsonb "run_with"

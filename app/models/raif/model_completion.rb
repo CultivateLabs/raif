@@ -67,6 +67,7 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   include Raif::Concerns::HasRuntimeDuration
   include Raif::Concerns::ProviderManagedToolCalls
   include Raif::Concerns::BooleanTimestamp
+  include Raif::Concerns::RedactionFence
 
   attr_accessor :anthropic_prompt_caching_enabled, :bedrock_prompt_caching_enabled
 

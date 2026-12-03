@@ -14,6 +14,7 @@
 #  llm_model_key          :string
 #  model_response_message :text
 #  raw_response           :text
+#  redacted_at            :datetime
 #  started_at             :datetime
 #  tools_completed_at     :datetime
 #  tools_dispatched_at    :datetime
