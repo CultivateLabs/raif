@@ -54,13 +54,13 @@ RSpec.describe "VCR cassettes" do
     response = VCR::Response.new(
       VCR::ResponseStatus.new(200, "OK"),
       { "X-Generation-Id" => ["gen-1700000000-AbCdEfGhIjKlMnOpQrSt"], "Content-Type" => ["application/json"] },
-      '{"id":"gen-1700000000-AbCdEfGhIjKlMnOpQrSt","model":"x"}'
+      '{"id":"gen-1700000000-AbCdEfGhIjKlMnOpQrSt","text":"next-gen-ai-tools\\ngen-1700000001-XyZ"}'
     )
     interaction = VCR::HTTPInteraction.new(request, response).hook_aware
 
     VCR.configuration.invoke_hook(:before_record, interaction, VCR::Cassette.new("vcr_cassettes_spec_hook_check"))
 
-    expect(interaction.response.body).to eq('{"id":"gen-abc123","model":"x"}')
+    expect(interaction.response.body).to eq('{"id":"gen-abc123","text":"next-gen-ai-tools\\ngen-abc123"}')
     expect(interaction.response.headers.keys).to eq(["Content-Type"])
   end
 
@@ -113,15 +113,22 @@ RSpec.describe "VCR cassettes" do
 
       interactions.each_with_index do |interaction, index|
         %w[request response].each do |side|
-          (interaction.dig(side, "headers") || {}).each_key do |header|
+          (interaction.dig(side, "headers") || {}).each do |header, values|
             problems << "interaction #{index} #{side} header #{header}" if header.casecmp?("X-Generation-Id")
+            Array(values).join(" ").scan(VCR_OPEN_ROUTER_GENERATION_ID).uniq.each do |id|
+              problems << "interaction #{index} #{side} header #{header}: #{id}"
+            end
           end
 
           body = interaction.dig(side, "body") || {}
           text = body["string"] || body["base64_string"]&.unpack1("m")
-          text.to_s.scan(VCR_OPEN_ROUTER_GENERATION_ID).reject { |id| id == "gen-abc123" }.uniq.each do |id|
+          text.to_s.scan(VCR_OPEN_ROUTER_GENERATION_ID).uniq.each do |id|
             problems << "interaction #{index} #{side} body: #{id}"
           end
+        end
+
+        interaction.dig("request", "uri").to_s.scan(VCR_OPEN_ROUTER_GENERATION_ID).uniq.each do |id|
+          problems << "interaction #{index} request uri: #{id}"
         end
       end
 

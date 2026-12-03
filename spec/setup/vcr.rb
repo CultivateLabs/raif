@@ -9,9 +9,11 @@ VCR_CLIENT_IP_HEADERS = %w[
   Cf-Connecting-Ip True-Client-Ip Fastly-Client-Ip Forwarded
 ].freeze
 
-# OpenRouter generation ids have the form gen-<timestamp>-<suffix>. before_record replaces them
-# with gen-abc123, and spec/vcr_cassettes_spec.rb fails if a cassette holds any other match.
-VCR_OPEN_ROUTER_GENERATION_ID = /\bgen-\w+(?:-\w+)?/
+# OpenRouter generation ids: gen-<timestamp>-<suffix>. before_record replaces them with gen-abc123,
+# and spec/vcr_cassettes_spec.rb fails on any match. Requiring the timestamp leaves hyphenated prose
+# ("next-gen-ai-tools") in request bodies intact so they still replay; abc123 catches half-scrubbed
+# ids. The lookbehind lets a JSON escape such as \n precede an id.
+VCR_OPEN_ROUTER_GENERATION_ID = /(?:(?<!\w)|(?<=\\[nrtbf]))gen-(?:\d{6,}|abc123)-\w+/
 
 VCR.configure do |config|
   config.cassette_library_dir = "vcr_cassettes"
