@@ -164,6 +164,18 @@ That deletes the partition's entire storage prefix (crash-orphaned uploads inclu
 
 **This covers archived data only.** Live `Raif::ModelCompletion` and `Raif::Task` rows, and the `Raif::InferenceCostEvent` records themselves, are not deleted, so treat it as one step in a tenant-deletion workflow rather than the whole of it.
 
+## Redacting live records
+
+Archive purges reach only what has already been archived. To erase the model inputs of records still in the database, such as content you are no longer allowed to keep, pass the root records to `Raif::Redaction.redact!`:
+
+```ruby
+Raif::Redaction.redact!(tasks: tasks, agents: agents, conversation_entries: entries)
+```
+
+For each finished root, it blanks a task's prompt and system prompt; an agent's task, system prompt and conversation history; and the request and response payload of every `Raif::ModelCompletion`, and the arguments and result of every `Raif::ModelToolInvocation`, whose source is that root. It keeps a task's raw response, an agent's final answer, a conversation entry's messages, and every cost, token, status and timing column; delete those records if their outputs must go too.
+
+A root that has not finished is skipped, because blanking a running agent's history would break its run. The returned summary counts these under `:unfinished`: call again once they finish. Redaction is idempotent, and the summary is also emitted as `redact.raif`.
+
 Work is scheduled in round-robin passes, at most one object per partition per pass, visiting eligible partitions oldest-first. Many small partitions drain within a single run while one large-backlog partition cannot monopolize it.
 
 ### The immutability contract
