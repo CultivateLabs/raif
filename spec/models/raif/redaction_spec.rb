@@ -199,4 +199,36 @@ RSpec.describe Raif::Redaction do
 
     expect(completion.reload.messages).to eq([])
   end
+  it "removes the run_with arguments a task declares with redact: true, and keeps the others" do
+    task = Raif::TestRedactableRunWithTask.create!(creator: FB.create(:raif_test_user), llm_model_key: "raif_test_llm",
+      licensed_lookups: [{ "candidates" => ["Licensed name"] }], record_label: "question", completed_at: Time.current)
+    plain = FB.create(:raif_test_task, :completed, run_with: { "licensed_lookups" => "kept" })
+
+    described_class.redact!(tasks: Raif::Task.where(id: [task.id, plain.id]))
+
+    expect(task.reload.run_with).to eq("record_label" => "question")
+    expect(plain.reload.run_with).to eq("licensed_lookups" => "kept")
+  end
+
+  it "fails and redacts an unfinished root not updated within stalled_after, and leaves a recent one" do
+    stalled = FB.create(:raif_test_task, prompt: "licensed", started_at: 2.days.ago)
+    stalled.update_columns(updated_at: 2.days.ago)
+    recent = FB.create(:raif_test_task, prompt: "licensed", started_at: Time.current)
+    agent = FB.create(:raif_native_tool_calling_agent, conversation_history: [{ "role" => "user", "content" => "licensed" }],
+      started_at: 2.days.ago)
+    agent.update_columns(updated_at: 2.days.ago)
+
+    result = described_class.redact!(tasks: Raif::Task.where(id: [stalled.id, recent.id]), agents: Raif::Agent.where(id: agent.id),
+      stalled_after: 1.day)
+
+    expect(result).to eq(redacted: { tasks: 1, agents: 1, model_completions: 0, model_tool_invocations: 0 },
+      unfinished: { tasks: 1, agents: 0, conversation_entries: 0 })
+    expect(stalled.reload).to have_attributes(prompt: nil, failed_at: be_present, redacted_at: be_present)
+    expect(agent.reload).to have_attributes(conversation_history: [], failed_at: be_present)
+    expect(recent.reload).to have_attributes(prompt: "licensed", failed_at: nil)
+  end
+
+  it "refuses a stalled_after that is not a positive duration" do
+    expect { described_class.redact!(stalled_after: 0.seconds) }.to raise_error(ArgumentError)
+  end
 end

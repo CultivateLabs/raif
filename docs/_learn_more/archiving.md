@@ -174,9 +174,25 @@ Raif::Redaction.redact!(tasks: tasks, agents: agents, conversation_entries: entr
 
 For each finished root, it blanks a task's prompt and system prompt; an agent's task, system prompt and conversation history; a conversation entry's conversation's system prompt, which is rebuilt before each model call; and the request and response payload and failure reason of every `Raif::ModelCompletion`, and the arguments, result and failure message of every `Raif::ModelToolInvocation`, whose source is that root. It keeps a task's raw response, an agent's final answer, a conversation entry's messages, and every cost and token column. Status and timing columns are kept too, except that redaction cancels a root's unfinished tool invocations and touches the conversation whose system prompt it clears. Delete those records if their outputs must go too.
 
+`run_with` arguments are kept unless the task or agent class declares one with `redact: true`. Declare it on an argument that carries content the model reads, such as data from a source you may have to erase:
+
+```ruby
+run_with :candidate_names, redact: true
+```
+
+Redaction removes that key from `run_with` and keeps the others.
+
 A tool invocation's `result` is redacted even where your app shows it to users: the partial that `rails g raif:model_tool` generates renders `result`, so after redaction it shows an empty object. If a redacted conversation must still show a tool result, store your own display copy of it.
 
 A root that has not finished is skipped, because blanking a running agent's history would break its run. A conversation entry is also skipped while the follow-up model call after its tool calls has not run, or while a later entry of its conversation still owes a model call, because that call reads the entry's tool results. A later entry not updated within `Raif.config.agent_stalled_turn_resume_after` (30 minutes when it is `nil`) is taken as stalled and does not block. The returned summary counts these under `:unfinished`: call again once they finish. The summary is also emitted as `redact.raif`.
+
+A root that never finishes, such as a task whose worker was killed mid-call, would block that retry forever. Pass `stalled_after:` to stop waiting for it:
+
+```ruby
+Raif::Redaction.redact!(tasks: tasks, agents: agents, conversation_entries: entries, stalled_after: 2.hours)
+```
+
+An unfinished root not updated within that window is marked failed, which also stops `Raif::RecoverStalledRunsJob` from resuming it, and is redacted with the finished ones. Pick a window longer than any step of a live run.
 
 Each redacted root is stamped with `redacted_at`, and a later call skips it. A redacted task cannot run again: `run` and `prepare_for_batch!` raise `Raif::Errors::RedactedSourceError`. A finished root can still have a call running, such as a tool of an agent canceled mid-call, or a deferred invocation the host has not completed. Redaction cancels its unfinished tool invocations, so `complete!` and `fail!` then return `false`. A completion or invocation whose source is redacted saves a blank payload, so a call that returns later stores nothing. A model call that starts for a redacted source raises `Raif::Errors::RedactedSourceError` before it sends a request.
 

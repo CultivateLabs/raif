@@ -5,6 +5,8 @@ module Raif::Concerns::RunWith
 
   included do
     class_attribute :_run_with_args, instance_writer: false, default: []
+    # Arguments declared with redact: true. Raif::Redaction removes them from run_with.
+    class_attribute :_redacted_run_with_args, instance_writer: false, default: []
 
     # Backward compatibility alias
     class_attribute :_task_run_args, instance_writer: false, default: []
@@ -43,10 +45,13 @@ module Raif::Concerns::RunWith
 
     # DSL for declaring persistent run arguments that will be serialized to the database
     # @param name [Symbol] The name of the argument
-    def run_with(name)
+    # @param redact [Boolean] Whether Raif::Redaction removes the stored value. Set it on an
+    #   argument that carries content the model reads, such as data from a licensed source.
+    def run_with(name, redact: false)
       # Ensure each class has its own array copy
       self._run_with_args = _run_with_args.dup
       _run_with_args << name.to_sym
+      self._redacted_run_with_args = _redacted_run_with_args + [name.to_s] if redact
 
       # Keep backward compatibility for _task_run_args class attribute
       self._task_run_args = _task_run_args.dup

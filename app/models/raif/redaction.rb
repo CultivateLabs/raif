@@ -14,6 +14,7 @@
 #   response, response arrays, tool calls, citations, failure reason and failure body)
 # - every model tool invocation whose source is the root (arguments, result and failure
 #   message)
+# - a task's or agent's run_with arguments declared with `run_with :name, redact: true`
 #
 # Kept: what the host shows its users or already copied out of the record (a task's raw
 # response, an agent's final answer, a conversation entry's messages), and every cost and
@@ -27,6 +28,11 @@
 # a later entry of its conversation still owes a model call, because that call reads the
 # entry's tool results. A later entry not updated for Raif.config.agent_stalled_turn_resume_after
 # is taken as stalled and does not block.
+#
+# A host that cannot wait for a root that may never finish (a worker killed mid-call, a run
+# whose next step was lost) passes stalled_after:. An unfinished root not updated within it
+# is marked failed, which also stops Raif::RecoverStalledRunsJob from resuming it, and is
+# redacted with the finished ones. Pick a window longer than any step of a live run.
 #
 # Each redacted root is stamped with redacted_at. A call of a finished root can still be
 # running (a tool of a canceled agent, a deferred invocation): its unfinished invocations are
@@ -56,8 +62,8 @@ class Raif::Redaction
   # The stall window when Raif.config.agent_stalled_turn_resume_after is nil (recovery disabled).
   STALLED_ENTRY_AFTER = 30.minutes
 
-  def self.redact!(tasks: Raif::Task.none, agents: Raif::Agent.none, conversation_entries: Raif::ConversationEntry.none)
-    new(tasks: tasks, agents: agents, conversation_entries: conversation_entries).call
+  def self.redact!(tasks: Raif::Task.none, agents: Raif::Agent.none, conversation_entries: Raif::ConversationEntry.none, stalled_after: nil)
+    new(tasks: tasks, agents: agents, conversation_entries: conversation_entries, stalled_after: stalled_after).call
   end
 
   # The columns of a dependent record that redaction blanks.
@@ -65,8 +71,13 @@ class Raif::Redaction
     klass <= Raif::ModelCompletion ? COMPLETION_PAYLOAD : TOOL_INVOCATION_PAYLOAD
   end
 
-  def initialize(tasks:, agents:, conversation_entries:)
+  def initialize(tasks:, agents:, conversation_entries:, stalled_after: nil)
+    unless stalled_after.nil? || (stalled_after.is_a?(ActiveSupport::Duration) && stalled_after.positive?)
+      raise ArgumentError, "stalled_after must be nil or a positive duration"
+    end
+
     @roots = { tasks: tasks, agents: agents, conversation_entries: conversation_entries }
+    @stalled_after = stalled_after
   end
 
   def call
@@ -88,6 +99,7 @@ private
     result = { redacted: Hash.new(0), unfinished: {} }
     @roots.each do |key, relation|
       selected = selection(relation)
+      fail_stalled!(key, selected) if @stalled_after
       finished = finished(key, selected)
       result[:unfinished][key] = selected.count - finished.count
 
@@ -113,6 +125,12 @@ private
     finished = relation.where.not(completed_at: nil).or(relation.where.not(failed_at: nil))
     finished = finished.or(relation.where.not(canceled_at: nil)) if relation.klass.column_names.include?("canceled_at")
     key == :conversation_entries ? without_pending_follow_up(finished) : finished
+  end
+
+  def fail_stalled!(key, relation)
+    now = Time.current
+    stalled = relation.where(redacted_at: nil).where(relation.klass.arel_table[:updated_at].lt(@stalled_after.ago))
+    stalled.where.not(id: finished(key, relation).select(:id)).update_all(failed_at: now, updated_at: now)
   end
 
   # A completed entry whose follow-up after tool calls has not run, or whose conversation has
@@ -146,12 +164,26 @@ private
         counts[:conversations] += Raif::Conversation.where(id: klass.where(id: ids).select(:raif_conversation_id))
           .where.not(system_prompt: nil).update_all(system_prompt: nil, updated_at: now)
       end
+      redact_run_with!(klass, ids, types)
       counts[:model_completions] += Raif::ModelCompletion.where(source_type: types, source_id: ids).update_all(COMPLETION_PAYLOAD)
 
       invocations = Raif::ModelToolInvocation.where(source_type: types, source_id: ids)
       # complete!, fail! and a deadline then return false and write nothing.
       invocations.unfinished.update_all(canceled_at: now, updated_at: now)
       counts[:model_tool_invocations] += invocations.update_all(TOOL_INVOCATION_PAYLOAD)
+    end
+  end
+
+  def redact_run_with!(klass, ids, types)
+    return unless klass.include?(Raif::Concerns::RunWith)
+
+    types.filter_map(&:safe_constantize).select { |type| type <= klass && type._redacted_run_with_args.any? }.each do |type|
+      keys = type._redacted_run_with_args
+      klass.where(id: ids, type: type.sti_name).where.not(run_with: nil).pluck(:id, :run_with).each do |id, run_with|
+        next unless run_with.is_a?(Hash) && run_with.keys.intersect?(keys)
+
+        klass.where(id: id).update_all(run_with: run_with.except(*keys))
+      end
     end
   end
 
