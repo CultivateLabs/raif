@@ -96,11 +96,12 @@ module Raif
       # An error is a missing measurement, not a bad one: a 429, a socket timeout, or a raise in
       # setup says nothing about the quality of the model's output. Kept distinct from a failure
       # all the way through aggregation, so a rate-limited afternoon does not read as a regression.
-      # A failed expectation is a measurement, though, so an eval with one has failed whatever
-      # else errored: otherwise a judge outage beside a real failure would drop the eval from the
-      # pass rate. Raif::Evals::Comparison#index_units applies the same rule.
+      # Any error makes the eval errored, even beside a failed expectation. Letting the failure
+      # win would make which runs drop out depend on their outcome, so an outage (a judge that
+      # cannot run, say) would bias the pass rate downward and hide from evals:compare's error
+      # gate. The failure stays visible in the per-expectation tallies.
       def errored?
-        expectation_results.any?(&:error?) && expectation_results.none?(&:failed?)
+        expectation_results.any?(&:error?)
       end
 
       def to_h

@@ -86,9 +86,10 @@ RSpec.describe Raif::Evals::EvalResult do
       expect(result_with(:passed, :failed)).not_to be_errored
     end
 
-    # A judge outage beside a real failure: the failure is still a measurement, so the eval failed.
-    it "is false when another expectation failed" do
-      expect(result_with(:failed, :error)).not_to be_errored
+    # Even beside a failure: if the failure won, which runs drop out would depend on their outcome,
+    # and an outage would bias the pass rate downward.
+    it "is true when another expectation failed" do
+      expect(result_with(:failed, :error)).to be_errored
     end
 
     it "is false when there are no expectations at all" do

@@ -256,8 +256,7 @@ module Raif
             unit[:passed] += 1 if result["passed"]
             # Derived from the expectation statuses rather than result["errored"], which runs
             # written before this distinction existed do not carry.
-            statuses = Array(result["expectation_results"]).map { |e| e["status"].to_s }
-            unit[:errored] += 1 if statuses.include?("error") && !statuses.include?("failed")
+            unit[:errored] += 1 if Array(result["expectation_results"]).any? { |e| e["status"].to_s == "error" }
 
             Array(result["expectation_results"]).each do |expectation|
               tally = unit[:expectations][expectation["description"]] ||= { runs: 0, passed: 0, errored: 0 }

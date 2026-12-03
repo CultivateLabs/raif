@@ -268,7 +268,7 @@ An eval can end three ways, not two. It can pass, it can fail, or it can raise -
 - The result carries `errored: true` alongside `passed: false`, and the expectation that raised has `"status": "error"` rather than `"failed"`.
 - The console prints `!` in yellow for that case rather than a red `✗`, and the run summary counts `N errored` on its own line rather than folding it into `N failed`.
 - **Errored runs leave the pass-rate denominator.** An eval that ran 4 times, passed 3 and errored once reports `3/3` - a `pass_rate` of `1.0`, not `0.75`. `summary.eval_pass_rates` rows carry an `errored` count next to `runs` and `passed` so the denominator is legible.
-- **A failure outranks an error.** An eval with a failed expectation has failed, even if another expectation in it errored: the failure is still a measurement. So a judge outage beside a real failure does not drop the eval from the pass rate.
+- **Any error makes the run errored**, even if another expectation in it failed. If the failure won instead, which runs dropped out would depend on their outcome: during an outage the runs that would have passed would leave the denominator and the failing ones would stay, so the pass rate would drop. The failed expectation is still counted in its own per-expectation tally.
 - When *every* run of an eval or a case errored, its `pass_rate` is `null` rather than `0.0`. Nothing was measured, and a zero would claim it all failed. [`evals:compare`](#comparing-runs) reports those under NOT COMPARABLE, the same as a case only one run has.
 
 [`evals:compare`](#comparing-runs) reports what each run lost to errors as its own section, so a run that got worse and a run that got flakier are not the same finding:
