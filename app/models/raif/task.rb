@@ -291,8 +291,8 @@ module Raif
     # The completion is built for the task's model and sent through the batch's,
     # so the two must be the same. An unsaved task with no llm_model_key, or one
     # that validation gave the default, takes the batch's key unless its class
-    # overrides #default_llm_model_key. A task whose key differs from the batch's
-    # raises before anything is saved.
+    # overrides #default_llm_model_key. A task whose key differs from the batch's,
+    # before or after its save callbacks, raises and keeps nothing.
     #
     # The save, prompts and completion share one transaction, so a failure in any
     # of them (populate_prompts, an invalid completion, a reasoning effort level
@@ -308,7 +308,7 @@ module Raif
     # @raise [ArgumentError] when the task's llm_model_key differs from the batch's, or
     #   an earlier preparation of this object was rolled back and left it without a row
     def prepare_for_batch!(batch:, batch_custom_id: nil, skip_prompt_population: false)
-      if @batch_preparation_rolled_back
+      if persisted? && !@batch_preparation_rolled_back_id.nil? && id == @batch_preparation_rolled_back_id
         raise ArgumentError, "#{self.class.name} ##{id} has no row: an earlier preparation of this object failed " \
           "inside a transaction and was rolled back. Build a new task to retry."
       end
@@ -318,42 +318,47 @@ module Raif
         overrides_default = method(:default_llm_model_key).owner != Raif::Concerns::HasLlm
         self.llm_model_key = overrides_default ? default_llm_model_key : batch.llm_model_key
       end
-      unless llm_model_key == batch.llm_model_key
-        raise ArgumentError, "#{self.class.name}#{" ##{id}" if persisted?} uses #{llm_model_key}, " \
-          "but Raif::ModelCompletionBatch ##{batch.id} uses #{batch.llm_model_key}"
-      end
+      ensure_batch_model_key!(batch)
 
       was_new = new_record?
       mc = nil
+      rollback = nil
       begin
         # A savepoint, so a caller that rescues inside its own transaction keeps no
         # task from a preparation that raised.
         mc = transaction(requires_new: true) do
-          save! if new_record?
+          save_for_batch! if new_record?
           populate_prompts unless skip_prompt_population
-          save! if changed?
+          save_for_batch! if changed?
+          # A save callback can change the key after the check above.
+          ensure_batch_model_key!(batch)
 
-          llm.build_pending_model_completion(
+          completion = llm.build_pending_model_completion(
             **batch_model_completion_attributes,
             anthropic_prompt_caching_enabled: self.class.anthropic_prompt_caching_enabled,
             bedrock_prompt_caching_enabled: self.class.bedrock_prompt_caching_enabled,
             raif_model_completion_batch: batch,
             batch_custom_id: batch_custom_id.presence || "raif_task_#{id}"
           )
+          # Replacing a previous completion destroys it, which can raise.
+          self.raif_model_completion = completion
+          completion
+        rescue ActiveRecord::Rollback => e
+          rollback = e
+          raise
         end
-        # transaction returns nil after swallowing an ActiveRecord::Rollback.
-        raise ActiveRecord::Rollback if mc.nil?
+        # transaction swallows an ActiveRecord::Rollback and returns nil.
+        raise(rollback || ActiveRecord::Rollback) if mc.nil?
       ensure
         if mc.nil?
           self.llm_model_key = nil if key_from_default
           # Rails restores a new record's state at a savepoint rollback only if it
           # was saved once inside it. This one is saved twice, so it can keep an
           # id whose row is gone.
-          @batch_preparation_rolled_back = true if was_new && persisted?
+          @batch_preparation_rolled_back_id = id if was_new && persisted?
         end
       end
 
-      self.raif_model_completion = mc
       mc
     end
 
@@ -455,6 +460,19 @@ module Raif
     end
 
   private
+
+    def ensure_batch_model_key!(batch)
+      return if llm_model_key == batch.llm_model_key
+
+      raise ArgumentError, "#{self.class.name}#{" ##{id}" if persisted?} uses #{llm_model_key}, " \
+        "but Raif::ModelCompletionBatch ##{batch.id} uses #{batch.llm_model_key}"
+    end
+
+    # Inside a transaction, a save callback that raises ActiveRecord::Rollback
+    # makes save! return nil and keep the row instead of raising.
+    def save_for_batch!
+      save! || raise(ActiveRecord::RecordNotSaved.new("Failed to save the record", self))
+    end
 
     def batch_model_completion_attributes
       {

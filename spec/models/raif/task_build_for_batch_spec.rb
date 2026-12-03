@@ -15,9 +15,19 @@ class Raif::TestHydrogenTask < Raif::TestTask
 end
 
 class Raif::TestRollbackPromptTask < Raif::TestTask
+  class PromptRollback < ActiveRecord::Rollback; end
+
   def build_prompt
-    raise ActiveRecord::Rollback
+    raise PromptRollback, "prompt rolled back"
   end
+end
+
+class Raif::TestKeySwapTask < Raif::TestTask
+  before_validation { self.llm_model_key = "google_gemini_4_hydrogen" }
+end
+
+class Raif::TestVetoedCreateTask < Raif::TestTask
+  after_create { raise ActiveRecord::Rollback }
 end
 
 RSpec::Matchers.define_negated_matcher :not_change, :change
@@ -165,6 +175,14 @@ RSpec.describe "Raif::Task batch preparation" do
       task = hydrogen_batch.add_task(Raif::TestHydrogenTask.new(creator: creator))
       expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_hydrogen")
     end
+
+    it "raises when a save callback changes the key after the check, and keeps no row" do
+      expect do
+        batch.add_task(Raif::TestKeySwapTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon"))
+      end.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen, but Raif::ModelCompletionBatch ##{batch.id} uses google_gemini_4_carbon/)
+        .and(not_change { Raif::Task.count })
+        .and(not_change { Raif::ModelCompletion.count })
+    end
   end
 
   describe "keys that the caller did not choose" do
@@ -192,6 +210,14 @@ RSpec.describe "Raif::Task batch preparation" do
       task.llm_model_key = "google_gemini_4_hydrogen"
 
       expect { batch.add_task(task) }.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen/)
+    end
+
+    it "still raises when the caller writes the key through the attribute API after validation" do
+      task = Raif::TestTask.new(creator: creator)
+      task.valid?
+      task[:llm_model_key] = "google_gemini_4_neon"
+
+      expect { batch.add_task(task) }.to raise_error(ArgumentError, /uses google_gemini_4_neon/)
     end
 
     it "builds the completion for the new key when llm was loaded under an earlier one" do
@@ -273,11 +299,45 @@ RSpec.describe "Raif::Task batch preparation" do
       expect(batch.raif_model_completions.count).to eq(0)
     end
 
-    it "re-raises an ActiveRecord::Rollback from prompt building instead of returning the task as attached" do
+    it "accepts a dup of an object whose rolled-back row it no longer has" do
+      task = Raif::TestBatchEffortTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon", reasoning_effort: "none")
+
+      ActiveRecord::Base.transaction do
+        expect { batch.add_task(task) }.to raise_error(ArgumentError, /does not accept reasoning effort :none/)
+        copy = task.dup
+        copy.reasoning_effort = "low"
+
+        batch.add_task(copy)
+        expect(Raif::Task.exists?(copy.id)).to be(true)
+      end
+
+      expect(batch.raif_model_completions.count).to eq(1)
+    end
+
+    it "re-raises the original ActiveRecord::Rollback from prompt building instead of returning the task as attached" do
       expect { batch.add_task(Raif::TestRollbackPromptTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon")) }
-        .to raise_error(ActiveRecord::Rollback)
+        .to raise_error(Raif::TestRollbackPromptTask::PromptRollback, "prompt rolled back")
         .and(not_change { Raif::Task.count })
       expect(batch.raif_model_completions.count).to eq(0)
+    end
+
+    it "raises and keeps no rows when a save callback vetoes the save with ActiveRecord::Rollback" do
+      expect { batch.add_task(Raif::TestVetoedCreateTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon")) }
+        .to raise_error(ActiveRecord::RecordNotSaved)
+        .and(not_change { Raif::Task.count })
+      expect(batch.raif_model_completions.count).to eq(0)
+    end
+
+    it "keeps the earlier completion and adds no batch entry when replacing the earlier completion fails" do
+      task = batch.add_task(Raif::TestTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon"))
+      earlier = task.raif_model_completion
+      other_batch = FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_carbon",
+        model_api_name: "gemini-4-carbon")
+      allow(earlier).to receive(:destroy).and_raise(ActiveRecord::RecordNotDestroyed, "cannot destroy")
+
+      expect { other_batch.add_task(task) }.to raise_error(ActiveRecord::RecordNotDestroyed)
+      expect(other_batch.raif_model_completions.count).to eq(0)
+      expect(Raif::ModelCompletion.exists?(earlier.id)).to be(true)
     end
   end
 

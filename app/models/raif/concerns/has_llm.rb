@@ -10,7 +10,7 @@ module Raif::Concerns::HasLlm
       next unless llm_model_key.nil?
 
       self.llm_model_key = default_llm_model_key
-      @llm_model_key_defaulted = true
+      @llm_model_key_filled_by_default = llm_model_key
     end
   end
 
@@ -19,13 +19,15 @@ module Raif::Concerns::HasLlm
   end
 
   def llm_model_key=(value)
-    @llm_model_key_defaulted = false
+    @llm_model_key_filled_by_default = nil
     super
   end
 
-  # Whether validation filled llm_model_key in from #default_llm_model_key, rather than the caller setting it.
+  # Whether llm_model_key still holds the value validation filled in from
+  # #default_llm_model_key. Comparing the value also catches writes that skip
+  # the setter, such as task[:llm_model_key] = key.
   def llm_model_key_defaulted?
-    @llm_model_key_defaulted == true
+    !@llm_model_key_filled_by_default.nil? && llm_model_key == @llm_model_key_filled_by_default
   end
 
   def llm
