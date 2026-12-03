@@ -233,13 +233,14 @@
   </div>
 </div>
 
-<% if @model_completion.provider_managed_tool_calls.present? %>
+<% provider_managed_tool_calls = @model_completion.provider_managed_tool_calls %>
+<% if provider_managed_tool_calls.present? %>
   <div class="card mb-4">
     <div class="card-header">
       <h5 class="mb-0"><%= t("raif.admin.common.provider_managed_tool_calls") %></h5>
     </div>
     <div class="card-body">
-      <% @model_completion.provider_managed_tool_calls.each do |tool_call| %>
+      <% provider_managed_tool_calls.each do |tool_call| %>
         <div class="border rounded p-3 mb-3 bg-light">
           <div class="d-flex justify-content-between align-items-start gap-3">
             <div>
@@ -307,8 +308,9 @@
     <h5 class="mb-0"><%= t("raif.admin.common.citations") %></h5>
   </div>
   <div class="card-body">
-    <% if @model_completion.sanitized_citations.present? %>
-      <% @model_completion.sanitized_citations.each_with_index do |citation, index| %>
+    <% citations = @model_completion.sanitized_citations %>
+    <% if citations.present? %>
+      <% citations.each_with_index do |citation, index| %>
         <div class="mb-3 p-3 border rounded">
           <div class="d-flex align-items-start">
             <span class="badge bg-primary me-3"><%= index + 1 %></span>
