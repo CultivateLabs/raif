@@ -234,11 +234,13 @@ module Raif
     # The task is persisted with started_at: nil (state :pending). The pending
     # ModelCompletion has raif_model_completion_batch_id pointing at the batch
     # and batch_custom_id set to the value used as the provider's custom_id
-    # in the batch payload.
+    # in the batch payload. With no llm_model_key the task takes the batch's;
+    # see #prepare_for_batch!.
     #
     # @param batch [Raif::ModelCompletionBatch]
     # @param batch_custom_id [String, nil] the provider custom_id; defaults to "raif_task_<task.id>"
     # @return [Raif::Task]
+    # @raise [ArgumentError] when llm_model_key is given and differs from the batch's
     def self.build_for_batch(batch:, batch_custom_id: nil, creator: nil, available_model_tools: [],
       llm_model_key: nil, images: [], files: [], **args)
       task = build_task_instance(
@@ -250,7 +252,6 @@ module Raif
         **args
       )
 
-      task.save!
       task.prepare_for_batch!(batch: batch, batch_custom_id: batch_custom_id)
       task
     end
@@ -260,7 +261,8 @@ module Raif
     # attribute only has to be added in one place. Each caller is responsible
     # for its own save! so they can keep their rescue semantics: in particular,
     # .run wants the local `task` var assigned even if save! raises so that the
-    # rescue clause can still mark it failed and return it.
+    # rescue clause can still mark it failed and return it. .build_for_batch
+    # leaves the save to #prepare_for_batch!, which first sets the batch's model.
     def self.build_task_instance(creator:, available_model_tools:, llm_model_key:, images:, files:, started_at: nil, **args)
       new(
         creator: creator,
@@ -286,12 +288,25 @@ module Raif
     # Raif::Llm#build_pending_model_completion; the only requirement is
     # uniqueness within the batch.
     #
+    # The completion is built for the task's model and sent through the batch's,
+    # so the two must be the same. An unsaved task with no llm_model_key takes
+    # the batch's before it is saved, instead of Raif.config.default_llm_model_key.
+    # A task whose key differs from the batch's raises before anything is saved.
+    #
     # @param batch [Raif::ModelCompletionBatch]
     # @param batch_custom_id [String, nil]
     # @param skip_prompt_population [Boolean] preserve any pre-set prompts on this
     #   task instead of rebuilding via #build_prompt / #build_system_prompt
     # @return [Raif::ModelCompletion]
+    # @raise [ArgumentError] when the task's llm_model_key differs from the batch's
     def prepare_for_batch!(batch:, batch_custom_id: nil, skip_prompt_population: false)
+      self.llm_model_key = batch.llm_model_key if llm_model_key.blank?
+      unless llm_model_key == batch.llm_model_key
+        raise ArgumentError, "#{self.class.name}#{" ##{id}" if persisted?} uses #{llm_model_key}, " \
+          "but Raif::ModelCompletionBatch ##{batch.id} uses #{batch.llm_model_key}"
+      end
+
+      save! if new_record?
       populate_prompts unless skip_prompt_population
       save! if changed?
 

@@ -2,6 +2,8 @@
 
 require "rails_helper"
 
+RSpec::Matchers.define_negated_matcher :not_change, :change
+
 RSpec.describe "Raif::Task batch preparation" do
   let(:batch) { FB.create(:raif_model_completion_batch_anthropic) }
   let(:creator) { FB.build(:raif_test_user) }
@@ -81,6 +83,57 @@ RSpec.describe "Raif::Task batch preparation" do
       expect(task.raif_model_completion.response_format).to eq("json")
       # The schema is reachable from the model completion via the task source.
       expect(task.raif_model_completion.json_response_schema).to be_present
+    end
+  end
+
+  describe "the batch's model" do
+    let(:batch) { FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_carbon", model_api_name: "gemini-4-carbon") }
+
+    before do
+      allow(Raif.config).to receive(:default_llm_model_key).and_return(:google_gemini_4_hydrogen)
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults)
+        .and_return({ google_gemini_4_hydrogen: :xhigh, google_gemini_4_carbon: :low })
+    end
+
+    it "gives a task with no key the batch's key, so the completion uses the batch's model and levels" do
+      task = Raif::TestTask.build_for_batch(batch: batch, creator: creator)
+
+      expect(task.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.model_api_name).to eq("gemini-4-carbon")
+      expect(task.raif_model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "gives an unsaved task with no key the batch's key through add_task" do
+      task = batch.add_task(Raif::TestTask.new(creator: creator))
+
+      expect(task.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "leaves a task whose key matches the batch's unchanged" do
+      task = Raif::TestTask.build_for_batch(batch: batch, creator: creator, llm_model_key: "google_gemini_4_carbon")
+
+      expect(task.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "raises on an explicit key that differs from the batch's, before any row is created" do
+      expect do
+        Raif::TestTask.build_for_batch(batch: batch, creator: creator, llm_model_key: "google_gemini_4_hydrogen")
+      end.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen, but Raif::ModelCompletionBatch ##{batch.id} uses google_gemini_4_carbon/)
+        .and(not_change { Raif::Task.count })
+        .and(not_change { Raif::ModelCompletion.count })
+    end
+
+    it "raises when add_task is given a saved task whose key differs from the batch's" do
+      task = Raif::TestTask.create!(creator: creator)
+      expect(task.llm_model_key).to eq("google_gemini_4_hydrogen")
+
+      expect { batch.add_task(task) }.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen/)
+        .and(not_change { Raif::ModelCompletion.count })
+      expect(task.reload.llm_model_key).to eq("google_gemini_4_hydrogen")
     end
   end
 
