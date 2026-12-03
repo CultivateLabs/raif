@@ -58,7 +58,7 @@ RSpec.describe Raif::Evals::EvalSets::LlmJudgeExpectations do
       expect(task.llm_model_key).to eq("raif_test_llm")
     end
 
-    it "fails if the task fails" do
+    it "records an error, not a failure, when the judge cannot run" do
       result = eval_set.expect_llm_judge_passes(
         "test output",
         criteria: "Must be polite",
@@ -66,8 +66,8 @@ RSpec.describe Raif::Evals::EvalSets::LlmJudgeExpectations do
       )
 
       expect(result.passed?).to eq(false)
-      expect(result.failed?).to eq(true)
-      expect(result.error_message).to eq("Llm model key is not included in the list")
+      expect(result.error?).to eq(true)
+      expect(result.to_h[:error]).to eq("Llm model key is not included in the list")
     end
 
     it "carries the model call's failure in the error message when the judge's call fails" do
@@ -75,8 +75,8 @@ RSpec.describe Raif::Evals::EvalSets::LlmJudgeExpectations do
 
       result = eval_set.expect_llm_judge_passes("test output", criteria: "Must be polite", llm_judge_model_key: :raif_test_llm)
 
-      expect(result.failed?).to eq(true)
-      expect(result.error_message).to eq("LLM judge failed: RuntimeError: provider is down")
+      expect(result.error?).to eq(true)
+      expect(result.to_h[:error]).to eq("LLM judge failed: RuntimeError: provider is down")
     end
 
     it "prints low confidence warning when confidence is low" do
@@ -207,7 +207,7 @@ RSpec.describe Raif::Evals::EvalSets::LlmJudgeExpectations do
       expect(result.description).to eq("LLM judge score (custom): >= 7")
     end
 
-    it "fails if the task fails" do
+    it "records an error, not a failure, when the judge cannot run" do
       result = eval_set.expect_llm_judge_score(
         "test output",
         scoring_rubric: rubric,
@@ -216,8 +216,8 @@ RSpec.describe Raif::Evals::EvalSets::LlmJudgeExpectations do
       )
 
       expect(result.passed?).to eq(false)
-      expect(result.failed?).to eq(true)
-      expect(result.error_message).to include("Llm model key is not included in the list")
+      expect(result.error?).to eq(true)
+      expect(result.to_h[:error]).to include("Llm model key is not included in the list")
     end
 
     it "fails when score is below minimum passing score" do
@@ -376,7 +376,7 @@ RSpec.describe Raif::Evals::EvalSets::LlmJudgeExpectations do
       expect(task.llm_model_key).to eq("raif_test_llm")
     end
 
-    it "fails if the task fails" do
+    it "records an error, not a failure, when the judge cannot run" do
       result = eval_set.expect_llm_judge_prefers(
         "content A",
         over: "content B",
@@ -385,8 +385,8 @@ RSpec.describe Raif::Evals::EvalSets::LlmJudgeExpectations do
       )
 
       expect(result.passed?).to eq(false)
-      expect(result.failed?).to eq(true)
-      expect(result.error_message).to include("Llm model key is not included in the list")
+      expect(result.error?).to eq(true)
+      expect(result.to_h[:error]).to include("Llm model key is not included in the list")
     end
 
     it "fails when judge prefers the wrong option" do
