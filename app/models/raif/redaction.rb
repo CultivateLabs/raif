@@ -19,8 +19,11 @@
 # token, status and timing column. A host that must also erase outputs deletes those records.
 #
 # A root that has not finished is skipped and counted under :unfinished, because blanking a
-# running agent's history or a pending task's prompt would break its run. Call again once it
-# finishes; redaction is idempotent.
+# running agent's history or a pending task's prompt would break its run. So is a finished
+# root that still has a model completion or tool invocation in flight (an agent canceled
+# mid-call), because that call saves its response when it returns and would write the
+# payload back. A call not updated for IN_FLIGHT_GRACE is taken as abandoned by a stopped
+# worker and redacted. Call again once they finish; redaction is idempotent.
 #
 # Returns a summary and emits it via ActiveSupport::Notifications ("redact.raif").
 class Raif::Redaction
@@ -28,13 +31,16 @@ class Raif::Redaction
     messages: [], system_prompt: nil, raw_response: nil, response_array: [], response_tool_calls: nil, citations: [],
     failure_response_body: nil
   }.freeze
-  TOOL_INVOCATION_PAYLOAD = { tool_arguments: {}, result: {} }.freeze
+  # failure_reason holds the message a host passed to fail!, which the model reads as the result.
+  TOOL_INVOCATION_PAYLOAD = { tool_arguments: {}, result: {}, failure_reason: nil }.freeze
   ROOT_PAYLOADS = {
     tasks: { prompt: nil, system_prompt: nil },
     agents: { task: nil, system_prompt: nil, conversation_history: [] },
     conversation_entries: {}
   }.freeze
   BATCH_SIZE = 1_000
+  # Longer than any provider request or tool deadline, so only a call whose worker stopped exceeds it.
+  IN_FLIGHT_GRACE = 1.hour
 
   def self.redact!(tasks: Raif::Task.none, agents: Raif::Agent.none, conversation_entries: Raif::ConversationEntry.none)
     new(tasks: tasks, agents: agents, conversation_entries: conversation_entries).call
@@ -53,8 +59,11 @@ class Raif::Redaction
 
       finished.in_batches(of: BATCH_SIZE) do |batch|
         rows = batch.pluck(:id, *(:type if relation.klass.column_names.include?("type")))
-        ids = rows.map { |row| Array(row).first }
-        redact_batch!(key, relation.klass, ids, source_types(relation.klass, rows), result[:redacted])
+        types = source_types(relation.klass, rows)
+        in_flight = in_flight_source_ids(types, rows.map { |row| Array(row).first })
+        result[:unfinished][key] += in_flight.size
+        ids = rows.map { |row| Array(row).first } - in_flight
+        redact_batch!(key, relation.klass, ids, types, result[:redacted]) if ids.any?
       end
     end
     result[:redacted] = result[:redacted].to_h
@@ -79,6 +88,13 @@ private
       counts[:model_tool_invocations] += Raif::ModelToolInvocation.where(source_type: types, source_id: ids)
         .update_all(TOOL_INVOCATION_PAYLOAD.merge(updated_at: now))
     end
+  end
+
+  def in_flight_source_ids(types, ids)
+    recent = IN_FLIGHT_GRACE.ago
+    completions = Raif::ModelCompletion.where(source_type: types, source_id: ids, completed_at: nil, failed_at: nil)
+    invocations = Raif::ModelToolInvocation.where(source_type: types, source_id: ids).unfinished
+    [completions, invocations].flat_map { |relation| relation.where(updated_at: recent..).distinct.pluck(:source_id) }.uniq
   end
 
   # A polymorphic source records its base class, or its STI subclass on records written
