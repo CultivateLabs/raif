@@ -1,5 +1,5 @@
 {
-  "id": "gen-17484315626-E2MYnXjNdsghjkLCnps576I",
+  "id": "gen-abc123",
   "provider": "Google",
   "model": "anthropic/claude-3.7-sonnet",
   "object": "chat.completion",

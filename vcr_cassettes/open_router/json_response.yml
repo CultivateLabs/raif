@@ -49,7 +49,7 @@ http_interactions:
       - 9601ff711b91708f-ATL
     body:
       encoding: ASCII-8BIT
-      string: "\n         \n{\"id\":\"gen-abc123-70VUgygT8ZOHo2bLUG1O\",\"provider\":\"Lambda\",\"model\":\"meta-llama/llama-3.1-8b-instruct\",\"object\":\"chat.completion\",\"created\":1752674132,\"choices\":[{\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"{\\n
+      string: "\n         \n{\"id\":\"gen-abc123\",\"provider\":\"Lambda\",\"model\":\"meta-llama/llama-3.1-8b-instruct\",\"object\":\"chat.completion\",\"created\":1752674132,\"choices\":[{\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"{\\n
         \ \\\"joke\\\": \\\"Why don't scientists trust atoms?\\\",\\n  \\\"answer\\\":
         \\\"Because they make up everything!\\\"\\n}\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":55,\"completion_tokens\":27,\"total_tokens\":82,\"prompt_tokens_details\":null}}"
   recorded_at: Wed, 16 Jul 2025 13:55:33 GMT

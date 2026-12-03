@@ -127,8 +127,14 @@ provider :google do |p|
       reasoning_effort_levels: %i[low medium high]
     },
     lifecycle: {
-      status: :active,
-      added_on: Date.new(2026, 10, 14)
+      status: :deprecated,
+      added_on: Date.new(2026, 10, 14),
+      deprecated_on: Date.new(2026, 12, 1),
+      retirement_date: Date.new(2026, 12, 15),
+      replacement_key: :google_gemini_4_carbon,
+      migration_note: "From 2026-12-15 Google routes gemini-4-argon requests to gemini-4-carbon and bills them at " \
+        "Gemini 4 Carbon rates, which match Argon's; Raif removes this key after that date. " \
+        "Google says Carbon can spend more thinking tokens on complex tasks."
     }
   )
 
