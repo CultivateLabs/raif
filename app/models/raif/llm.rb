@@ -241,6 +241,12 @@ module Raif
         open_router_zdr: open_router_zdr
       )
 
+      # The source was redacted after this call began: the row holds a blank payload, and the
+      # request must not send the erased input.
+      if model_completion.payload_redacted?
+        raise Raif::Errors::RedactedSourceError, "Model completion #{model_completion.id} has a redacted source"
+      end
+
       model_completion.started!
 
       retry_with_backoff(model_completion) do
@@ -498,6 +504,9 @@ module Raif
     end
 
     def ensure_model_completion_present!(model_completion)
+      # The source was redacted while the request ran, so the response was stored blank on purpose.
+      return if model_completion.payload_redacted?
+
       # Checked before the blank-response check because a refusal often arrives with no content,
       # and BlankResponseError is retriable. A refusal that arrives after partial output raises
       # too: the partial output is not an answer.

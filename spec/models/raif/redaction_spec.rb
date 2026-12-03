@@ -131,6 +131,65 @@ RSpec.describe Raif::Redaction do
     expect(task.reload.system_prompt).to eq("Task system")
   end
 
+  it "does not block an earlier entry on a later entry that stalled, but does on one that owes its follow-up" do
+    earlier = FB.create(:raif_conversation_entry, :completed, raif_conversation: conversation)
+    invocation = invocation_for(earlier)
+    later = FB.create(:raif_conversation_entry, :completed, raif_conversation: conversation, tools_dispatched_at: Time.current)
+    entries = Raif::ConversationEntry.where(id: earlier.id)
+
+    expect(described_class.redact!(conversation_entries: entries)[:unfinished]).to include(conversation_entries: 1)
+    expect(invocation.reload.result).to be_present
+
+    later.update_columns(completed_at: nil, tools_dispatched_at: nil, started_at: 2.days.ago, updated_at: 2.days.ago)
+    expect(described_class.redact!(conversation_entries: entries)[:redacted]).to include(conversation_entries: 1)
+    expect(invocation.reload.result).to eq({})
+  end
+
+  it "applies the fence only to Raif's redaction roots, and to a source stored under a short name" do
+    task = FB.create(:raif_test_task, :completed)
+    described_class.redact!(tasks: Raif::Task.where(id: task.id))
+    host_record = FB.create(:raif_test_user)
+    allow(Raif::TestUser).to receive(:column_names).and_return([*Raif::TestUser.column_names, "redacted_at"])
+
+    # As stored with store_full_class_name = false.
+    allow(ActiveRecord::Base).to receive(:polymorphic_class_for).and_call_original
+    allow(ActiveRecord::Base).to receive(:polymorphic_class_for).with("Task").and_return(Raif::Task)
+    short_name = completion_for(task)
+    short_name.update_columns(source_type: "Task", messages: [])
+    short_name.update!(messages: [{ "role" => "user", "content" => "licensed" }])
+    host_source = completion_for(host_record)
+
+    expect(short_name.reload.messages).to eq([])
+    expect(host_source.reload.system_prompt).to eq("System with licensed data")
+  end
+
+  it "stops a model call for a redacted source before the request, and does not retry a response blanked mid-call" do
+    task = FB.create(:raif_test_task, :completed)
+    provider_calls = 0
+    llm = stub_raif_llm(Raif.llm(:raif_test_llm)) do |_messages, _completion|
+      provider_calls += 1
+      task.update_columns(redacted_at: Time.current)
+      "Response with licensed data"
+    end
+
+    completion = llm.chat(message: "licensed", source: task)
+    expect(provider_calls).to eq(1)
+    expect(completion.reload).to have_attributes(raw_response: nil, messages: [], completed_at: be_present)
+
+    expect { llm.chat(message: "licensed", source: task) }.to raise_error(Raif::Errors::RedactedSourceError)
+    expect(provider_calls).to eq(1)
+  end
+
+  it "refuses to run or prepare a redacted task again" do
+    task = FB.create(:raif_test_task, :completed)
+    described_class.redact!(tasks: Raif::Task.where(id: task.id))
+    task.reload
+
+    expect { task.run }.to raise_error(Raif::Errors::RedactedSourceError)
+    expect { task.prepare_for_batch!(batch: nil) }.to raise_error(Raif::Errors::RedactedSourceError)
+    expect(task.reload.prompt).to be_nil
+  end
+
   it "matches a source recorded under its STI subclass name" do
     task = FB.create(:raif_test_task, :failed)
     completion = completion_for(task)

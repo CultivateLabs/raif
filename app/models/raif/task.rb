@@ -142,6 +142,7 @@ module Raif
     end
 
     def run(skip_prompt_population: false, &block)
+      ensure_not_redacted!
       update_columns(started_at: Time.current) if started_at.nil?
 
       populate_prompts unless skip_prompt_population
@@ -291,6 +292,7 @@ module Raif
     #   task instead of rebuilding via #build_prompt / #build_system_prompt
     # @return [Raif::ModelCompletion]
     def prepare_for_batch!(batch:, batch_custom_id: nil, skip_prompt_population: false)
+      ensure_not_redacted!
       populate_prompts unless skip_prompt_population
       save! if changed?
 
@@ -404,6 +406,11 @@ module Raif
     end
 
   private
+
+    # A redacted task is final: running it again would write its prompt back after redaction.
+    def ensure_not_redacted!
+      raise Raif::Errors::RedactedSourceError, "Raif::Task #{id} was redacted and cannot run again" if redacted_at?
+    end
 
     def batch_model_completion_attributes
       {

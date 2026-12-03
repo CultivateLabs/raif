@@ -16,22 +16,28 @@
 #   message)
 #
 # Kept: what the host shows its users or already copied out of the record (a task's raw
-# response, an agent's final answer, a conversation entry's messages), and every cost,
-# token, status and timing column. A host that must also erase outputs deletes those records.
+# response, an agent's final answer, a conversation entry's messages), and every cost and
+# token column. Status and timing columns are kept too, except that redaction cancels the
+# root's unfinished tool invocations and touches the conversation it clears. A host that
+# must also erase outputs deletes those records.
 #
 # A root that has not finished is skipped and counted under :unfinished, because blanking a
 # running agent's history or a pending task's prompt would break its run. A conversation
 # entry also counts as unfinished while its follow-up after tool calls has not run, or while
-# a later entry of its conversation has not finished, because that model call reads the
-# entry's tool results.
+# a later entry of its conversation still owes a model call, because that call reads the
+# entry's tool results. A later entry not updated for Raif.config.agent_stalled_turn_resume_after
+# is taken as stalled and does not block.
 #
 # Each redacted root is stamped with redacted_at. A call of a finished root can still be
 # running (a tool of a canceled agent, a deferred invocation): its unfinished invocations are
 # canceled, and Raif::Concerns::RedactionFence blanks whatever it saves later. A root that
-# is already stamped is skipped, so a retry rewrites nothing.
+# is already stamped is skipped, so a retry rewrites nothing, and a redacted task cannot run
+# again (Raif::Errors::RedactedSourceError).
 #
 # Runs under the archive advisory lock, so no archive upload serializes a row while it is
 # blanked. Raises Raif::Errors::ArchiveBusyError when an archive run or purge holds the lock.
+# Call it outside a transaction: inside one, the lock is released before the writes commit,
+# and an archive run can then copy the rows as they were.
 #
 # Returns a summary and emits it via ActiveSupport::Notifications ("redact.raif").
 class Raif::Redaction
@@ -47,6 +53,8 @@ class Raif::Redaction
     conversation_entries: {}
   }.freeze
   BATCH_SIZE = 1_000
+  # The stall window when Raif.config.agent_stalled_turn_resume_after is nil (recovery disabled).
+  STALLED_ENTRY_AFTER = 30.minutes
 
   def self.redact!(tasks: Raif::Task.none, agents: Raif::Agent.none, conversation_entries: Raif::ConversationEntry.none)
     new(tasks: tasks, agents: agents, conversation_entries: conversation_entries).call
@@ -108,18 +116,22 @@ private
   end
 
   # A completed entry whose follow-up after tool calls has not run, or whose conversation has
-  # a later entry that has not finished, still has a model call to come that reads its tool results.
+  # a later entry that still owes a model call, has a call to come that reads its tool results.
+  # A later entry that stalled (no update within the recovery window) never makes that call,
+  # so it does not block.
   def without_pending_follow_up(entries)
     table = Raif::ConversationEntry.quoted_table_name
     columns = Raif::ConversationEntry.arel_table
     awaiting_follow_up = columns[:tools_dispatched_at].not_eq(nil).and(columns[:finalized_at].eq(nil)).and(columns[:failed_at].eq(nil))
+    stalled_before = (Raif.config.agent_stalled_turn_resume_after || STALLED_ENTRY_AFTER).ago
     entries
       .where(awaiting_follow_up.not)
-      .where(<<~SQL.squish)
+      .where(<<~SQL.squish, stalled_before: stalled_before)
         NOT EXISTS (
           SELECT 1 FROM #{table} later
           WHERE later.raif_conversation_id = #{table}.raif_conversation_id
-            AND later.id > #{table}.id AND later.completed_at IS NULL AND later.failed_at IS NULL
+            AND later.id > #{table}.id AND later.failed_at IS NULL AND later.updated_at > :stalled_before
+            AND (later.completed_at IS NULL OR (later.tools_dispatched_at IS NOT NULL AND later.finalized_at IS NULL))
         )
       SQL
   end
