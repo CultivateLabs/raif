@@ -90,6 +90,7 @@ VCR.configure do |config|
 
   {
     "Openai-Organization" => "<OPENAI_ORGANIZATION>",
+    "Openai-Project" => "<OPENAI_PROJECT_ID>",
     "X-Request-Id" => "<REQUEST_ID>",
     "Requestid" => "<REQUESTID>",
     "X-Amzn-Requestid" => "<AMZN_REQUESTID>"
