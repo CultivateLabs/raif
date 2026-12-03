@@ -14,7 +14,7 @@ RSpec.describe Raif::Llm, type: :model do
     it "reports long decode support only for the Google Gemini 4 entries" do
       keys = Raif.available_llm_keys.select { |key| Raif.llm(key).supports_long_decode? }
 
-      expect(keys.sort).to eq(%i[google_gemini_4_argon google_gemini_4_carbon google_gemini_4_hydrogen])
+      expect(keys.sort).to eq(%i[google_gemini_4_argon google_gemini_4_carbon google_gemini_4_hydrogen google_gemini_4_neon])
     end
   end
 

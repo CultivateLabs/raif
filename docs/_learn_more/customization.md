@@ -135,7 +135,7 @@ When enabled, Raif will set `cache_control: { type: "ephemeral" }` on the Anthro
 
 # Long Decode
 
-Gemini 4 models on Google's API (`google_gemini_4_hydrogen`, `google_gemini_4_carbon`, `google_gemini_4_argon`) produce a long response in hops. A hop holds up to 65,536 output tokens when streamed, and 32,768 for a non-streaming request to Carbon or Argon. A hop that ends with the finish reason `CONTINUATION` returns a continuation token, and sending the same request again with that token continues the response.
+Gemini 4 models on Google's API (`google_gemini_4_neon`, `google_gemini_4_hydrogen`, `google_gemini_4_carbon`, `google_gemini_4_argon`) produce a long response in hops. A hop holds up to 65,536 output tokens when streamed, and 32,768 for a non-streaming request to Carbon or Argon. A hop that ends with the finish reason `CONTINUATION` returns a continuation token, and sending the same request again with that token continues the response.
 
 Raif continues the response only when the caller opts in, either with `long_decode: true` on `Raif::Llm#chat` or with `llm_long_decode true` on a task:
 

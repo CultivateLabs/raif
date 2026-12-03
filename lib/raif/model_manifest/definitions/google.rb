@@ -29,7 +29,8 @@ provider :google do |p|
       pdfs: true,
       provider_managed_tools: %i[web_search code_execution],
       # Per https://aistudio.google.com/docs/thinking, checked 2026-12-02.
-      reasoning_effort_levels: %i[low medium high xhigh]
+      reasoning_effort_levels: %i[low medium high xhigh],
+      long_decode: true
     },
     lifecycle: {
       status: :active,
