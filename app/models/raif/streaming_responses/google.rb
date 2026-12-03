@@ -23,6 +23,8 @@ class Raif::StreamingResponses::Google
         @response_json["candidates"][0]["finishReason"] = @finish_reason
       end
 
+      record_grounding_metadata(candidate)
+
       # Process content parts
       parts = candidate.dig("content", "parts")
       delta = process_content_parts(parts) if parts.present?
@@ -66,6 +68,18 @@ private
     end
 
     delta
+  end
+
+  # Gemini sends groundingMetadata whole on the final chunk, beside the finish
+  # reason (observed with gemini-3.5-flash-lite on 2026-12-02). Keeping the
+  # latest copy, rather than appending, also stays correct if it ever arrives
+  # as cumulative snapshots: appending those would duplicate groundingChunks
+  # and break the indexes groundingSupports uses to point into them.
+  def record_grounding_metadata(candidate)
+    grounding_metadata = candidate["groundingMetadata"]
+    return if grounding_metadata.blank?
+
+    @response_json["candidates"][0]["groundingMetadata"] = grounding_metadata.deep_dup
   end
 
   def accumulate_text_part(part)
