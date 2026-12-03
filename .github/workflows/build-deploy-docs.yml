@@ -27,11 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       # set up ruby & gems in root for YARD
       - name: Setup Ruby (root)
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@v1.346.0
         with:
           ruby-version: ruby-3.4
           bundler-cache: true
@@ -45,7 +45,7 @@ jobs:
 
       # Install gems in docs/ (for Jekyll)
       - name: Setup Ruby (docs)
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@v1.346.0
         with:
           ruby-version: ruby-3.4
           bundler-cache: true
@@ -53,7 +53,7 @@ jobs:
 
       - name: Setup Pages
         id: pages
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@v6.0.0
 
       - name: Build with Jekyll
         run: bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"
@@ -62,7 +62,7 @@ jobs:
         working-directory: ./docs
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: ./docs/_site/
 
@@ -75,4 +75,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v5.0.1

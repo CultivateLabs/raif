@@ -1145,6 +1145,37 @@ expect_llm_judge_passes(
 )
 ```
 
+### Judging with a Locally Authenticated CLI
+
+On a developer machine, the judge can run through the `claude` or `codex` command-line tool instead of a provider API key. The CLI uses whatever account it is signed in to, and Raif records the call's tokens with a cost of zero. Turn the keys on for eval runs in your initializer, or with `RAIF_EVALS_CLI_JUDGES_ENABLED=true`. `raif evals` runs in the test environment, so key the setting on `Raif.running_evals?` rather than `Rails.env.development?`:
+
+```ruby
+Raif.configure do |config|
+  config.evals_cli_judges_enabled = Raif.running_evals?
+  # Outside an eval run the CLI keys are not registered, so keep an API judge as the fallback
+  # for anything else that reads this setting, such as a Prompt Studio batch run.
+  config.evals_default_llm_judge_model_key = Raif.running_evals? ? :claude_cli_sonnet_5_5 : :anthropic_claude_5_5_sonnet
+end
+```
+
+| Key | CLI | Model |
+|---|---|---|
+| `claude_cli_opus_5_5` | `claude` 2.1.334 or later | Claude 5.5 Opus |
+| `claude_cli_sonnet_5_5` | `claude` 2.1.334 or later | Claude 5.5 Sonnet |
+| `codex_cli_gpt_6_2_sol` | `codex` 0.172.0 or later | GPT-6.2 Sol |
+
+Each judge call starts a fresh CLI process in an empty temporary directory with the judge's system prompt, its JSON schema as the required output, no tools, and none of the user's settings, hooks, MCP servers or project instructions. Raif removes provider API keys from the process environment, so the CLI uses its own login rather than billing an API key.
+
+Things to know before relying on one:
+
+- **These keys only serve LLM judges.** Any other call on them, including the model under test, raises `Raif::Errors::CliJudgeSourceError`. An eval still measures the production API path. `Raif.available_llm_keys(eval_judges: false)` leaves them out; Raif's admin model pickers and the `default_llm_model_key` check use it, and a host app should too wherever it offers or validates a model for ordinary tasks. The default `Raif.available_llm_keys` still includes them, because judge tasks are validated against it.
+- **Text-only judge calls.** A judge given images or files (through `judge_attributes`) raises `Raif::Errors::UnsupportedFeatureError` on a CLI key; keep an API judge that accepts attachments for those evals.
+- **A CLI judge is a different judge.** `claude_cli_sonnet_5_5` and `anthropic_claude_5_5_sonnet` are different keys, so `evals:compare` treats them as different judges. Re-run the baseline with the CLI judge before comparing against it.
+- **There is no temperature control.** The CLIs do not accept one, so a judge set to temperature 0 can vary more between runs than it does on the API. Check that your judge controls still pass with the CLI judge before you trust its scores.
+- **Limits are the account's.** A throttled or timed-out call is retried with backoff (`llm_request_max_retries`), and each call is killed after `evals_cli_judge_timeout` seconds (300 by default). A call that hits the account's usage limit fails at once with `Raif::Errors::CliJudgeUsageLimitError`, since the limit resets hours later. With high `evals_concurrency`, expect more retries.
+- **A judge that cannot run says why.** A missing or outdated CLI, a signed-out CLI, or a spent usage limit fails the judge expectation with the reason (for example "run `codex login`") as its error message.
+- **Local machines only.** The CLI must be installed and signed in (`claude` then `/login`, or `codex login`) for the user running the evals. `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) is passed through to `claude`. Check that the account's data terms allow the content your evals send.
+
 ## Naming Judge Expectations
 
 A judge expectation's description is derived from its criteria or rubric, which gets unwieldy when the criteria is a paragraph. Pass `label:` to name it explicitly:

@@ -290,6 +290,14 @@ Raif.configure do |config|
   # judge fixed, ideally to a model from outside the family under test.
   # config.evals_default_llm_judge_model_key = ENV["RAIF_EVALS_DEFAULT_LLM_JUDGE_MODEL_KEY"].presence
 
+  # Registers judge keys that run through a locally authenticated `claude` or `codex` CLI instead of
+  # an API key (claude_cli_opus_5_5, claude_cli_sonnet_5_5, codex_cli_gpt_6_2_sol). They serve LLM
+  # judges only and need the CLI installed and signed in where evals run. Defaults to false.
+  # config.evals_cli_judges_enabled = ENV["RAIF_EVALS_CLI_JUDGES_ENABLED"] == "true"
+
+  # Seconds a CLI judge call may run before it is killed and retried. Defaults to 300.
+  # config.evals_cli_judge_timeout = 300
+
   # Whether to output verbose information during evaluation runs. Defaults to false.
   # When true, provides more detailed output including individual test results.
   # config.evals_verbose_output = false

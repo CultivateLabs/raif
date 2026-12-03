@@ -5,7 +5,13 @@
 # that carries the "not ready" label is not reviewed. Can also be run by
 # hand for one PR:
 #   gh workflow run claude-code-review.yml -f pr_number=<n>
+#
+# The job sets ai-review:running when it starts and ai-review:complete when the review
+# ends. pr-state.yml then turns complete into issues-found while an AI thread is
+# unresolved, and finds a dispatched run's PR from its run-name. A workflow run whose
+# job is skipped touches no label.
 name: Claude Code Review
+run-name: "Claude Code Review (#${{ inputs.pr_number || github.event.pull_request.number }})"
 
 on:
   pull_request:
@@ -26,6 +32,11 @@ jobs:
         (github.event.action != 'unlabeled' || github.event.label.name == 'not ready'))
 
     runs-on: ubuntu-latest
+    # One review per PR at a time. Each run deletes ai-review:running when it ends, so
+    # an overlapping run would open the gate while the other still reviews.
+    concurrency:
+      group: claude-review-${{ inputs.pr_number || github.event.pull_request.number }}
+      cancel-in-progress: false
     permissions:
       # The review only comments. Inline and summary comments need pull-requests
       # and issues write; nothing here commits, so contents stays read-only.
@@ -37,12 +48,23 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.pr_number && format('refs/pull/{0}/head', inputs.pr_number) || '' }}
           # Full history so the prompt's "git history of the changed lines" is
           # actually available to git log and git blame.
           fetch-depth: 0
+
+      - name: Mark the AI review as running
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
+        # Ready to merge comes off here too: a GITHUB_TOKEN label write raises no event,
+        # so pr-state.yml does not run again until this review ends.
+        run: |
+          gh issue edit "$PR_NUMBER" -R "$REPO" --add-label ai-review:running \
+            --remove-label "ai-review:issues-found,ai-review:complete,Ready to merge"
 
       - name: Run Claude Code Review
         id: claude-review
@@ -105,12 +127,31 @@ jobs:
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
 
+      # The action exits with success, but writes no transcript, when it declines to
+      # run. It declines on a PR that changes this file, because the file must match
+      # the default branch's copy. Only a written transcript means a review happened.
+      # A failed review keeps ai-review:running, because it reviewed nothing.
+      - name: Record the AI review outcome
+        if: steps.claude-review.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number || github.event.pull_request.number }}
+          TRANSCRIPT: ${{ steps.claude-review.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}
+        run: |
+          if [[ -s "$TRANSCRIPT" ]]; then
+            gh issue edit "$PR_NUMBER" -R "$REPO" --add-label ai-review:complete --remove-label ai-review:running
+          else
+            echo "::warning::The action did not run a review. No outcome label is set."
+            gh issue edit "$PR_NUMBER" -R "$REPO" --remove-label ai-review:running
+          fi
+
       # The action hides Claude's output from the job log, so the transcript is the
       # only complete record of what a run did and which tool calls were denied.
       # continue-on-error: a diagnostic must never decide the job result.
       - name: Upload Claude transcript
         if: always() && steps.claude-review.outcome != 'skipped'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         continue-on-error: true
         with:
           name: claude-transcript
