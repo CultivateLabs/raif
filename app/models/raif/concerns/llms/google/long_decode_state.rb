@@ -62,7 +62,8 @@ class Raif::Concerns::Llms::Google::LongDecodeState
     @kept_depth >= MAX_DEPTH ? :guard : :continue
   end
 
-  def record_dropped_stream!(usage_metadata)
+  # Usage billed for a hop whose content is discarded: a dropped stream or a reply with no finish reason.
+  def record_discarded_usage!(usage_metadata)
     @billed_usage = sum_usage(@billed_usage, usage_metadata)
   end
 

@@ -242,6 +242,29 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect { chat }.to raise_error(Raif::Errors::RefusalError)
       expect(sent_bodies.size).to eq(2)
     end
+
+    it "retries a later hop that returns no candidate instead of completing the kept text" do
+      replies.push(hop1, {}, hop2)
+      model_completion = chat
+
+      expect(sent_bodies.size).to eq(3)
+      expect(sent_bodies[2]["continuationToken"]).to eq("TOKEN_HOP_1")
+      expect(model_completion.retry_count).to eq(1)
+      expect(model_completion.raw_response).to eq(hop1_text + hop2_text)
+      expect(model_completion.response_finish_reason).to eq("STOP")
+    end
+
+    it "fails rather than completes when every retry of a later hop returns no candidate" do
+      replies.push(hop1, {}, {}, {})
+
+      expect { chat }.to raise_error(Raif::Errors::BlankResponseError)
+
+      model_completion = Raif::ModelCompletion.last
+      expect(model_completion).to be_failed
+      expect(model_completion.raw_response).to eq(hop1_text)
+      expect(model_completion.response_finish_reason).to eq("CONTINUATION")
+      expect(model_completion.long_decode_hops).to eq(1)
+    end
   end
 
   describe "streaming" do
@@ -350,6 +373,34 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(model_completion.completion_tokens).to eq(65_536 + 3_835)
     end
 
+    it "merges citations from every streamed hop" do
+      shared = { "web" => { "uri" => "https://example.com/shared", "title" => "Shared" } }
+      first = { "web" => { "uri" => "https://example.com/first", "title" => "First" } }
+      second = { "web" => { "uri" => "https://example.com/second", "title" => "Second" } }
+      hop1 = stream_hop1.deep_dup
+      hop2 = stream_hop2.deep_dup
+      hop1.last["candidates"][0]["groundingMetadata"] = { "groundingChunks" => [shared, first] }
+      hop2.last["candidates"][0]["groundingMetadata"] = { "groundingChunks" => [shared, second] }
+      stream_replies.push(hop1, hop2)
+      model_completion = stream_chat
+
+      expect(sent_bodies.size).to eq(2)
+      expect(model_completion.citations.map { |citation| citation["url"] })
+        .to eq(%w[https://example.com/shared https://example.com/first https://example.com/second])
+    end
+
+    it "fails on the first attempt when the prompt is blocked" do
+      blocked = { "promptFeedback" => { "blockReason" => "OTHER" }, "usageMetadata" => { "promptTokenCount" => 10, "totalTokenCount" => 10 } }
+      stream_replies.push([blocked])
+
+      expect { stream_chat }.to raise_error(Raif::Errors::RefusalError, /prompt blocked: OTHER/)
+
+      model_completion = Raif::ModelCompletion.last
+      expect(sent_bodies.size).to eq(1)
+      expect(model_completion.retry_count).to eq(0)
+      expect(model_completion.failure_error).to eq("Raif::Errors::RefusalError")
+    end
+
     it "bills a finished hop in full when the streaming block raises on its final event" do
       # No checkpoint before the final event, and the final event carries text, so the block runs on it.
       hop2 = stream_hop2.deep_dup
@@ -424,6 +475,18 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(task).to be_failed
       expect(task.reload.raw_response).to eq(Raif::ModelCompletion.last.raw_response)
       expect(task.raw_response).to eq(hop1_text)
+    end
+
+    it "shows a failed re-run's rolled-back text, not an earlier run's response" do
+      allow(Raif).to receive(:llm).with(:google_gemini_4_carbon).and_return(llm)
+      replies.push(hop1, hop2)
+      task = task_class.run(creator: creator, llm_model_key: "google_gemini_4_carbon")
+      expect(task).to be_completed
+
+      replies.push(response(parts: [{ "text" => "re-run text" }], finish: "CONTINUATION", token: "TOKEN_RERUN"), 500, 500, 500)
+
+      expect { task.re_run }.to raise_error(Faraday::ServerError)
+      expect(task.reload.raw_response).to eq("re-run text")
     end
 
     it "keeps a failed task's response in step with its rolled-back completion when streaming" do

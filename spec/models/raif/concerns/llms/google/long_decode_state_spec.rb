@@ -65,9 +65,9 @@ RSpec.describe Raif::Concerns::Llms::Google::LongDecodeState do
     expect(state.restore_json["candidates"]).to be_nil
   end
 
-  it "records dropped stream usage, nothing when nil" do
-    state.record_dropped_stream!({ "promptTokenCount" => 5, "candidatesTokenCount" => 3 })
-    state.record_dropped_stream!(nil)
+  it "records discarded usage, nothing when nil" do
+    state.record_discarded_usage!({ "promptTokenCount" => 5, "candidatesTokenCount" => 3 })
+    state.record_discarded_usage!(nil)
 
     expect(state.restore_json["usageMetadata"]).to eq({ "promptTokenCount" => 5, "candidatesTokenCount" => 3 })
   end

@@ -125,6 +125,7 @@ private
 
       response = post_long_decode_hop(model_completion, state, endpoint, params, &block)
       hop_json = model_completion.stream_response? ? state.current_stream.current_response_json : response.body
+      discard_unended_hop!(model_completion, state, hop_json) unless hop_ended?(hop_json)
       update_model_completion(model_completion, hop_json)
 
       case state.finish_hop!(hop_json)
@@ -153,17 +154,31 @@ private
       req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
     end
 
-    if model_completion.stream_response? && !stream_finished?(state.current_stream)
+    if model_completion.stream_response? && !hop_ended?(state.current_stream&.current_response_json)
       raise Faraday::ConnectionFailed, "Gemini long decode stream closed before its final event"
     end
 
     response
   rescue StandardError
     if model_completion.stream_response?
-      state.record_dropped_stream!(dropped_stream_usage(state.current_stream))
+      state.record_discarded_usage!(dropped_stream_usage(state.current_stream))
       restore_long_decode_snapshot!(model_completion, state)
     end
     raise
+  end
+
+  # A hop has ended when its candidate has a finish reason or Google blocked the prompt.
+  def hop_ended?(hop_json)
+    hop_json&.dig("candidates", 0, "finishReason").present? || prompt_block_reason(hop_json).present?
+  end
+
+  # A non-streaming reply with neither would otherwise be saved as the kept hops'
+  # text with no finish reason, and complete. It is billed and retried instead.
+  def discard_unended_hop!(model_completion, state, hop_json)
+    state.record_discarded_usage!(hop_json&.dig("usageMetadata"))
+    restore_long_decode_snapshot!(model_completion, state)
+    raise Raif::Errors::BlankResponseError,
+      "Model completion #{model_completion.id} received a Gemini long decode reply with no finish reason"
   end
 
   def stream_finished?(stream)

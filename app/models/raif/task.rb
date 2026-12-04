@@ -410,8 +410,9 @@ module Raif
 
     # A failed long decode completion rolls back to its last kept hop, so the task
     # shows that text rather than a discarded hop's partial stream, or nothing.
+    # A re-run adds a completion, and the has_one is unordered, so take the newest.
     def sync_raw_response_from_long_decode_completion
-      completion = reload_raif_model_completion
+      completion = Raif::ModelCompletion.where(source: self).order(:id).last
       self.raw_response = completion.raw_response if completion&.long_decode?
     end
 
