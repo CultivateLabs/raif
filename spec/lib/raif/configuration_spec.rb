@@ -145,6 +145,56 @@ RSpec.describe Raif::Configuration do
       end
     end
 
+    describe "default_llm_temperature" do
+      around do |example|
+        original = Raif.config.default_llm_temperature
+        example.run
+      ensure
+        Raif.config.default_llm_temperature = original
+      end
+
+      it "defaults to nil" do
+        expect(Raif::Configuration.new.default_llm_temperature).to be_nil
+      end
+
+      it "reads RAIF_DEFAULT_LLM_TEMPERATURE as a number" do
+        allow(ENV).to receive(:[]).and_call_original
+        allow(ENV).to receive(:[]).with("RAIF_DEFAULT_LLM_TEMPERATURE").and_return("0.7")
+
+        expect(Raif::Configuration.new.default_llm_temperature).to eq(0.7)
+      end
+
+      it "treats a blank RAIF_DEFAULT_LLM_TEMPERATURE as unset" do
+        allow(ENV).to receive(:[]).and_call_original
+        allow(ENV).to receive(:[]).with("RAIF_DEFAULT_LLM_TEMPERATURE").and_return("")
+
+        expect(Raif::Configuration.new.default_llm_temperature).to be_nil
+      end
+
+      it "accepts nil, 0, and 1" do
+        [nil, 0, 1.0].each do |value|
+          Raif.config.default_llm_temperature = value
+          expect { Raif.config.validate! }.to_not raise_error
+        end
+      end
+
+      it "raises for a number outside 0 to 1" do
+        Raif.config.default_llm_temperature = 1.5
+        expect { Raif.config.validate! }.to raise_error(
+          Raif::Errors::InvalidConfigError,
+          /default_llm_temperature must be nil or a number between 0 and 1 \(got 1.5\)/
+        )
+      end
+
+      it "raises for an ENV value that is not a number" do
+        allow(ENV).to receive(:[]).and_call_original
+        allow(ENV).to receive(:[]).with("RAIF_DEFAULT_LLM_TEMPERATURE").and_return("warm")
+        Raif.config.default_llm_temperature = Raif::Configuration.new.default_llm_temperature
+
+        expect { Raif.config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /\(got "warm"\)/)
+      end
+    end
+
     describe "llm_reasoning_effort_defaults" do
       around do |example|
         original = Raif.config.llm_reasoning_effort_defaults

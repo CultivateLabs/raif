@@ -4,10 +4,13 @@ require "rails_helper"
 
 RSpec.describe Raif::Llms::Anthropic, type: :model do
   # These cassettes exercise the legacy protocol, including the JSON-tool fallback.
+  # The model is retired, so they cannot be re-recorded; the registration supplies the
+  # temperature (0.7) they were recorded with.
   let(:llm) do
     described_class.new(
       key: :anthropic_legacy_protocol_fixture,
       api_name: "claude-opus-4-1",
+      temperature: 0.7,
       max_completion_tokens: 32_000,
       supported_provider_managed_tools: [Raif::ModelTools::ProviderManaged::WebSearch, Raif::ModelTools::ProviderManaged::CodeExecution]
     )

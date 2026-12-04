@@ -6,14 +6,14 @@ http_interactions:
     body:
       encoding: UTF-8
       string: '{"model":"gpt-4o","input":[{"role":"user","content":[{"type":"input_text","text":"What''s
-        on the homepage of https://www.wsj.com today?"}]}],"store":false,"temperature":0.7,"tools":[{"type":"function","name":"fetch_url","description":"Fetch
+        on the homepage of https://www.wsj.com today?"}]}],"store":false,"tools":[{"type":"function","name":"fetch_url","description":"Fetch
         a URL and return the page content as markdown","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The
         URL to fetch content from"}},"required":["url"]}}]}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.13.1
+      - Faraday v2.15.1
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -26,43 +26,49 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Wed, 04 Jun 2025 17:03:03 GMT
+      - Thu, 03 Dec 2026 21:49:00 GMT
       Content-Type:
       - application/json
       Transfer-Encoding:
       - chunked
       Connection:
       - keep-alive
+      Cf-Ray:
+      - a645c75a48d3f153-ORD
+      Cf-Cache-Status:
+      - DYNAMIC
+      Server:
+      - cloudflare
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains; preload
+      X-Content-Type-Options:
+      - nosniff
+      Access-Control-Expose-Headers:
+      - CF-Ray
+      - CF-Ray
+      - X-Request-ID, Server-Timing-Total, X-OpenAI-Inference-Capacity-Reason
+      Openai-Organization:
+      - "<OPENAI_ORGANIZATION>"
+      Openai-Processing-Ms:
+      - '439'
+      Openai-Project:
+      - "<OPENAI_PROJECT_ID>"
+      Openai-Version:
+      - '2020-10-01'
       X-Ratelimit-Limit-Requests:
       - '10000'
       X-Ratelimit-Limit-Tokens:
-      - '2000000'
+      - '30000000'
       X-Ratelimit-Remaining-Requests:
       - '9999'
       X-Ratelimit-Remaining-Tokens:
-      - '1999720'
+      - '29999720'
       X-Ratelimit-Reset-Requests:
       - 6ms
       X-Ratelimit-Reset-Tokens:
-      - 8ms
-      Openai-Version:
-      - '2020-10-01'
-      Openai-Organization:
-      - "<OPENAI_ORGANIZATION>"
+      - 0s
       X-Request-Id:
       - "<REQUEST_ID>"
-      Openai-Processing-Ms:
-      - '1622'
-      Strict-Transport-Security:
-      - max-age=31536000; includeSubDomains; preload
-      Cf-Cache-Status:
-      - DYNAMIC
-      X-Content-Type-Options:
-      - nosniff
-      Server:
-      - cloudflare
-      Cf-Ray:
-      - 94a90054782f678d-ATL
       Alt-Svc:
       - h3=":443"; ma=86400
     body:
@@ -71,14 +77,26 @@ http_interactions:
         {
           "id": "resp_abc123",
           "object": "response",
-          "created_at": 1749056581,
+          "created_at": 1796334539,
           "status": "completed",
+          "access_programs": null,
           "background": false,
+          "billing": {
+            "payer": "developer"
+          },
+          "completed_at": 1796334540,
           "error": null,
+          "frequency_penalty": 0.0,
+          "image": {
+            "context_compression": "disabled"
+          },
           "incomplete_details": null,
+          "input_transformations": [],
           "instructions": null,
           "max_output_tokens": null,
+          "max_tool_calls": null,
           "model": "gpt-4o-2024-08-06",
+          "moderation": null,
           "output": [
             {
               "id": "fc_abc123",
@@ -90,25 +108,50 @@ http_interactions:
             }
           ],
           "parallel_tool_calls": true,
+          "presence_penalty": 0.0,
           "previous_response_id": null,
+          "prompt_cache_key": null,
+          "prompt_cache_retention": "in_memory",
           "reasoning": {
+            "context": null,
             "effort": null,
             "summary": null
           },
+          "safety_identifier": null,
           "service_tier": "default",
-          "store": true,
-          "temperature": 0.7,
+          "store": false,
+          "temperature": 1.0,
           "text": {
             "format": {
               "type": "text"
-            }
+            },
+            "verbosity": "medium"
           },
           "tool_choice": "auto",
+          "tool_usage": {
+            "image_gen": {
+              "input_tokens": 0,
+              "input_tokens_details": {
+                "image_tokens": 0,
+                "text_tokens": 0
+              },
+              "output_tokens": 0,
+              "output_tokens_details": {
+                "image_tokens": 0,
+                "text_tokens": 0
+              },
+              "total_tokens": 0
+            },
+            "web_search": {
+              "num_requests": 0
+            }
+          },
           "tools": [
             {
               "type": "function",
               "description": "Fetch a URL and return the page content as markdown",
               "name": "fetch_url",
+              "output_schema": null,
               "parameters": {
                 "type": "object",
                 "additionalProperties": false,
@@ -125,11 +168,17 @@ http_interactions:
               "strict": true
             }
           ],
+          "top_logprobs": 0,
           "top_p": 1.0,
           "truncation": "disabled",
           "usage": {
             "input_tokens": 63,
             "input_tokens_details": {
+              "cache_write_tokens": 0,
+              "cache_write_tokens_details": {
+                "ttl_12h_tokens": 0,
+                "ttl_30m_tokens": 0
+              },
               "cached_tokens": 0
             },
             "output_tokens": 20,
@@ -141,5 +190,5 @@ http_interactions:
           "user": null,
           "metadata": {}
         }
-  recorded_at: Wed, 04 Jun 2025 17:03:03 GMT
-recorded_with: VCR 6.3.1
+  recorded_at: Thu, 03 Dec 2026 21:49:00 GMT
+recorded_with: VCR 6.4.1

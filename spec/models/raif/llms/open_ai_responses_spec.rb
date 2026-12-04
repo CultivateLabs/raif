@@ -76,7 +76,7 @@ RSpec.describe Raif::Llms::OpenAiResponses, type: :model do
         expect(model_completion).to be_persisted
         expect(model_completion.messages).to eq([{ "role" => "user", "content" => [{ "text" => "Hello", "type" => "input_text" }] }])
         expect(model_completion.system_prompt).to eq("You are a helpful assistant")
-        expect(model_completion.temperature).to eq(0.7)
+        expect(model_completion.temperature).to be_nil
         expect(model_completion.max_completion_tokens).to eq(nil)
         expect(model_completion.response_format).to eq("text")
         expect(model_completion.source).to be_nil
@@ -93,6 +93,7 @@ RSpec.describe Raif::Llms::OpenAiResponses, type: :model do
               {
                 "type" => "output_text",
                 "annotations" => [],
+                "logprobs" => [],
                 "text" => "Hi there! How can I assist you today?"
               }
             ],
@@ -129,11 +130,11 @@ RSpec.describe Raif::Llms::OpenAiResponses, type: :model do
 
         model_completion = llm.chat(messages: messages, response_format: :json, system_prompt: system_prompt)
 
-        expect(model_completion.raw_response).to eq("{\n    \"joke\": \"Why don't scientists trust atoms? Because they make up everything!\"\n}")
-        expect(model_completion.parsed_response).to eq({ "joke" => "Why don't scientists trust atoms? Because they make up everything!" })
-        expect(model_completion.completion_tokens).to eq(21)
+        expect(model_completion.raw_response).to eq("{\n    \"joke\": \"Why don't skeletons fight each other? They don't have the guts.\"\n}")
+        expect(model_completion.parsed_response).to eq({ "joke" => "Why don't skeletons fight each other? They don't have the guts." })
+        expect(model_completion.completion_tokens).to eq(23)
         expect(model_completion.prompt_tokens).to eq(90)
-        expect(model_completion.total_tokens).to eq(111)
+        expect(model_completion.total_tokens).to eq(113)
         expect(model_completion).to be_persisted
         expect(model_completion.messages).to eq([
           { "role" => "user", "content" => [{ "text" => "Hello", "type" => "input_text" }] },
@@ -141,7 +142,7 @@ RSpec.describe Raif::Llms::OpenAiResponses, type: :model do
           { "role" => "user", "content" => [{ "text" => "Can you you tell me a joke? Respond in json.", "type" => "input_text" }] }
         ])
         expect(model_completion.system_prompt).to eq(system_prompt)
-        expect(model_completion.temperature).to eq(0.7)
+        expect(model_completion.temperature).to be_nil
         expect(model_completion.max_completion_tokens).to eq(nil)
         expect(model_completion.response_format).to eq("json")
         expect(model_completion.source).to be_nil
@@ -156,7 +157,8 @@ RSpec.describe Raif::Llms::OpenAiResponses, type: :model do
           "content" => [{
             "type" => "output_text",
             "annotations" => [],
-            "text" => "{\n    \"joke\": \"Why don't scientists trust atoms? Because they make up everything!\"\n}"
+            "logprobs" => [],
+            "text" => "{\n    \"joke\": \"Why don't skeletons fight each other? They don't have the guts.\"\n}"
           }],
           "role" => "assistant"
         }])
@@ -191,9 +193,12 @@ RSpec.describe Raif::Llms::OpenAiResponses, type: :model do
 
     context "when using provider-managed tools" do
       it "extracts tool calls correctly", vcr: { cassette_name: "open_ai_responses/provider_managed_web_search" } do
+        # Recorded at 0.7. A fresh recording cites four-part Rails version numbers, which
+        # spec/vcr_cassettes_spec.rb reads as public IP addresses.
         model_completion = llm.chat(
           messages: [{ role: "user", content: "What are the latest developments in Ruby on Rails?" }],
-          available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch]
+          available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch],
+          temperature: 0.7
         )
 
         expect(model_completion.raw_response).to eq("As of June 2025, Ruby on Rails (Rails) has introduced several significant updates and features aimed at enhancing developer productivity, application performance, and deployment flexibility.\n\n**Rails 8.0 Release**\n\nReleased on November 7, 2024, Rails 8.0 marks a pivotal shift in the framework's evolution. This version emphasizes empowering individual developers to manage application deployment and maintenance independently, reducing reliance on Platform-as-a-Service (PaaS) providers. Key enhancements include:\n\n- **Integrated Deployment Tools**: Rails 8.0 introduces built-in deployment solutions that seamlessly integrate with popular cloud providers. This allows developers to deploy applications with minimal configuration, streamlining the transition from development to production environments. ([zircon.tech](https://zircon.tech/blog/ruby-on-rails-8-0-a-new-era-of-independent-development/?utm_source=openai))\n\n- **Reduced External Dependencies**: By minimizing reliance on third-party libraries, Rails 8.0 offers faster, more stable applications with fewer security vulnerabilities. Essential features are now integrated directly into the framework, enhancing performance and simplifying maintenance. ([21twelveinteractive.com](https://www.21twelveinteractive.com/latest-features-and-updates-with-rails-8-0/?utm_source=openai))\n\n- **Enhanced Background Processing and Caching**: The new background worker system is optimized for concurrency, enabling applications to handle multiple tasks simultaneously. Additionally, the improved caching system reduces database query frequency, leading to better load times and user experiences. ([21twelveinteractive.com](https://www.21twelveinteractive.com/latest-features-and-updates-with-rails-8-0/?utm_source=openai))\n\n- **Push Notifications Framework**: Rails 8.0 introduces a built-in push notifications framework, simplifying the process of sending real-time updates to users without the need for third-party services. ([21twelveinteractive.com](https://www.21twelveinteractive.com/latest-features-and-updates-with-rails-8-0/?utm_source=openai))\n\n**Rails 7.x Enhancements**\n\nPrior to the 8.0 release, Rails 7.x versions brought notable improvements:\n\n- **Hotwire Integration**: Rails 7 introduced Hotwire, comprising Turbo and Stimulus, to facilitate building reactive and real-time features with minimal JavaScript. Turbo Streams and Turbo Frames allow for dynamic content updates without full page reloads. ([hyscaler.com](https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai))\n\n- **JavaScript Modernization**: The framework moved away from Webpacker, adopting lightweight options like Importmaps, esbuild, and rollup for managing JavaScript assets, thereby simplifying frontend development. ([hyscaler.com](https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai))\n\n- **Asynchronous Query Loading**: Active Record now supports asynchronous querying, allowing multiple database queries to run in parallel, which is beneficial for data-intensive applications. ([hyscaler.com](https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai))\n\n- **Encrypted Attributes**: Rails 7 introduced built-in support for encrypted attributes, enabling developers to store sensitive data securely and comply with data protection regulations. ([hyscaler.com](https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai))\n\n**Community and Ecosystem Developments**\n\nThe Rails community continues to thrive, with ongoing contributions and events:\n\n- **Rails World 2025**: The Call for Papers for Rails World 2025 is open, inviting talks that highlight the framework's power and competitive advantage. ([rubyonrails.org](https://rubyonrails.org/blog/?utm_source=openai))\n\n- **Continuous Integration Enhancements**: Recent updates include the introduction of `bin/ci` to standardize continuous integration workflows, improving testing and deployment processes. ([rubyonrails.org](https://rubyonrails.org/blog/?utm_source=openai))\n\nThese developments reflect Rails' commitment to evolving with modern web development needs, focusing on developer empowerment, performance optimization, and streamlined deployment processes.") # rubocop:disable Layout/LineLength
@@ -222,9 +227,12 @@ RSpec.describe Raif::Llms::OpenAiResponses, type: :model do
       end
 
       it "returns the uncited pages a web search retrieved", vcr: { cassette_name: "open_ai_responses/provider_managed_web_search_sources" } do
+        # Recorded at 0.7. A fresh recording cites four-part Rails version numbers, which
+        # spec/vcr_cassettes_spec.rb reads as public IP addresses.
         model_completion = llm.chat(
           messages: [{ role: "user", content: "What changed in the latest Ruby on Rails release? Answer in two sentences." }],
-          available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch]
+          available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch],
+          temperature: 0.7
         )
 
         cited_urls = model_completion.citations.map { |citation| citation["url"] }
@@ -274,18 +282,18 @@ RSpec.describe Raif::Llms::OpenAiResponses, type: :model do
           deltas << delta
         end
 
-        expect(model_completion.raw_response).to eq("{\n    \"joke\": \"Why don't skeletons fight each other? They don't have the guts.\"\n}")
-        expect(model_completion.parsed_response).to eq({ "joke" => "Why don't skeletons fight each other? They don't have the guts." })
-        expect(model_completion.completion_tokens).to eq(23)
+        expect(model_completion.raw_response).to eq("{\n    \"joke\": \"Why don't scientists trust atoms? Because they make up everything!\"\n}")
+        expect(model_completion.parsed_response).to eq({ "joke" => "Why don't scientists trust atoms? Because they make up everything!" })
+        expect(model_completion.completion_tokens).to eq(21)
         expect(model_completion.prompt_tokens).to eq(72)
-        expect(model_completion.total_tokens).to eq(95)
+        expect(model_completion.total_tokens).to eq(93)
         expect(model_completion).to be_persisted
         expect(model_completion.messages).to eq([{
           "content" => [{ "text" => "Can you you tell me a joke? Respond in json.", "type" => "input_text" }],
           "role" => "user"
         }])
 
-        expect(deltas).to eq(["{\n \"joke\":", " \"Why don't", " skeletons", " fight each", " other? They", " don't have", " the guts.\"\n", "}"])
+        expect(deltas).to eq(["{\n \"joke\":", " \"Why don't", " scientists", " trust atoms", "? Because they", " make up everything", "!\"\n}"])
       end
 
       it "streams a response with tool calls correctly", vcr: { cassette_name: "open_ai_responses/streaming_tool_calls" } do

@@ -1020,10 +1020,12 @@ RSpec.describe Raif::Llm, type: :model do
   describe "saved temperature" do
     let(:messages) { [{ role: "user", content: "Hello" }] }
     let(:supports_temperature) { true }
+    let(:registered_temperature) { nil }
     let(:test_llm) do
       Raif::Llms::TestLlm.new(
         key: :raif_test_llm,
         api_name: "test_api",
+        temperature: registered_temperature,
         model_provider_settings: { supports_temperature: supports_temperature }
       )
     end
@@ -1035,16 +1037,40 @@ RSpec.describe Raif::Llm, type: :model do
     end
 
     context "when the model accepts a temperature" do
-      it "saves the default when the caller passes none" do
-        expect(test_llm.chat(messages: messages).temperature).to eq(0.7)
+      it "saves no temperature when nothing sets one" do
+        expect(test_llm.chat(messages: messages).reload.temperature).to be_nil
       end
 
       it "saves the caller's temperature" do
         expect(test_llm.chat(messages: messages, temperature: 0.2).temperature).to eq(0.2)
       end
 
-      it "saves the default on a completion built for later submission" do
-        expect(test_llm.build_pending_model_completion(messages: messages).temperature).to eq(0.7)
+      it "saves a caller's 0.0" do
+        expect(test_llm.chat(messages: messages, temperature: 0.0).reload.temperature).to eq(0.0)
+      end
+
+      it "saves Raif.config.default_llm_temperature when nothing else sets one" do
+        allow(Raif.config).to receive(:default_llm_temperature).and_return(0.3)
+
+        expect(test_llm.chat(messages: messages).reload.temperature).to eq(0.3)
+      end
+
+      it "saves no temperature on a completion built for later submission when nothing sets one" do
+        expect(test_llm.build_pending_model_completion(messages: messages).reload.temperature).to be_nil
+      end
+
+      context "when the registration sets a temperature" do
+        let(:registered_temperature) { 0.4 }
+
+        it "saves the registration's temperature over the config default" do
+          allow(Raif.config).to receive(:default_llm_temperature).and_return(0.3)
+
+          expect(test_llm.chat(messages: messages).reload.temperature).to eq(0.4)
+        end
+
+        it "saves the caller's temperature over the registration's" do
+          expect(test_llm.chat(messages: messages, temperature: 0.1).reload.temperature).to eq(0.1)
+        end
       end
     end
 
@@ -1081,11 +1107,42 @@ RSpec.describe Raif::Llm, type: :model do
         expect(Raif.logger).to have_received(:warn).with(/requested temperature \(0\.2\)/).once
       end
 
-      it "does not warn when the caller passes no temperature or the default" do
+      it "does not warn when nothing sets a temperature, including the config default" do
+        allow(Raif.config).to receive(:default_llm_temperature).and_return(0.3)
         test_llm.chat(messages: messages)
-        test_llm.chat(messages: messages, temperature: 0.7)
 
         expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
+      end
+
+      it "treats a false temperature as unset" do
+        expect(test_llm.chat(messages: messages, temperature: false).reload.temperature).to be_nil
+        expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
+      end
+
+      context "when the registration sets a temperature" do
+        let(:registered_temperature) { 0.7 }
+
+        it "does not warn when the caller passes the registered temperature" do
+          test_llm.chat(messages: messages, temperature: 0.7)
+
+          expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
+        end
+
+        it "warns when the caller passes 0.0" do
+          test_llm.chat(messages: messages, temperature: 0.0)
+
+          expect(Raif.logger).to have_received(:warn).with(/requested temperature \(0\.0\)/)
+        end
+      end
+
+      context "when the registration sets its temperature as a string" do
+        let(:registered_temperature) { "0.7" }
+
+        it "does not warn when the caller passes the same value as a number" do
+          test_llm.chat(messages: messages, temperature: 0.7)
+
+          expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
+        end
       end
     end
   end

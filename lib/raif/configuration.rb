@@ -31,6 +31,7 @@ module Raif
       :current_user_method,
       :default_embedding_model_key,
       :default_llm_model_key,
+      :default_llm_temperature,
       :evals_capture_model_completions,
       :evals_cli_judge_timeout,
       :evals_cli_judges_enabled,
@@ -144,6 +145,9 @@ module Raif
       else
         ENV["RAIF_DEFAULT_LLM_MODEL_KEY"].presence || DEFAULT_LLM_MODEL_KEY
       end
+      # A value that does not parse stays a String, so validate! names it.
+      env_temperature = ENV["RAIF_DEFAULT_LLM_TEMPERATURE"].presence
+      @default_llm_temperature = env_temperature && (Float(env_temperature, exception: false) || env_temperature)
       # :full captures every prompt, message, and response - what you want debugging one eval,
       # unmanageable for a dataset run. :summary keeps tokens and cost, :none omits the
       # per-call array. Usage totals are identical in all three modes.
@@ -342,6 +346,7 @@ module Raif
       # Also before the early return, and checked against the manifest when a key is not
       # registered, so a worker with no API keys still fails on a typo.
       validate_llm_reasoning_effort_defaults!
+      validate_default_llm_temperature!
 
       if Raif.available_llm_keys(eval_judges: false).empty?
         puts <<~EOS
@@ -471,6 +476,14 @@ module Raif
 
       raise Raif::Errors::InvalidConfigError,
         "Raif.config.open_router_data_collection must be one of: #{OPEN_ROUTER_DATA_COLLECTION_VALUES.join(", ")} (got #{open_router_data_collection.inspect})" # rubocop:disable Layout/LineLength
+    end
+
+    def validate_default_llm_temperature!
+      return if default_llm_temperature.nil?
+      return if default_llm_temperature.is_a?(Numeric) && default_llm_temperature.between?(0, 1)
+
+      raise Raif::Errors::InvalidConfigError,
+        "Raif.config.default_llm_temperature must be nil or a number between 0 and 1 (got #{default_llm_temperature.inspect})"
     end
 
     def validate_llm_reasoning_effort_defaults!

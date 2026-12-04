@@ -116,7 +116,8 @@ private
     replace_tmp_base64_data_with_bytes(messages_param)
 
     inference_config = { max_tokens: model_completion.max_completion_tokens || 8192 }
-    inference_config[:temperature] = (model_completion.temperature || default_temperature).to_f if supports_temperature?
+    temperature = request_temperature(model_completion)
+    inference_config[:temperature] = temperature unless temperature.nil?
 
     params = {
       model_id: model_completion.model_api_name,

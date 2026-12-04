@@ -82,7 +82,8 @@ private
       messages: model_completion.messages
     }
 
-    params[:temperature] = (model_completion.temperature || default_temperature).to_f if supports_temperature?
+    temperature = request_temperature(model_completion)
+    params[:temperature] = temperature unless temperature.nil?
     params[:max_tokens] = model_completion.max_completion_tokens || default_max_completion_tokens
     params[:stop_sequences] = model_completion.stop_sequences if model_completion.stop_sequences.present?
 

@@ -9,6 +9,7 @@ RSpec.describe "Admin::Config", type: :feature do
       allow(Raif.config).to receive(:anthropic_api_key).and_return("an-key-1234567890abcdef")
       allow(Raif.config).to receive(:archive_partition_column).and_return(:account_id)
       allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ google_gemini_4_carbon: :low })
+      allow(Raif.config).to receive(:default_llm_temperature).and_return(0.35)
 
       visit raif.admin_config_path
 
@@ -31,6 +32,9 @@ RSpec.describe "Admin::Config", type: :feature do
 
       expect(page).to have_content("llm_reasoning_effort_defaults")
       expect(page).to have_content("google_gemini_4_carbon: low")
+
+      expect(page).to have_content("default_llm_temperature")
+      expect(page).to have_content("0.35")
 
       # Check for LLM registry section
       expect(page).to have_content(I18n.t("raif.admin.config.show.registered_llms"))
