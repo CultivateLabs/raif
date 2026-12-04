@@ -15,6 +15,10 @@ VCR_CLIENT_IP_HEADERS = %w[
 # ids. The lookbehind lets a JSON escape such as \n precede an id.
 VCR_OPEN_ROUTER_GENERATION_ID = /(?:(?<!\w)|(?<=\\[nrtbf]))gen-(?:\d{6,}|abc123)-\w+/
 
+# OpenAI project ids. Recordings store <OPENAI_PROJECT_ID> instead, and spec/vcr_cassettes_spec.rb
+# fails on any match.
+VCR_OPENAI_PROJECT_ID = /proj_\w+/
+
 VCR.configure do |config|
   config.cassette_library_dir = "vcr_cassettes"
   config.hook_into :webmock
@@ -42,7 +46,7 @@ VCR.configure do |config|
 
   # Filter sensitive project IDs in response bodies
   config.filter_sensitive_data("<OPENAI_PROJECT_ID>") do |interaction|
-    interaction.response.body[/proj_[\w\d]+/]
+    interaction.response.body[VCR_OPENAI_PROJECT_ID]
   end
 
   # Filter AWS credentials in JSON response bodies
@@ -134,6 +138,10 @@ VCR.configure do |config|
     interaction.response.headers.delete("Request-Id")
     interaction.response.headers.delete("X-Generation-Id")
     interaction.response.headers.delete("Anthropic-Organization-Id")
+    # Replace the header in place. filter_sensitive_data would also rewrite any request body
+    # text equal to the header's value, and that body would then never match on replay.
+    project_header = interaction.response.headers.keys.find { |name| name.casecmp?("Openai-Project") }
+    interaction.response.headers[project_header] = ["<OPENAI_PROJECT_ID>"] if project_header
     [interaction.request.headers, interaction.response.headers].each do |headers|
       headers.delete_if { |name, _| VCR_CLIENT_IP_HEADERS.any? { |ip_header| name.casecmp?(ip_header) } }
     end
