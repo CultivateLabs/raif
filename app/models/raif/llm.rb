@@ -617,9 +617,10 @@ module Raif
 
     # A task passes its llm_temperature on every call (0.0 for Raif::Evals::LlmJudge), so
     # this skips the registered temperature and warns once per process per model and value.
-    # No to_f in the comparison: nil.to_f is 0.0, which would hide a 0.0 request.
+    # default_temperature is checked for nil because nil.to_f is 0.0, which would hide a 0.0 request.
     def warn_unsent_temperature(temperature)
-      return if supports_temperature? || temperature.nil? || temperature == default_temperature
+      return if supports_temperature? || temperature.blank?
+      return if !default_temperature.nil? && temperature.to_f == default_temperature.to_f
       return unless UNSENT_TEMPERATURE_WARNINGS.add?([key.to_s, temperature.to_f])
 
       Raif.logger.warn("Raif::Llm - #{key} does not accept a temperature, so the requested temperature (#{temperature}) is not sent")

@@ -33,7 +33,7 @@ Below is an example task that uses the `:html` response format and the method-ba
 ```ruby
 class Raif::Tasks::DocumentSummarization < Raif::ApplicationTask
   llm_response_format :html # :html, :text, or :json
-  llm_temperature 0.8 # optional; see Temperature in Customization. Unset, the provider's default applies
+  llm_temperature 0.8 # optional; see Temperature in Customization for what applies when unset
   llm_reasoning_effort :low # optional; see Reasoning Effort. Applies to models that accept the level
   llm_response_allowed_tags %w[p b i div strong] # optional, defaults to Rails::HTML5::SafeListSanitizer.allowed_tags
   llm_response_allowed_attributes %w[style] # optional, defaults to Rails::HTML5::SafeListSanitizer.allowed_attributes

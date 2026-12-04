@@ -1114,10 +1114,31 @@ RSpec.describe Raif::Llm, type: :model do
         expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
       end
 
+      it "treats a false temperature as unset" do
+        expect(test_llm.chat(messages: messages, temperature: false).reload.temperature).to be_nil
+        expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
+      end
+
       context "when the registration sets a temperature" do
         let(:registered_temperature) { 0.7 }
 
         it "does not warn when the caller passes the registered temperature" do
+          test_llm.chat(messages: messages, temperature: 0.7)
+
+          expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
+        end
+
+        it "warns when the caller passes 0.0" do
+          test_llm.chat(messages: messages, temperature: 0.0)
+
+          expect(Raif.logger).to have_received(:warn).with(/requested temperature \(0\.0\)/)
+        end
+      end
+
+      context "when the registration sets its temperature as a string" do
+        let(:registered_temperature) { "0.7" }
+
+        it "does not warn when the caller passes the same value as a number" do
           test_llm.chat(messages: messages, temperature: 0.7)
 
           expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
