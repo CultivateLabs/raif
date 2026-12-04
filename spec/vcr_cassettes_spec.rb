@@ -64,6 +64,22 @@ RSpec.describe "VCR cassettes" do
     expect(interaction.response.headers.keys).to eq(["Content-Type"])
   end
 
+  it "replaces OpenAI project ids in headers and bodies without touching the request body" do
+    request = VCR::Request.new(:post, "https://api.openai.com/v1/responses", '{"input":"default"}', {})
+    response = VCR::Response.new(
+      VCR::ResponseStatus.new(200, "OK"),
+      { "Openai-Project" => ["default"], "Content-Type" => ["application/json"] },
+      '{"project":"proj_AbCdEf123"}'
+    )
+    interaction = VCR::HTTPInteraction.new(request, response).hook_aware
+
+    VCR.configuration.invoke_hook(:before_record, interaction, VCR::Cassette.new("vcr_cassettes_spec_hook_check"))
+
+    expect(interaction.response.headers["Openai-Project"]).to eq(["<OPENAI_PROJECT_ID>"])
+    expect(interaction.response.body).to eq('{"project":"<OPENAI_PROJECT_ID>"}')
+    expect(interaction.request.body).to eq('{"input":"default"}')
+  end
+
   it "finds a public address that follows a JSON escape" do
     expect(public_ipv4s.call('{"a":"IP:\\n8.8.8.8","b":"<td\\u003e9.9.9.9"}')).to eq(%w[8.8.8.8 9.9.9.9])
   end
@@ -133,6 +149,30 @@ RSpec.describe "VCR cassettes" do
       end
 
       expect(problems).to be_empty, "Scrub these from #{name} (see VCR_OPEN_ROUTER_GENERATION_ID in spec/setup/vcr.rb):\n#{problems.join("\n")}"
+    end
+
+    it "#{name} records no OpenAI project id" do
+      problems = []
+
+      load_interactions.call(path).each_with_index do |interaction, index|
+        %w[request response].each do |side|
+          (interaction.dig(side, "headers") || {}).each do |header, values|
+            Array(values).join(" ").scan(VCR_OPENAI_PROJECT_ID).uniq.each do |id|
+              problems << "interaction #{index} #{side} header #{header}: #{id}"
+            end
+          end
+
+          body = interaction.dig(side, "body") || {}
+          text = body["string"] || body["base64_string"]&.unpack1("m")
+          text.to_s.scan(VCR_OPENAI_PROJECT_ID).uniq.each { |id| problems << "interaction #{index} #{side} body: #{id}" }
+        end
+
+        interaction.dig("request", "uri").to_s.scan(VCR_OPENAI_PROJECT_ID).uniq.each do |id|
+          problems << "interaction #{index} request uri: #{id}"
+        end
+      end
+
+      expect(problems).to be_empty, "Scrub these from #{name} (see VCR_OPENAI_PROJECT_ID in spec/setup/vcr.rb):\n#{problems.join("\n")}"
     end
   end
 end
