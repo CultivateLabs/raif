@@ -1,0 +1,4 @@
+data: {"candidates":[{"content":{"parts":[{"text":" harbor spruce ember pebble\n5481 river delta orchard amber lantern"}],"role":"model"},"index":0,"continuationToken":"TOKEN_CP_4"}],"usageMetadata":{"promptTokenCount":135181,"candidatesTokenCount":3835,"totalTokenCount":139016,"promptTokensDetails":[{"modality":"TEXT","tokenCount":135181}],"candidatesTokensDetails":[{"modality":"TEXT","tokenCount":3835}],"serviceTier":"standard"},"modelVersion":"gemini-4-carbon","responseId":"RESPONSE_ID"}
+
+data: {"candidates":[{"content":{"parts":[{"text":""}],"role":"model"},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":135181,"candidatesTokenCount":3835,"totalTokenCount":139016,"promptTokensDetails":[{"modality":"TEXT","tokenCount":135181}],"candidatesTokensDetails":[{"modality":"TEXT","tokenCount":3835}],"serviceTier":"standard"},"modelVersion":"gemini-4-carbon","responseId":"RESPONSE_ID"}
+

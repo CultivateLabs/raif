@@ -1,0 +1,38 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "0001 harbor spruce ember pebble birch meadow\n2731 kestrel valley",
+            "thoughtSignature": "SIGNATURE_HOP_1"
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "CONTINUATION",
+      "index": 0,
+      "continuationToken": "TOKEN_HOP_1"
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 69645,
+    "candidatesTokenCount": 32768,
+    "totalTokenCount": 102413,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 69645
+      }
+    ],
+    "candidatesTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 32768
+      }
+    ],
+    "serviceTier": "standard"
+  },
+  "modelVersion": "gemini-4-carbon",
+  "responseId": "RESPONSE_ID"
+}
