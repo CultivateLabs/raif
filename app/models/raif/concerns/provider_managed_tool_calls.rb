@@ -6,21 +6,21 @@ module Raif::Concerns::ProviderManagedToolCalls
   # Provider-managed tool data is not normalized by the provider SDKs the same
   # way developer-managed tool calls are. This method smooths those differences
   # into one admin-friendly structure for the model completion page.
+  #
+  # Not memoized, nor is sanitized_citations: a streamed completion is saved and
+  # yielded to the chat block before the stream ends, and a memoized read there
+  # would hide the response and citations saved after it.
   def provider_managed_tool_calls
-    # Memoized for repeated reads during a request/render. This assumes the
-    # completion's response payload is not mutated after first access.
-    @provider_managed_tool_calls ||= begin
-      tool_calls = extract_provider_managed_tool_calls
-      tool_calls += inferred_provider_managed_tool_calls if tool_calls.none? { |call| call["tool_name"] == "web_search" }
+    tool_calls = extract_provider_managed_tool_calls
+    tool_calls += inferred_provider_managed_tool_calls if tool_calls.none? { |call| call["tool_name"] == "web_search" }
 
-      tool_calls.map do |tool_call|
-        next tool_call unless tool_call["tool_name"] == "web_search"
+    tool_calls.map do |tool_call|
+      next tool_call unless tool_call["tool_name"] == "web_search"
 
-        # Search sources can come from explicit provider result blocks
-        # (Anthropic) or from top-level citations (OpenAI / Google), so we
-        # merge both.
-        tool_call.merge("sources" => merge_provider_managed_sources(tool_call["sources"], citations))
-      end
+      # Search sources can come from explicit provider result blocks
+      # (Anthropic) or from top-level citations (OpenAI / Google), so we
+      # merge both.
+      tool_call.merge("sources" => merge_provider_managed_sources(tool_call["sources"], citations))
     end
   end
 
@@ -47,7 +47,7 @@ module Raif::Concerns::ProviderManagedToolCalls
 
   # Returns citations with URLs sanitized to only allow http/https schemes.
   def sanitized_citations
-    @sanitized_citations ||= Array(citations).map do |citation|
+    Array(citations).map do |citation|
       url = citation["url"]
       safe_url = url.present? && url.match?(%r{\Ahttps?://}i) ? url : nil
       citation.merge("url" => safe_url)

@@ -1379,6 +1379,34 @@ RSpec.describe Raif::ModelCompletion, type: :model do
     end
   end
 
+  # A streamed completion is saved and yielded to the chat block before the
+  # stream ends, so these helpers can be read before the final citations arrive.
+  describe "reading search helpers before the response is complete" do
+    let(:model_completion) do
+      described_class.new(
+        llm_model_key: "google_gemini_3_8_flash",
+        model_api_name: "gemini-3.8-flash",
+        available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch],
+        response_array: [{ "text" => "Rails 8.1 was" }],
+        citations: []
+      )
+    end
+
+    let(:final_citations) { [{ "title" => "wikipedia.org", "url" => "https://en.wikipedia.org/wiki/Ruby_on_Rails" }] }
+
+    it "returns the citations saved after an earlier read" do
+      expect(model_completion.web_search_source_urls).to eq([])
+      expect(model_completion.sanitized_citations).to eq([])
+
+      model_completion.response_array = [{ "text" => "Rails 8.1 was recently released." }]
+      model_completion.citations = final_citations
+
+      expect(model_completion.web_search_source_urls).to eq(["https://en.wikipedia.org/wiki/Ruby_on_Rails"])
+      expect(model_completion.provider_managed_tool_calls.first["sources"]).to eq(final_citations)
+      expect(model_completion.sanitized_citations).to eq(final_citations)
+    end
+  end
+
   describe "#tool_call_summary" do
     it "summarizes developer-managed tool calls with repeat counts" do
       model_completion = described_class.new(
