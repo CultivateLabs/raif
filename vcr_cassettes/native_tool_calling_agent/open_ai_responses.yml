@@ -75,7 +75,7 @@ http_interactions:
       Openai-Processing-Ms:
       - '988'
       Openai-Project:
-      - proj_i89Waoa4zJbX5mQDMGgcJF9T
+      - "<OPENAI_PROJECT_ID>"
       Openai-Version:
       - '2020-10-01'
       X-Ratelimit-Limit-Requests:
@@ -416,7 +416,7 @@ http_interactions:
       Openai-Processing-Ms:
       - '2572'
       Openai-Project:
-      - proj_i89Waoa4zJbX5mQDMGgcJF9T
+      - "<OPENAI_PROJECT_ID>"
       Openai-Version:
       - '2020-10-01'
       X-Ratelimit-Limit-Requests:
@@ -2361,7 +2361,7 @@ http_interactions:
       Openai-Processing-Ms:
       - '8221'
       Openai-Project:
-      - proj_i89Waoa4zJbX5mQDMGgcJF9T
+      - "<OPENAI_PROJECT_ID>"
       Openai-Version:
       - '2020-10-01'
       X-Ratelimit-Limit-Requests:

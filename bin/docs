@@ -1,4 +1,8 @@
 #!/bin/bash
+set -euo pipefail
 
-cd docs
-bundle exec jekyll serve
+# Serves the docs site at http://127.0.0.1:4000/raif/. Extra arguments go to
+# `jekyll serve`, for example `bin/docs --livereload`.
+cd "$(dirname "$0")/../docs"
+bundle check > /dev/null || bundle install
+exec bundle exec jekyll serve "$@"

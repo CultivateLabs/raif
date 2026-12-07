@@ -2,6 +2,36 @@
 
 require "rails_helper"
 
+class Raif::TestBatchEffortTask < Raif::TestTask
+  run_with :reasoning_effort
+
+  llm_reasoning_effort ->(_model_key) { reasoning_effort }
+end
+
+class Raif::TestHydrogenTask < Raif::TestTask
+  def default_llm_model_key
+    :google_gemini_4_hydrogen
+  end
+end
+
+class Raif::TestRollbackPromptTask < Raif::TestTask
+  class PromptRollback < ActiveRecord::Rollback; end
+
+  def build_prompt
+    raise PromptRollback, "prompt rolled back"
+  end
+end
+
+class Raif::TestKeySwapTask < Raif::TestTask
+  before_validation { self.llm_model_key = "google_gemini_4_hydrogen" }
+end
+
+class Raif::TestVetoedCreateTask < Raif::TestTask
+  after_create { raise ActiveRecord::Rollback }
+end
+
+RSpec::Matchers.define_negated_matcher :not_change, :change
+
 RSpec.describe "Raif::Task batch preparation" do
   let(:batch) { FB.create(:raif_model_completion_batch_anthropic) }
   let(:creator) { FB.build(:raif_test_user) }
@@ -81,6 +111,233 @@ RSpec.describe "Raif::Task batch preparation" do
       expect(task.raif_model_completion.response_format).to eq("json")
       # The schema is reachable from the model completion via the task source.
       expect(task.raif_model_completion.json_response_schema).to be_present
+    end
+  end
+
+  describe "the batch's model" do
+    let(:batch) { FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_carbon", model_api_name: "gemini-4-carbon") }
+
+    before do
+      allow(Raif.config).to receive(:default_llm_model_key).and_return(:google_gemini_4_hydrogen)
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults)
+        .and_return({ google_gemini_4_hydrogen: :xhigh, google_gemini_4_carbon: :low })
+    end
+
+    it "gives a task with no key the batch's key, so the completion uses the batch's model and levels" do
+      task = Raif::TestTask.build_for_batch(batch: batch, creator: creator)
+
+      expect(task.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.model_api_name).to eq("gemini-4-carbon")
+      expect(task.raif_model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "gives an unsaved task with no key the batch's key through add_task" do
+      task = batch.add_task(Raif::TestTask.new(creator: creator))
+
+      expect(task.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "leaves a task whose key matches the batch's unchanged" do
+      task = Raif::TestTask.build_for_batch(batch: batch, creator: creator, llm_model_key: "google_gemini_4_carbon")
+
+      expect(task.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "raises on an explicit key that differs from the batch's, before any row is created" do
+      expect do
+        Raif::TestTask.build_for_batch(batch: batch, creator: creator, llm_model_key: "google_gemini_4_hydrogen")
+      end.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen, but Raif::ModelCompletionBatch ##{batch.id} uses google_gemini_4_carbon/)
+        .and(not_change { Raif::Task.count })
+        .and(not_change { Raif::ModelCompletion.count })
+    end
+
+    it "raises when add_task is given a saved task whose key differs from the batch's" do
+      task = Raif::TestTask.create!(creator: creator)
+      expect(task.llm_model_key).to eq("google_gemini_4_hydrogen")
+
+      expect { batch.add_task(task) }.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen/)
+        .and(not_change { Raif::ModelCompletion.count })
+      expect(task.reload.llm_model_key).to eq("google_gemini_4_hydrogen")
+    end
+
+    it "keeps a task class's own default_llm_model_key, and raises when it differs from the batch's" do
+      expect do
+        Raif::TestHydrogenTask.build_for_batch(batch: batch, creator: creator)
+      end.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen, but Raif::ModelCompletionBatch ##{batch.id} uses google_gemini_4_carbon/)
+        .and(not_change { Raif::Task.count })
+
+      hydrogen_batch = FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_hydrogen",
+        model_api_name: "gemini-4-hydrogen")
+      task = hydrogen_batch.add_task(Raif::TestHydrogenTask.new(creator: creator))
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_hydrogen")
+    end
+
+    it "raises when a save callback changes the key after the check, and keeps no row" do
+      expect do
+        batch.add_task(Raif::TestKeySwapTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon"))
+      end.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen, but Raif::ModelCompletionBatch ##{batch.id} uses google_gemini_4_carbon/)
+        .and(not_change { Raif::Task.count })
+        .and(not_change { Raif::ModelCompletion.count })
+    end
+  end
+
+  describe "keys that the caller did not choose" do
+    let(:batch) { FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_carbon", model_api_name: "gemini-4-carbon") }
+
+    before do
+      allow(Raif.config).to receive(:default_llm_model_key).and_return(:google_gemini_4_hydrogen)
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults)
+        .and_return({ google_gemini_4_hydrogen: :xhigh, google_gemini_4_carbon: :low })
+    end
+
+    it "treats a key that validation filled in from the default like a blank one" do
+      task = Raif::TestTask.new(creator: creator)
+      task.valid?
+      expect(task.llm_model_key).to eq("google_gemini_4_hydrogen")
+
+      batch.add_task(task)
+
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_carbon")
+    end
+
+    it "still raises when the caller sets the key after validation" do
+      task = Raif::TestTask.new(creator: creator)
+      task.valid?
+      task.llm_model_key = "google_gemini_4_hydrogen"
+
+      expect { batch.add_task(task) }.to raise_error(ArgumentError, /uses google_gemini_4_hydrogen/)
+    end
+
+    it "still raises when the caller writes the key through the attribute API after validation" do
+      task = Raif::TestTask.new(creator: creator)
+      task.valid?
+      task[:llm_model_key] = "google_gemini_4_neon"
+
+      expect { batch.add_task(task) }.to raise_error(ArgumentError, /uses google_gemini_4_neon/)
+    end
+
+    it "builds the completion for the new key when llm was loaded under an earlier one" do
+      task = Raif::TestTask.new(creator: creator, llm_model_key: "google_gemini_4_hydrogen")
+      task.llm
+      task.llm_model_key = "google_gemini_4_carbon"
+
+      batch.add_task(task)
+
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "does not keep the batch's key on a task whose preparation failed" do
+      task = Raif::TestBatchEffortTask.new(creator: creator, reasoning_effort: "xhigh")
+
+      expect { batch.add_task(task) }.to raise_error(ArgumentError, /does not accept reasoning effort :xhigh/)
+      expect(task.llm_model_key).to be_nil
+    end
+  end
+
+  describe "a preparation that raises" do
+    let(:batch) { FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_carbon", model_api_name: "gemini-4-carbon") }
+
+    def expect_no_rows_created(&block)
+      expect(&block).to raise_error(ArgumentError, /does not accept reasoning effort :none/)
+        .and(not_change { Raif::Task.count })
+        .and(not_change { batch.raif_model_completions.count })
+    end
+
+    it "leaves no task behind from build_for_batch" do
+      expect_no_rows_created do
+        Raif::TestBatchEffortTask.build_for_batch(batch: batch, creator: creator, llm_model_key: "google_gemini_4_carbon",
+          reasoning_effort: "none")
+      end
+    end
+
+    it "leaves no task behind from add_task" do
+      task = Raif::TestBatchEffortTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon", reasoning_effort: "none")
+
+      expect_no_rows_created { batch.add_task(task) }
+    end
+
+    it "leaves a saved task's prompts as they were when add_task raises" do
+      task = Raif::TestBatchEffortTask.create!(creator: creator, llm_model_key: "google_gemini_4_carbon", reasoning_effort: "none",
+        prompt: "earlier prompt")
+
+      expect_no_rows_created { batch.add_task(task) }
+      expect(task.reload.prompt).to eq("earlier prompt")
+    end
+
+    it "rolls back only its own rows when the caller rescues inside an outer transaction" do
+      kept = nil
+      expect do
+        ActiveRecord::Base.transaction do
+          begin
+            Raif::TestBatchEffortTask.build_for_batch(batch: batch, creator: creator, llm_model_key: "google_gemini_4_carbon",
+              reasoning_effort: "none")
+          rescue ArgumentError
+            nil
+          end
+          kept = Raif::TestBatchEffortTask.build_for_batch(batch: batch, creator: creator, llm_model_key: "google_gemini_4_carbon",
+            reasoning_effort: "low")
+        end
+      end.to change { Raif::Task.count }.by(1)
+        .and(change { batch.raif_model_completions.count }.by(1))
+      expect(kept.raif_model_completion.reasoning_effort).to eq(:low)
+    end
+
+    it "refuses to attach an object whose rolled-back row it no longer has" do
+      task = Raif::TestBatchEffortTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon", reasoning_effort: "none")
+
+      ActiveRecord::Base.transaction do
+        expect { batch.add_task(task) }.to raise_error(ArgumentError, /does not accept reasoning effort :none/)
+        task.reasoning_effort = "high"
+        expect { batch.add_task(task) }.to raise_error(ArgumentError, /Build a new task to retry/)
+      end
+
+      expect(batch.raif_model_completions.count).to eq(0)
+    end
+
+    it "accepts a dup of an object whose rolled-back row it no longer has" do
+      task = Raif::TestBatchEffortTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon", reasoning_effort: "none")
+
+      ActiveRecord::Base.transaction do
+        expect { batch.add_task(task) }.to raise_error(ArgumentError, /does not accept reasoning effort :none/)
+        copy = task.dup
+        copy.reasoning_effort = "low"
+
+        batch.add_task(copy)
+        expect(Raif::Task.exists?(copy.id)).to be(true)
+      end
+
+      expect(batch.raif_model_completions.count).to eq(1)
+    end
+
+    it "re-raises the original ActiveRecord::Rollback from prompt building instead of returning the task as attached" do
+      expect { batch.add_task(Raif::TestRollbackPromptTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon")) }
+        .to raise_error(Raif::TestRollbackPromptTask::PromptRollback, "prompt rolled back")
+        .and(not_change { Raif::Task.count })
+      expect(batch.raif_model_completions.count).to eq(0)
+    end
+
+    it "raises and keeps no rows when a save callback vetoes the save with ActiveRecord::Rollback" do
+      expect { batch.add_task(Raif::TestVetoedCreateTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon")) }
+        .to raise_error(ActiveRecord::RecordNotSaved)
+        .and(not_change { Raif::Task.count })
+      expect(batch.raif_model_completions.count).to eq(0)
+    end
+
+    it "keeps the earlier completion and adds no batch entry when replacing the earlier completion fails" do
+      task = batch.add_task(Raif::TestTask.new(creator: creator, llm_model_key: "google_gemini_4_carbon"))
+      earlier = task.raif_model_completion
+      other_batch = FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_carbon",
+        model_api_name: "gemini-4-carbon")
+      allow(earlier).to receive(:destroy).and_raise(ActiveRecord::RecordNotDestroyed, "cannot destroy")
+
+      expect { other_batch.add_task(task) }.to raise_error(ActiveRecord::RecordNotDestroyed)
+      expect(other_batch.raif_model_completions.count).to eq(0)
+      expect(Raif::ModelCompletion.exists?(earlier.id)).to be(true)
     end
   end
 
