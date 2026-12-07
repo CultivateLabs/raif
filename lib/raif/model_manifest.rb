@@ -57,7 +57,9 @@ module Raif
     # items that Raif sends back on later turns of a tool-calling loop.
     # strict_structured_outputs: the model's Bedrock card says JSON schema output on Converse also
     # needs additionalModelRequestFields.text.format.strict set to true (the OpenAI GPT models).
-    OPTIONAL_CAPABILITY_KEYS = %i[encrypted_reasoning strict_structured_outputs].freeze
+    # long_decode: the endpoint can continue a response across hops with a continuation token
+    # (Gemini 4 on Google's API).
+    OPTIONAL_CAPABILITY_KEYS = %i[encrypted_reasoning strict_structured_outputs long_decode].freeze
 
     # List-valued capabilities that are not smoke-recordable claims; the loader fills in [].
     # reasoning_effort_levels: the Raif::ReasoningEffort levels the endpoint accepts.

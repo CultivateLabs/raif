@@ -173,11 +173,13 @@ module Raif
         open_router_data_collection: self.class.open_router_data_collection,
         open_router_zdr: self.class.open_router_zdr,
         reasoning_effort: reasoning_effort_for(llm),
+        long_decode: self.class.long_decode,
         &streaming_block
       )
 
       process_completion!(mc)
     rescue StandardError
+      sync_raw_response_from_long_decode_completion
       fail_without_validation!
       raise
     end
@@ -472,6 +474,14 @@ module Raif
     # makes save! return nil and keep the row instead of raising.
     def save_for_batch!
       save! || raise(ActiveRecord::RecordNotSaved.new("Failed to save the record", self))
+    end
+
+    # A failed long decode completion rolls back to its last kept hop, so the task
+    # shows that text rather than a discarded hop's partial stream, or nothing.
+    # A re-run adds a completion, and the has_one is unordered, so take the newest.
+    def sync_raw_response_from_long_decode_completion
+      completion = Raif::ModelCompletion.where(source: self).order(:id).last
+      self.raw_response = completion.raw_response if completion&.long_decode?
     end
 
     def batch_model_completion_attributes

@@ -36,6 +36,9 @@ module Raif
     # [model key, temperature] pairs already warned about by #warn_unsent_temperature.
     UNSENT_TEMPERATURE_WARNINGS = Concurrent::Set.new
 
+    # Model keys already warned about by #warn_unsupported_long_decode.
+    UNSUPPORTED_LONG_DECODE_WARNINGS = Concurrent::Set.new
+
     alias_method :supports_native_tool_use?, :supports_native_tool_use
 
     def initialize(
@@ -161,7 +164,7 @@ module Raif
     def chat(message: nil, messages: nil, response_format: :text, available_model_tools: [], source: nil, system_prompt: nil, temperature: nil,
       max_completion_tokens: nil, stop_sequences: nil, tool_choice: nil, allow_parallel_tool_calls: false,
       anthropic_prompt_caching_enabled: false, bedrock_prompt_caching_enabled: false, open_ai_store_responses: nil,
-      open_router_data_collection: nil, open_router_zdr: nil, reasoning_effort: nil, &block)
+      open_router_data_collection: nil, open_router_zdr: nil, reasoning_effort: nil, long_decode: false, &block)
       unless response_format.is_a?(Symbol)
         raise ArgumentError,
           "Raif::Llm#chat - Invalid response format: #{response_format}. Must be a symbol (you passed #{response_format.class}) and be one of: #{VALID_RESPONSE_FORMATS.join(", ")}" # rubocop:disable Layout/LineLength
@@ -237,10 +240,13 @@ module Raif
         )
       end
 
+      warn_unsupported_long_decode if long_decode && !supports_long_decode?
+      long_decode = long_decode && supports_long_decode?
+
       # Some models stop a non-streaming response short of the limit they allow when streamed
       # (Gemini 4 Carbon and Argon: 32,768 vs 65,536), so the completion records the limit
-      # that actually applies.
-      if !stream_response && non_streaming_max_completion_tokens
+      # that actually applies, unless long decode continues the response across hops.
+      if !stream_response && non_streaming_max_completion_tokens && !long_decode
         max_completion_tokens = [max_completion_tokens, non_streaming_max_completion_tokens].compact.min
       end
 
@@ -261,7 +267,8 @@ module Raif
         open_ai_store_responses: open_ai_store_responses,
         open_router_data_collection: open_router_data_collection,
         open_router_zdr: open_router_zdr,
-        reasoning_effort: reasoning_effort
+        reasoning_effort: reasoning_effort,
+        long_decode: long_decode
       )
 
       model_completion.started!
@@ -322,7 +329,7 @@ module Raif
     def pending_model_completion_attributes(messages:, response_format: :text, available_model_tools: [], source: nil,
       system_prompt: nil, temperature: nil, max_completion_tokens: nil, stop_sequences: nil, tool_choice: nil,
       stream_response: false, open_ai_store_responses: nil, open_router_data_collection: nil, open_router_zdr: nil,
-      raif_model_completion_batch: nil, batch_custom_id: nil, reasoning_effort: nil)
+      raif_model_completion_batch: nil, batch_custom_id: nil, reasoning_effort: nil, long_decode: false)
       reasoning_effort = resolve_reasoning_effort!(reasoning_effort)
       temperature = supports_temperature? ? (temperature || default_temperature) : nil
       max_completion_tokens ||= default_max_completion_tokens
@@ -352,7 +359,8 @@ module Raif
           "open_router_data_collection" => open_router_data_collection&.to_s.presence,
           "open_router_zdr" => open_router_zdr,
           "reasoning_effort" => reasoning_effort&.to_s,
-          "stop_sequences" => stop_sequences.presence
+          "stop_sequences" => stop_sequences.presence,
+          "long_decode" => (true if long_decode)
         }.compact,
         raif_model_completion_batch: raif_model_completion_batch,
         batch_custom_id: batch_custom_id
@@ -455,6 +463,10 @@ module Raif
 
     def supports_encrypted_reasoning?
       provider_settings.fetch(:supports_encrypted_reasoning, false)
+    end
+
+    def supports_long_decode?
+      provider_settings.fetch(:supports_long_decode, false)
     end
 
     def supports_strict_structured_outputs?
@@ -610,10 +622,24 @@ module Raif
       Raif.logger.warn("Raif::Llm - #{key} does not accept a temperature, so the requested temperature (#{temperature}) is not sent")
     end
 
+    # A task with llm_long_decode passes it on every call, so this warns once per
+    # process for each model rather than on every request.
+    def warn_unsupported_long_decode
+      return unless UNSUPPORTED_LONG_DECODE_WARNINGS.add?(key.to_s)
+
+      Raif.logger.warn("Raif::Llm - #{key} does not support long decode, so the response ends after one hop")
+    end
+
+    # One parser per streamed request. Raif::Llms::Google also hands it to the
+    # long decode state, which reads its checkpoint usage when a stream drops.
+    def build_streaming_response(_model_completion)
+      streaming_response_type.new
+    end
+
     def streaming_chunk_handler(model_completion, &block)
       return unless model_completion.stream_response?
 
-      streaming_response = streaming_response_type.new
+      streaming_response = build_streaming_response(model_completion)
       event_parser = EventStreamParser::Parser.new
       accumulated_delta = ""
 

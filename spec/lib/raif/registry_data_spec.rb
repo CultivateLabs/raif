@@ -90,6 +90,14 @@ RSpec.describe Raif::ModelManifest::RegistryData do
       expect(settings).not_to have_key(:supports_forced_tool_choice)
     end
 
+    it "maps the long_decode capability to supports_long_decode" do
+      entry = manifest.llm_entries.find { |e| e.key == :open_ai_gpt_test }.dup
+      expect(described_class.config_for(entry)[:model_provider_settings].to_h).not_to have_key(:supports_long_decode)
+
+      entry.capabilities = entry.capabilities.merge(long_decode: true)
+      expect(described_class.config_for(entry).fetch(:model_provider_settings)).to include(supports_long_decode: true)
+    end
+
     it "omits retired entries" do
       expect(llm_configs.map { |config| config[:key] }).to_not include(:open_ai_gpt_gone)
 
