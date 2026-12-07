@@ -41,8 +41,11 @@ bin/rails server               # Run dummy app server
 
 ### Documentation
 ```bash
+bin/docs                       # Serve the docs site (docs/) at http://127.0.0.1:4000/raif/
 bundle exec rake yard          # Generate YARD docs
 ```
+
+A change that alters what a host app can do or must do updates the docs site in the same PR. Use the `write-docs` skill (`.agents/skills/write-docs/SKILL.md`).
 
 ## Architecture & Key Patterns
 
