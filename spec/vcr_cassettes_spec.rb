@@ -99,20 +99,20 @@ RSpec.describe "VCR cassettes" do
     request = VCR::Request.new(
       :post,
       "https://api.x.ai/v1/chat/completions",
-      %({"tool_call_id":"#{id}-0","text":"call-me-maybe"}),
+      %({"tool_call_id":"#{id}-0","text":"call-me-maybe, re#{id}"}),
       {}
     )
     response = VCR::Response.new(
       VCR::ResponseStatus.new(200, "OK"),
       { "Content-Type" => ["application/json"] },
-      %({"tool_calls":[{"id":"#{id}-0"},{"id":"#{id}"}]})
+      %({"tool_calls":[{"id":"#{id}-0"},{"id":"#{id}"}],"text":"Called:\\n#{id}"})
     )
     interaction = VCR::HTTPInteraction.new(request, response).hook_aware
 
     VCR.configuration.invoke_hook(:before_record, interaction, VCR::Cassette.new("vcr_cassettes_spec_hook_check"))
 
-    expect(interaction.request.body).to eq('{"tool_call_id":"call-abc123","text":"call-me-maybe"}')
-    expect(interaction.response.body).to eq('{"tool_calls":[{"id":"call-abc123"},{"id":"call-abc123"}]}')
+    expect(interaction.request.body).to eq(%({"tool_call_id":"call-abc123","text":"call-me-maybe, re#{id}"}))
+    expect(interaction.response.body).to eq('{"tool_calls":[{"id":"call-abc123"},{"id":"call-abc123"}],"text":"Called:\\ncall-abc123"}')
   end
 
   it "finds a public address that follows a JSON escape" do
@@ -165,6 +165,37 @@ RSpec.describe "VCR cassettes" do
       recorded = Array(interactions_by_name[name]).flat_map { |interaction| public_ipv4s.call(body_text.call(interaction, "response")) }
       not_addresses.keys.reject { |ip| recorded.include?(ip) }.map { |ip| "#{name}: #{ip}" }
     end
+  end
+
+  # Ids before_record replaces, by the constant in spec/setup/vcr.rb that matches them. A cassette
+  # fails on a match in any header value, body or request URI, and on a header listed in
+  # dropped_headers, which before_record deletes.
+  scrubbed_ids = {
+    "OpenRouter generation id" => { constant: "VCR_OPEN_ROUTER_GENERATION_ID", dropped_headers: ["X-Generation-Id"] },
+    "OpenAI project id" => { constant: "VCR_OPENAI_PROJECT_ID", dropped_headers: [] },
+    "hyphenated tool call id" => { constant: "VCR_HYPHENATED_CALL_ID", dropped_headers: [] }
+  }.freeze
+
+  id_problems = lambda do |interactions, scrubbed|
+    pattern = Object.const_get(scrubbed[:constant])
+    problems = []
+
+    interactions.each_with_index do |interaction, index|
+      %w[request response].each do |side|
+        (interaction.dig(side, "headers") || {}).each do |header, values|
+          if scrubbed[:dropped_headers].any? { |dropped| header.casecmp?(dropped) }
+            problems << "interaction #{index} #{side} header #{header}"
+          end
+          Array(values).join(" ").scan(pattern).uniq.each { |id| problems << "interaction #{index} #{side} header #{header}: #{id}" }
+        end
+
+        body_text.call(interaction, side).to_s.scan(pattern).uniq.each { |id| problems << "interaction #{index} #{side} body: #{id}" }
+      end
+
+      interaction.dig("request", "uri").to_s.scan(pattern).uniq.each { |id| problems << "interaction #{index} request uri: #{id}" }
+    end
+
+    problems
   end
 
   interaction_with = lambda do |request_headers: {}, request_body: "", response_headers: {}, response_body: ""|
@@ -239,83 +270,17 @@ RSpec.describe "VCR cassettes" do
     it "#{name} records no client IP header or public IP address" do
       problems = ip_problems.call(name, load_interactions.call(path))
 
-      expect(problems).to be_empty, "Scrub these from #{name} (and add a filter in spec/setup/vcr.rb):\n#{problems.join("\n")}"
+      expect(problems).to be_empty, "Scrub these from #{name} (and add a filter in spec/setup/vcr.rb). A response body " \
+                                    "string reviewed as not an address, such as a four-part version, goes in " \
+                                    "non_address_dotted_quads instead:\n#{problems.join("\n")}"
     end
 
-    it "#{name} records no OpenRouter generation id" do
-      interactions = load_interactions.call(path)
-      problems = []
+    scrubbed_ids.each do |label, scrubbed|
+      it "#{name} records no #{label}" do
+        problems = id_problems.call(load_interactions.call(path), scrubbed)
 
-      interactions.each_with_index do |interaction, index|
-        %w[request response].each do |side|
-          (interaction.dig(side, "headers") || {}).each do |header, values|
-            problems << "interaction #{index} #{side} header #{header}" if header.casecmp?("X-Generation-Id")
-            Array(values).join(" ").scan(VCR_OPEN_ROUTER_GENERATION_ID).uniq.each do |id|
-              problems << "interaction #{index} #{side} header #{header}: #{id}"
-            end
-          end
-
-          body = interaction.dig(side, "body") || {}
-          text = body["string"] || body["base64_string"]&.unpack1("m")
-          text.to_s.scan(VCR_OPEN_ROUTER_GENERATION_ID).uniq.each do |id|
-            problems << "interaction #{index} #{side} body: #{id}"
-          end
-        end
-
-        interaction.dig("request", "uri").to_s.scan(VCR_OPEN_ROUTER_GENERATION_ID).uniq.each do |id|
-          problems << "interaction #{index} request uri: #{id}"
-        end
+        expect(problems).to be_empty, "Scrub these from #{name} (see #{scrubbed[:constant]} in spec/setup/vcr.rb):\n#{problems.join("\n")}"
       end
-
-      expect(problems).to be_empty, "Scrub these from #{name} (see VCR_OPEN_ROUTER_GENERATION_ID in spec/setup/vcr.rb):\n#{problems.join("\n")}"
-    end
-
-    it "#{name} records no OpenAI project id" do
-      problems = []
-
-      load_interactions.call(path).each_with_index do |interaction, index|
-        %w[request response].each do |side|
-          (interaction.dig(side, "headers") || {}).each do |header, values|
-            Array(values).join(" ").scan(VCR_OPENAI_PROJECT_ID).uniq.each do |id|
-              problems << "interaction #{index} #{side} header #{header}: #{id}"
-            end
-          end
-
-          body = interaction.dig(side, "body") || {}
-          text = body["string"] || body["base64_string"]&.unpack1("m")
-          text.to_s.scan(VCR_OPENAI_PROJECT_ID).uniq.each { |id| problems << "interaction #{index} #{side} body: #{id}" }
-        end
-
-        interaction.dig("request", "uri").to_s.scan(VCR_OPENAI_PROJECT_ID).uniq.each do |id|
-          problems << "interaction #{index} request uri: #{id}"
-        end
-      end
-
-      expect(problems).to be_empty, "Scrub these from #{name} (see VCR_OPENAI_PROJECT_ID in spec/setup/vcr.rb):\n#{problems.join("\n")}"
-    end
-
-    it "#{name} records no hyphenated tool call id" do
-      problems = []
-
-      load_interactions.call(path).each_with_index do |interaction, index|
-        %w[request response].each do |side|
-          (interaction.dig(side, "headers") || {}).each do |header, values|
-            Array(values).join(" ").scan(VCR_HYPHENATED_CALL_ID).uniq.each do |id|
-              problems << "interaction #{index} #{side} header #{header}: #{id}"
-            end
-          end
-
-          body = interaction.dig(side, "body") || {}
-          text = body["string"] || body["base64_string"]&.unpack1("m")
-          text.to_s.scan(VCR_HYPHENATED_CALL_ID).uniq.each { |id| problems << "interaction #{index} #{side} body: #{id}" }
-        end
-
-        interaction.dig("request", "uri").to_s.scan(VCR_HYPHENATED_CALL_ID).uniq.each do |id|
-          problems << "interaction #{index} request uri: #{id}"
-        end
-      end
-
-      expect(problems).to be_empty, "Scrub these from #{name} (see VCR_HYPHENATED_CALL_ID in spec/setup/vcr.rb):\n#{problems.join("\n")}"
     end
   end
 end
