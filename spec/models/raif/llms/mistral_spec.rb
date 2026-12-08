@@ -33,6 +33,96 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
   end
 
   describe "#chat" do
+    it "sends a text request and records the response", vcr: { cassette_name: "mistral/text_response" } do
+      model_completion = llm.chat(messages: [{ role: "user", content: "Hello" }], system_prompt: "You are a helpful assistant.")
+
+      expect(model_completion.raw_response).to be_present
+      expect(model_completion.response_finish_reason).to eq("completed")
+      expect(model_completion.prompt_tokens).to be > 0
+      expect(model_completion.completion_tokens).to be > 0
+      expect(model_completion.total_tokens).to eq(model_completion.prompt_tokens + model_completion.completion_tokens)
+      expect(model_completion.temperature).to eq(0.7)
+    end
+
+    it "sends a reasoning effort Mistral accepts", vcr: { cassette_name: "mistral/reasoning_effort_low" } do
+      model_completion = llm.chat(messages: [{ role: "user", content: "What is 17 times 3?" }], reasoning_effort: :low)
+
+      expect(model_completion.reasoning_effort.to_s).to eq("low")
+      expect(model_completion.raw_response).to include("51")
+    end
+
+    it "returns a JSON object without a schema", vcr: { cassette_name: "mistral/json_response" } do
+      model_completion = llm.chat(
+        messages: [{ role: "user", content: "Tell me a joke. Respond in JSON with joke and answer keys." }],
+        response_format: :json
+      )
+
+      expect(model_completion.response_format_parameter).to eq("json_object")
+      expect(model_completion.parsed_response).to be_a(Hash)
+    end
+
+    it "returns JSON that matches a strict schema", vcr: { cassette_name: "mistral/json_response_with_schema" } do
+      model_completion = llm.chat(
+        messages: [{ role: "user", content: "Tell me a joke" }],
+        response_format: :json,
+        source: Raif::TestJsonTask.new(creator: FB.build(:raif_test_user))
+      )
+
+      expect(model_completion.response_format_parameter).to eq("json_schema")
+      expect(model_completion.parsed_response.keys).to match_array(%w[joke answer])
+      expect(model_completion.response_tool_calls).to be_nil
+    end
+
+    it "records a developer-managed tool call", vcr: { cassette_name: "mistral/developer_managed_fetch_url" } do
+      model_completion = llm.chat(
+        messages: [{ role: "user", content: "What's on the homepage of https://www.wsj.com today?" }],
+        available_model_tools: [Raif::ModelTools::FetchUrl]
+      )
+
+      expect(model_completion.response_tool_calls.first["name"]).to eq("fetch_url")
+      expect(model_completion.response_tool_calls.first["arguments"]["url"]).to match(/wsj\.com/)
+    end
+
+    it "honors a required tool choice", vcr: { cassette_name: "mistral/required_tool_choice" } do
+      model_completion = llm.chat(
+        messages: [{ role: "user", content: "Hi there" }],
+        available_model_tools: [Raif::ModelTools::FetchUrl],
+        tool_choice: "required"
+      )
+
+      expect(model_completion.response_tool_calls.first["name"]).to eq("fetch_url")
+    end
+
+    it "reads an image", vcr: { cassette_name: "mistral/image_input" } do
+      image = Raif::ModelImageInput.new(input: Raif::Engine.root.join("spec/fixtures/files/cultivate.png"))
+      model_completion = llm.chat(messages: [{ "role" => "user", "content" => ["What text is in this image? Reply with the text only.", image] }])
+
+      # The fixture is a small loading-spinner icon, so any description proves the image was read.
+      expect(model_completion.raw_response).to be_present
+      expect(model_completion.messages.first["content"].map { |part| part["type"] }).to eq(%w[input_text input_image])
+    end
+
+    it "reads a PDF", vcr: { cassette_name: "mistral/pdf_input" } do
+      file = Raif::ModelFileInput.new(input: Raif::Engine.root.join("spec/fixtures/files/test.pdf"))
+      model_completion = llm.chat(messages: [{ "role" => "user", "content" => ["Summarize this file in one sentence.", file] }])
+
+      expect(model_completion.raw_response).to be_present
+    end
+
+    it "records a response cut off by max_output_tokens as truncated", vcr: { cassette_name: "mistral/max_output_tokens" } do
+      expect do
+        llm.chat(
+          messages: [{ role: "user", content: "Write a 500 word essay about the ocean." }],
+          max_completion_tokens: 20,
+          reasoning_effort: :low
+        )
+      end.to raise_error(Raif::Errors::TruncatedResponseError)
+
+      model_completion = Raif::ModelCompletion.order(:id).last
+      expect(model_completion.response_finish_reason).to eq("max_output_tokens")
+      expect(model_completion).to be_truncated
+    end
+
     context "streaming" do
       before do
         allow(Raif.config).to receive(:streaming_update_chunk_size_threshold).and_return(10)

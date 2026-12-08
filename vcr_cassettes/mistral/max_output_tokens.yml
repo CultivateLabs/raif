@@ -1,0 +1,73 @@
+---
+http_interactions:
+- request:
+    method: post
+    uri: https://api.mistral.ai/v1/responses
+    body:
+      encoding: UTF-8
+      string: '{"model":"mistral-large-4-0","input":[{"role":"user","content":[{"type":"input_text","text":"Write
+        a 500 word essay about the ocean."}]}],"store":false,"temperature":0.7,"max_output_tokens":20,"reasoning":{"effort":"low"}}'
+    headers:
+      Authorization:
+      - "<PLACEHOLDER_AUTHORIZATION>"
+      User-Agent:
+      - Faraday v2.15.1
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Date:
+      - Tue, 08 Dec 2026 23:28:22 GMT
+      Content-Type:
+      - application/json
+      Transfer-Encoding:
+      - chunked
+      Connection:
+      - keep-alive
+      Mistral-Correlation-Id:
+      - 01a257fc-9048-7199-b9c2-4212419512a3
+      X-Kong-Request-Id:
+      - 01a257fc-9048-7199-b9c2-4212419512a3
+      X-Ratelimit-Limit-Tokens-Minute:
+      - '15000000'
+      X-Ratelimit-Remaining-Tokens-Minute:
+      - '14999541'
+      X-Ratelimit-Tokens-Query-Cost:
+      - '45'
+      X-Ratelimit-Limit-Req-Minute:
+      - '1000'
+      X-Ratelimit-Remaining-Req-Minute:
+      - '998'
+      X-Envoy-Upstream-Service-Time:
+      - '2813'
+      Server:
+      - cloudflare
+      Access-Control-Allow-Origin:
+      - "*"
+      X-Kong-Upstream-Latency:
+      - '2816'
+      X-Kong-Proxy-Latency:
+      - '19'
+      X-Content-Type-Options:
+      - nosniff
+      Cf-Cache-Status:
+      - DYNAMIC
+      Strict-Transport-Security:
+      - max-age=15552000; includeSubDomains; preload
+      Cf-Ray:
+      - a66f8bb9af4f55b4-CVG
+      Alt-Svc:
+      - h3=":443"; ma=86400
+    body:
+      encoding: ASCII-8BIT
+      string: '{"id":"resp_abc123","access_programs":null,"created_at":1796772499.0,"error":null,"incomplete_details":{"reason":"max_output_tokens"},"instructions":null,"metadata":{},"model":"mistral-large-4-0","object":"response","output":[{"id":"rs_6bc12a68ecab44079e1c8cfaa22c22da","summary":[],"type":"reasoning","content":[{"text":"The
+        user wants a 500-word essay about the ocean. I need to write something engaging,","type":"reasoning_text"}],"encrypted_content":null,"status":"incomplete"}],"parallel_tool_calls":true,"temperature":0.7,"tool_choice":"auto","tools":[],"top_p":null,"background":false,"completed_at":null,"conversation":null,"max_output_tokens":20,"max_tool_calls":null,"moderation":null,"previous_response_id":null,"prompt":null,"prompt_cache_diagnostics":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"reasoning":{"context":null,"effort":"low","generate_summary":null,"mode":null,"summary":null},"safety_identifier":null,"service_tier":null,"status":"incomplete","text":{"format":{"type":"text"},"verbosity":null},"tool_usage":null,"top_logprobs":null,"truncation":"disabled","usage":{"input_tokens":25,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":20,"output_tokens_details":{"reasoning_tokens":19},"total_tokens":45},"user":null,"store":false}'
+  recorded_at: Tue, 08 Dec 2026 23:28:22 GMT
+recorded_with: VCR 6.4.1

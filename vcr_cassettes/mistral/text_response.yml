@@ -1,0 +1,77 @@
+---
+http_interactions:
+- request:
+    method: post
+    uri: https://api.mistral.ai/v1/responses
+    body:
+      encoding: UTF-8
+      string: '{"model":"mistral-large-4-0","input":[{"role":"user","content":[{"type":"input_text","text":"Hello"}]}],"store":false,"temperature":0.7,"instructions":"You
+        are a helpful assistant."}'
+    headers:
+      Authorization:
+      - "<PLACEHOLDER_AUTHORIZATION>"
+      User-Agent:
+      - Faraday v2.15.1
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Date:
+      - Tue, 08 Dec 2026 23:28:31 GMT
+      Content-Type:
+      - application/json
+      Transfer-Encoding:
+      - chunked
+      Connection:
+      - keep-alive
+      Mistral-Correlation-Id:
+      - 01a257fc-b00c-7304-a03e-9096d45690a5
+      X-Kong-Request-Id:
+      - 01a257fc-b00c-7304-a03e-9096d45690a5
+      X-Ratelimit-Limit-Tokens-Minute:
+      - '15000000'
+      X-Ratelimit-Remaining-Tokens-Minute:
+      - '14999287'
+      X-Ratelimit-Tokens-Query-Cost:
+      - '82'
+      X-Ratelimit-Limit-Req-Minute:
+      - '1000'
+      X-Ratelimit-Remaining-Req-Minute:
+      - '995'
+      X-Envoy-Upstream-Service-Time:
+      - '4223'
+      Server:
+      - cloudflare
+      Access-Control-Allow-Origin:
+      - "*"
+      X-Kong-Upstream-Latency:
+      - '4224'
+      X-Kong-Proxy-Latency:
+      - '12'
+      X-Content-Type-Options:
+      - nosniff
+      Cf-Cache-Status:
+      - DYNAMIC
+      Strict-Transport-Security:
+      - max-age=15552000; includeSubDomains; preload
+      Cf-Ray:
+      - a66f8bec7df5bebb-CVG
+      Alt-Svc:
+      - h3=":443"; ma=86400
+    body:
+      encoding: ASCII-8BIT
+      string: '{"id":"resp_abc123","access_programs":null,"created_at":1796772507.0,"error":null,"incomplete_details":null,"instructions":"You
+        are a helpful assistant.","metadata":{},"model":"mistral-large-4-0","object":"response","output":[{"id":"rs_3bc8f4b2f6474b59a5ddd14c5ed8e76a","summary":[],"type":"reasoning","content":[{"text":"The
+        user said \"Hello\". This is a simple greeting. I should respond in a friendly,
+        helpful manner. Since there''s no specific question or task, I''ll just greet
+        them back and ask how I can help them today.","type":"reasoning_text"}],"encrypted_content":null,"status":"completed"},{"id":"msg_abc123","content":[{"annotations":[],"text":"Hello!
+        How can I help you today?","type":"output_text","logprobs":null}],"role":"assistant","status":"completed","type":"message","phase":null}],"parallel_tool_calls":true,"temperature":0.7,"tool_choice":"auto","tools":[],"top_p":null,"background":false,"completed_at":1796772511.0,"conversation":null,"max_output_tokens":null,"max_tool_calls":null,"moderation":null,"previous_response_id":null,"prompt":null,"prompt_cache_diagnostics":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"reasoning":{"context":null,"effort":null,"generate_summary":null,"mode":null,"summary":null},"safety_identifier":null,"service_tier":null,"status":"completed","text":{"format":{"type":"text"},"verbosity":null},"tool_usage":null,"top_logprobs":null,"truncation":"disabled","usage":{"input_tokens":24,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":58,"output_tokens_details":{"reasoning_tokens":46},"total_tokens":82},"user":null,"store":false}'
+  recorded_at: Tue, 08 Dec 2026 23:28:31 GMT
+recorded_with: VCR 6.4.1
