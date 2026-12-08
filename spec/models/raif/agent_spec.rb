@@ -6,6 +6,7 @@
 #
 #  id                     :bigint           not null, primary key
 #  available_model_tools  :jsonb            not null
+#  canceled_at            :datetime
 #  completed_at           :datetime
 #  conversation_history   :jsonb            not null
 #  creator_type           :string           not null
@@ -15,7 +16,10 @@
 #  iteration_count        :integer          default(0), not null
 #  llm_model_key          :string           not null
 #  max_iterations         :integer          default(10), not null
+#  redacted_at            :datetime
 #  requested_language_key :string
+#  run_mode               :string
+#  run_token              :string
 #  run_with               :jsonb
 #  source_type            :string
 #  started_at             :datetime

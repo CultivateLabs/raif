@@ -13,6 +13,7 @@
 #  prompt                 :text
 #  prompt_studio_run      :boolean          default(FALSE), not null
 #  raw_response           :text
+#  redacted_at            :datetime
 #  requested_language_key :string
 #  response_format        :integer          default("text"), not null
 #  run_with               :jsonb

@@ -1,0 +1,69 @@
+# Starts CI for a pull request when a repository member comments `/ci` on it, for
+# example when a push did not start a pull_request run. It dispatches ci.yml on the
+# PR's head branch, so the run tests the head commit, not the merge preview.
+#
+# The comment gets 👀 when CI is dispatched, 👎 when it comes from a non-member, and
+# 😕 when CI cannot be dispatched (a fork PR, or a closed one).
+#
+# issue_comment runs this file from the default branch, so `/ci` works only once this
+# file is on main.
+name: CI Command
+run-name: "CI command (#${{ github.event.issue.number }})"
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: github.event.issue.pull_request && github.event.comment.body == '/ci'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # workflow_dispatch is one of the events GITHUB_TOKEN may start.
+      actions: write
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Dispatch CI on the PR's head branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          ASSOCIATION: ${{ github.event.comment.author_association }}
+        run: |
+          set -uo pipefail
+
+          # A reaction is only a signal, so a failure to add one never fails the command.
+          react() {
+            gh api -X POST "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content="$1" >/dev/null \
+              || echo "::warning::Could not add the $1 reaction to the comment."
+          }
+
+          # The repository is public: anyone can comment, and the run spends this repo's runner minutes.
+          if [[ "$ASSOCIATION" != "OWNER" && "$ASSOCIATION" != "MEMBER" && "$ASSOCIATION" != "COLLABORATOR" ]]; then
+            echo "Ignoring /ci from a non-member (association: $ASSOCIATION)."
+            react -1
+            exit 0
+          fi
+
+          pr="$(gh pr view "$PR_NUMBER" -R "$REPO" --json headRefName,isCrossRepository,state)" || { react confused; exit 1; }
+          head_ref="$(jq -r .headRefName <<<"$pr")"
+
+          # A fork's branch is not in this repository, so ci.yml cannot be dispatched on it.
+          if [[ "$(jq -r .isCrossRepository <<<"$pr")" == "true" || "$(jq -r .state <<<"$pr")" != "OPEN" ]]; then
+            echo "::error::PR #${PR_NUMBER} is closed or comes from a fork; /ci runs only on open PRs from this repository."
+            react confused
+            exit 1
+          fi
+
+          if gh workflow run ci.yml -R "$REPO" --ref "$head_ref" -f pr_number="$PR_NUMBER"; then
+            echo "Dispatched CI on ${head_ref} for PR #${PR_NUMBER}."
+            react eyes
+          else
+            react confused
+            exit 1
+          fi
