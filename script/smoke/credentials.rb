@@ -42,6 +42,11 @@ module Smoke
         Raif.config.x_ai_api_key = ENV["XAI_API_KEY"].presence || ENV["X_AI_API_KEY"]
       end
 
+      if ENV["MISTRAL_API_KEY"].present?
+        Raif.config.mistral_models_enabled = true
+        Raif.config.mistral_api_key = ENV["MISTRAL_API_KEY"]
+      end
+
       # Avoid metadata service timeouts in local environments that do not expose IMDS.
       ENV["AWS_EC2_METADATA_DISABLED"] ||= "true"
       Raif.config.bedrock_models_enabled = true
@@ -63,6 +68,8 @@ module Smoke
         ENV["GOOGLE_AI_API_KEY"].blank? && ENV["GOOGLE_API_KEY"].blank?
       when "x_ai"
         ENV["XAI_API_KEY"].blank? && ENV["X_AI_API_KEY"].blank?
+      when "mistral"
+        ENV["MISTRAL_API_KEY"].blank?
       else
         false
       end
@@ -82,6 +89,8 @@ module Smoke
         "Set GOOGLE_AI_API_KEY (or GOOGLE_API_KEY)."
       when "x_ai"
         "Set XAI_API_KEY (or X_AI_API_KEY)."
+      when "mistral"
+        "Set MISTRAL_API_KEY."
       else
         "Configure credentials for this provider."
       end

@@ -25,7 +25,8 @@ module Smoke
       "open_ai_responses" => ->(key) { key.start_with?("open_ai_responses_") },
       "open_router" => ->(key) { key.start_with?("open_router_") },
       "google" => ->(key) { key.start_with?("google_") },
-      "x_ai" => ->(key) { key.start_with?("x_ai_") }
+      "x_ai" => ->(key) { key.start_with?("x_ai_") },
+      "mistral" => ->(key) { key.start_with?("mistral_") }
     }.freeze
 
     EMBEDDINGS_SELECTOR = "embeddings"
