@@ -20,9 +20,10 @@ VCR_OPEN_ROUTER_GENERATION_ID = /(?:(?<!\w)|(?<=\\[nrtbf]))gen-(?:\d{6,}|abc123)
 VCR_OPENAI_PROJECT_ID = /proj_\w+/
 
 # Hyphenated tool call ids: call-<uuid>, sometimes with a -<n> suffix. before_record replaces the
-# whole id with call-abc123, and spec/vcr_cassettes_spec.rb fails on any match. Requiring a full
-# UUID leaves hyphenated prose such as "call-me-maybe" in request bodies intact.
-VCR_HYPHENATED_CALL_ID = /call-\h{8}-\h{4}-\h{4}-\h{4}-\h{12}(?:-\d+)?/
+# whole id with call-abc123, and spec/vcr_cassettes_spec.rb fails on any match. Matching only a
+# standalone id leaves text such as "call-me-maybe" or "recall-<uuid>" in request bodies intact so
+# they still replay. The lookbehind lets a JSON escape such as \n precede an id.
+VCR_HYPHENATED_CALL_ID = /(?:(?<![\w-])|(?<=\\[nrtbf]))call-\h{8}-\h{4}-\h{4}-\h{4}-\h{12}(?:-\d+)?(?![\w-])/
 
 VCR.configure do |config|
   config.cassette_library_dir = "vcr_cassettes"
