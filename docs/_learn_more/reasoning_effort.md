@@ -15,7 +15,7 @@ When nothing sets a level, Raif sends no reasoning field, so the provider's defa
 
 ## Supported models
 
-The manifest declares the levels each model accepts, as `reasoning_effort_levels`. So far only Google's Gemini 4 models declare levels, from [Google's thinking guide](https://aistudio.google.com/docs/thinking), checked 2026-12-02:
+The manifest declares the levels each model accepts, as `reasoning_effort_levels`. Google's Gemini 4 models declare levels from [Google's thinking guide](https://aistudio.google.com/docs/thinking), checked 2026-12-02:
 
 | Model key | Levels | Google's default |
 |-----------|--------|------------------|
@@ -24,9 +24,20 @@ The manifest declares the levels each model accepts, as `reasoning_effort_levels
 | `google_gemini_4_neon` | `:low`, `:medium`, `:high`, `:xhigh` | high |
 | `google_gemini_4_hydrogen` | `:low`, `:medium`, `:high`, `:xhigh` | high |
 
-Raif sends the level as `generationConfig.thinkingConfig.thinkingLevel`. Other models, including the OpenRouter Gemini keys, declare no levels and accept none. `Raif::Llm#reasoning_effort_levels` and `#accepts_reasoning_effort?(level)` tell you what a model accepts.
+Raif sends the level as `generationConfig.thinkingConfig.thinkingLevel`.
 
-A model registered with `Raif.register_llm` can declare levels in `capabilities: { reasoning_effort_levels: [...] }`, but only on an adapter that sends them (`Raif::Llms::Google` today). Registration raises otherwise, so a completion never records a level its request did not carry.
+The native Mistral models declare levels from Mistral's model pages, checked 2026-12-08:
+
+| Model key | Levels | Mistral's default |
+|-----------|--------|-------------------|
+| `mistral_large_4` | `:low`, `:medium`, `:high` | high |
+| `mistral_small_4` | `:none`, `:high` | not stated |
+
+Raif sends the level as `reasoning.effort`.
+
+Other models, including the OpenRouter Gemini and Mistral keys, declare no levels and accept none. `Raif::Llm#reasoning_effort_levels` and `#accepts_reasoning_effort?(level)` tell you what a model accepts.
+
+A model registered with `Raif.register_llm` can declare levels in `capabilities: { reasoning_effort_levels: [...] }`, but only on an adapter that sends them (`Raif::Llms::Google` or `Raif::Llms::Mistral`). Registration raises otherwise, so a completion never records a level its request did not carry.
 
 ## Setting a level
 

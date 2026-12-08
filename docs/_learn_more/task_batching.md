@@ -21,6 +21,7 @@ Anthropic, OpenAI, Google, and xAI expose a Batch API: you submit a JSONL of req
 | xAI          | Yes (Batch API) | 20% |
 | Bedrock      | No | – |
 | OpenRouter   | No | – |
+| Mistral      | No | – |
 
 Batch support can also vary per model within a provider. xAI batches can take about an hour to finish.
 
