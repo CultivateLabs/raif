@@ -34,6 +34,13 @@ module Raif
       "responses" => "open_ai_responses_"
     }.freeze
 
+    # The provider whose Raif.config.<provider>_models_enabled switch registers
+    # each adapter's default LLMs at boot (lib/raif/engine.rb).
+    ADAPTER_PROVIDERS = PROVIDER_ADAPTERS.invert
+      .merge(OPEN_AI_ENDPOINT_ADAPTERS.values.to_h { |adapter| [adapter, "open_ai"] })
+      .merge(BEDROCK_ADAPTERS.values.to_h { |adapter| [adapter, "bedrock"] })
+      .freeze
+
     ADAPTER_ORDER = [
       "Raif::Llms::OpenAiCompletions",
       "Raif::Llms::OpenAiResponses",

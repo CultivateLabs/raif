@@ -53,15 +53,7 @@ module Raif
     end
 
     config.after_initialize do
-      next unless Raif.config.open_ai_models_enabled
-
-      Raif.default_llms[Raif::Llms::OpenAiCompletions].each do |llm_config|
-        Raif.register_llm(Raif::Llms::OpenAiCompletions, **llm_config)
-      end
-
-      Raif.default_llms[Raif::Llms::OpenAiResponses].each do |llm_config|
-        Raif.register_llm(Raif::Llms::OpenAiResponses, **llm_config)
-      end
+      Raif.register_default_llms!
     end
 
     config.after_initialize do
@@ -69,50 +61,6 @@ module Raif
 
       Raif.default_embedding_models[Raif::EmbeddingModels::OpenAi].each do |embedding_model_config|
         Raif.register_embedding_model(Raif::EmbeddingModels::OpenAi, **embedding_model_config)
-      end
-    end
-
-    config.after_initialize do
-      next unless Raif.config.anthropic_models_enabled
-
-      Raif.default_llms[Raif::Llms::Anthropic].each do |llm_config|
-        Raif.register_llm(Raif::Llms::Anthropic, **llm_config)
-      end
-    end
-
-    config.after_initialize do
-      next unless Raif.config.bedrock_models_enabled
-
-      require "aws-sdk-bedrockruntime"
-
-      [Raif::Llms::Bedrock, Raif::Llms::BedrockMantle].each do |adapter|
-        Raif.default_llms.fetch(adapter, []).each do |llm_config|
-          Raif.register_llm(adapter, **llm_config)
-        end
-      end
-    end
-
-    config.after_initialize do
-      next unless Raif.config.open_router_models_enabled
-
-      Raif.default_llms[Raif::Llms::OpenRouter].each do |llm_config|
-        Raif.register_llm(Raif::Llms::OpenRouter, **llm_config)
-      end
-    end
-
-    config.after_initialize do
-      next unless Raif.config.x_ai_models_enabled
-
-      Raif.default_llms[Raif::Llms::XAi].each do |llm_config|
-        Raif.register_llm(Raif::Llms::XAi, **llm_config)
-      end
-    end
-
-    config.after_initialize do
-      next unless Raif.config.google_models_enabled
-
-      Raif.default_llms[Raif::Llms::Google].each do |llm_config|
-        Raif.register_llm(Raif::Llms::Google, **llm_config)
       end
     end
 

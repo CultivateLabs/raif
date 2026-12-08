@@ -5,6 +5,24 @@ module Raif
     @llm_registry ||= {}
   end
 
+  # Registers each provider's default LLMs, in Raif::ModelManifest::ADAPTER_ORDER,
+  # when Raif.config.<provider>_models_enabled is true. The engine calls it at boot.
+  # A new provider needs a manifest file, its adapter in Raif::ModelManifest, and
+  # its config switch; nothing in the engine.
+  def self.register_default_llms!
+    require "aws-sdk-bedrockruntime" if Raif.config.bedrock_models_enabled
+
+    Raif::ModelManifest::ADAPTER_ORDER.each do |adapter_name|
+      provider = Raif::ModelManifest::ADAPTER_PROVIDERS.fetch(adapter_name)
+      next unless Raif.config.public_send("#{provider}_models_enabled")
+
+      adapter = adapter_name.constantize
+      Raif.default_llms.fetch(adapter, []).each do |llm_config|
+        Raif.register_llm(adapter, **llm_config)
+      end
+    end
+  end
+
   def self.register_llm(llm_class, llm_config)
     llm = llm_class.new(**llm_config)
 
