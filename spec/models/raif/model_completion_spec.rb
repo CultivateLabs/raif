@@ -17,6 +17,7 @@
 #  failure_response_body          :text
 #  failure_response_status        :integer
 #  llm_model_key                  :string           not null
+#  long_decode_hops               :integer
 #  max_completion_tokens          :integer
 #  messages                       :jsonb            not null
 #  model_api_name                 :string           not null
@@ -328,6 +329,41 @@ RSpec.describe Raif::ModelCompletion, type: :model do
 
           model_completion.save(validate: false)
           expect(model_completion.prompt_token_cost).to eq(expected_cost)
+        end
+      end
+
+      context "with long decode" do
+        include ActiveSupport::Testing::TimeHelpers
+
+        around { |example| travel_to(Time.zone.local(2026, 11, 15, 12)) { example.run } }
+
+        let(:config) { Raif.llm_config(:google_gemini_4_carbon) }
+        let(:input_rate) { config[:input_token_cost] }
+        let(:cache_read_rate) { config[:pricing][:cache_read_per_million] / 1_000_000.0 }
+        let(:attributes) do
+          {
+            llm_model_key: "google_gemini_4_carbon",
+            model_api_name: "gemini-4-carbon",
+            retry_count: 1,
+            prompt_tokens: 1_000,
+            cache_read_input_tokens: 400,
+            completion_tokens: 100
+          }
+        end
+
+        it "skips the retry multiplier for a long decode completion" do
+          model_completion = described_class.new(attributes.merge(request_settings: { "long_decode" => true }))
+          model_completion.save(validate: false)
+
+          expect(model_completion.prompt_token_cost).to be_within(1e-12).of((600 * input_rate) + (400 * cache_read_rate))
+          expect(model_completion.output_token_cost).to be_within(1e-12).of(100 * config[:output_token_cost])
+        end
+
+        it "keeps the retry multiplier without long decode" do
+          model_completion = described_class.new(attributes)
+          model_completion.save(validate: false)
+
+          expect(model_completion.prompt_token_cost).to be_within(1e-12).of(((600 * input_rate) + (400 * cache_read_rate)) * 2)
         end
       end
 
@@ -959,6 +995,44 @@ RSpec.describe Raif::ModelCompletion, type: :model do
 
       expect(model_completion.request_settings).to eq({ "open_router_data_collection" => "allow" })
       expect(model_completion.open_router_data_collection).to eq("allow")
+    end
+
+    it "accepts long_decode in request_settings" do
+      model_completion.request_settings = { "long_decode" => true }
+
+      model_completion.valid?
+      expect(model_completion.errors[:request_settings]).to be_empty
+      expect(model_completion.long_decode?).to be(true)
+    end
+
+    it "rejects a non-boolean long_decode" do
+      model_completion.request_settings = { "long_decode" => "yes" }
+
+      model_completion.valid?
+      expect(model_completion.errors[:request_settings].join).to include("long_decode must be true or false")
+    end
+
+    it "keeps long_decode_hops out of request_settings" do
+      model_completion.request_settings = { "long_decode_hops" => 2 }
+
+      model_completion.valid?
+      expect(model_completion.errors[:request_settings].join).to include("long_decode_hops")
+    end
+
+    it "rejects a long_decode_hops that is not a positive integer" do
+      [0, -1].each do |hops|
+        model_completion.long_decode_hops = hops
+
+        model_completion.valid?
+        expect(model_completion.errors[:long_decode_hops]).to be_present
+      end
+    end
+
+    it "stores long_decode_hops in its own column" do
+      model_completion.long_decode_hops = 3
+
+      expect(model_completion.long_decode_hops).to eq(3)
+      expect(model_completion.request_settings).to eq({})
     end
 
     it "records open_router_zdr" do

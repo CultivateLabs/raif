@@ -97,9 +97,10 @@ module Raif
     end
 
     # Attaches an existing Raif::Task to this batch as a pending child
-    # completion. The task is persisted if not already, then routed through
-    # Raif::Task#prepare_for_batch! to populate prompts and build the pending
-    # Raif::ModelCompletion.
+    # completion through Raif::Task#prepare_for_batch!, which saves the task if
+    # it is unsaved, populates its prompts, and builds the pending
+    # Raif::ModelCompletion. A task with no llm_model_key takes this batch's;
+    # one with a different key raises ArgumentError.
     #
     # Pair with Raif::Llm#create_batch when the producer constructs tasks
     # outside of the batch (composing them in a loop, in a service object,
@@ -111,7 +112,6 @@ module Raif
     #   defaults to "raif_task_<task.id>".
     # @return [Raif::Task] the same task, now attached to this batch.
     def add_task(task, batch_custom_id: nil)
-      task.save! if task.new_record?
       task.prepare_for_batch!(batch: self, batch_custom_id: batch_custom_id)
       task
     end

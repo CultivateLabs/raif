@@ -54,6 +54,8 @@ batch.submit!
 
 `batch.add_task(task, batch_custom_id: ...)` saves the task if it isn't already and routes it through `Raif::Task#prepare_for_batch!` to build the pending `Raif::ModelCompletion` attached to the batch. No LLM request is made until `batch.submit!`.
 
+The tasks above have no `llm_model_key`, so each takes the batch's (`anthropic_claude_4_6_sonnet`), not `Raif.config.default_llm_model_key`. A task class that [overrides `default_llm_model_key`](../key_raif_concepts/tasks#overriding-the-llm-model) keeps its own model. A task whose `llm_model_key` differs from the batch's raises `ArgumentError`, because its completion would be built for one model and submitted through another. If attaching a task raises, nothing it saved is kept, so no task is left without a completion. Inside a transaction of your own, retry with a new task object rather than the one that failed.
+
 A few details worth knowing:
 
 - **`batch_custom_id`** must be unique within a single batch. It's the identifier the provider echoes back on each per-entry result so Raif can match it to the right child completion. Raif enforces a unique partial index on `(raif_model_completion_batch_id, batch_custom_id)`. Defaults to `"raif_task_<task.id>"` if you don't pass one explicitly – pass your own when the task ID alone isn't meaningful for debugging.

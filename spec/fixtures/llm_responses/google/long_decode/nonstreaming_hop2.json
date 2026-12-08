@@ -1,0 +1,36 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": " harbor spruce ember pebble\n5800 amber lantern willow island timber fjord"
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 102413,
+    "candidatesTokenCount": 3835,
+    "totalTokenCount": 106248,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 102413
+      }
+    ],
+    "candidatesTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 3835
+      }
+    ],
+    "serviceTier": "standard"
+  },
+  "modelVersion": "gemini-4-carbon",
+  "responseId": "RESPONSE_ID"
+}

@@ -17,6 +17,7 @@
 #  failure_response_body          :text
 #  failure_response_status        :integer
 #  llm_model_key                  :string           not null
+#  long_decode_hops               :integer
 #  max_completion_tokens          :integer
 #  messages                       :jsonb            not null
 #  model_api_name                 :string           not null
@@ -89,6 +90,7 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   #   open_router_zdr              Raif::Llms::OpenRouter `provider.zdr`
   #   reasoning_effort             Raif::Llms::Google `generationConfig.thinkingConfig.thinkingLevel`
   #   stop_sequences               Raif::Llms::Anthropic `stop_sequences`, Raif::Llms::Google `stopSequences`
+  #   long_decode                  Raif::Llms::Google: continue the response across hops (opt-in)
   #
   # The prompt caching and parallel tool call flags below stay request-scoped.
   # Persisting Anthropic's would start sending `cache_control` on batched
@@ -103,6 +105,7 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
     open_router_zdr
     reasoning_effort
     stop_sequences
+    long_decode
   ].freeze
 
   # Request-scoped (not persisted): when true, the provider request permits the
@@ -111,6 +114,11 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   # (including nil, the default for an instance built outside Raif::Llm#chat)
   # is treated as false (single call).
   attr_accessor :allow_parallel_tool_calls
+
+  # Request-scoped (not persisted): the hop loop's state for a long decode
+  # completion (Raif::Concerns::Llms::Google::LongDecodeState). It lives across
+  # retries inside one Raif::Llm#chat call so a retry resumes from the last kept hop.
+  attr_accessor :long_decode_state
 
   boolean_timestamp :started_at
   boolean_timestamp :completed_at
@@ -133,6 +141,7 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
 
   validates :llm_model_key, presence: true, inclusion: { in: ->{ Raif.available_llm_keys.map(&:to_s) } }
   validates :model_api_name, presence: true
+  validates :long_decode_hops, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validate :request_settings_keys_are_declared
   validate :request_settings_values_are_valid
 
@@ -194,6 +203,10 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
 
   def stop_sequences=(value)
     write_request_setting("stop_sequences", value.presence)
+  end
+
+  def long_decode?
+    request_settings["long_decode"] == true
   end
 
   # Raw provider-reported finish/stop reasons that indicate the response was cut off
@@ -278,8 +291,9 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
 
   def calculate_costs
     # Each retry resends the same prompt, so the provider charges input tokens
-    # for every attempt. Factor in retry_count to reflect actual billing.
-    total_attempts = (retry_count || 0) + 1
+    # for every attempt. Factor in retry_count to reflect actual billing. A long
+    # decode completion's token columns already sum every billed attempt.
+    total_attempts = long_decode? ? 1 : (retry_count || 0) + 1
     rates = token_rates
 
     if prompt_tokens.present? && rates[:input].present?
@@ -375,7 +389,7 @@ private
   end
 
   def request_settings_values_are_valid
-    %w[open_ai_store_responses open_router_zdr].each do |key|
+    %w[open_ai_store_responses open_router_zdr long_decode].each do |key|
       value = request_settings[key]
       next if value.nil? || [true, false].include?(value)
 

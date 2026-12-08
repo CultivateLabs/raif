@@ -187,4 +187,44 @@ RSpec.describe Raif::StreamingResponses::Google, type: :model do
       expect(accumulated_grounding_metadata["groundingChunks"].size).to eq(2)
     end
   end
+
+  describe "continuation tokens" do
+    def token_chunk(text:, token:, candidates_tokens:, finish_reason: nil)
+      candidate = { "content" => { "parts" => [{ "text" => text }] }, "continuationToken" => token }
+      candidate["finishReason"] = finish_reason if finish_reason
+      {
+        "candidates" => [candidate],
+        "usageMetadata" => { "promptTokenCount" => 10, "candidatesTokenCount" => candidates_tokens, "totalTokenCount" => 10 + candidates_tokens }
+      }
+    end
+
+    it "has no checkpoint before the first token" do
+      streaming_response.process_streaming_event(nil, streamed_chunk(text: "Hello"))
+
+      expect(streaming_response.checkpoint_usage).to be_nil
+    end
+
+    it "treats a chunk with a token and no finish reason as a checkpoint" do
+      delta, finish_reason = streaming_response.process_streaming_event(nil, token_chunk(text: "abc", token: "CP_1", candidates_tokens: 32_771))
+      streaming_response.process_streaming_event(nil, streamed_chunk(text: "def"))
+
+      expect([delta, finish_reason]).to eq(["abc", nil])
+      expect(streaming_response.checkpoint_usage).to include("candidatesTokenCount" => 32_771)
+      expect(streaming_response.current_response_json.dig("candidates", 0, "content", "parts")).to eq([{ "text" => "abcdef" }])
+      expect(streaming_response.current_response_json.dig("candidates", 0)).not_to have_key("continuationToken")
+    end
+
+    it "mirrors the hop-ending token into the response JSON" do
+      streaming_response.process_streaming_event(nil, token_chunk(text: "abc", token: "CP_1", candidates_tokens: 32_771))
+      streaming_response.process_streaming_event(
+        nil,
+        token_chunk(text: "", token: "HOP_1", candidates_tokens: 65_536, finish_reason: "CONTINUATION")
+      )
+
+      candidate = streaming_response.current_response_json.dig("candidates", 0)
+      expect(candidate["finishReason"]).to eq("CONTINUATION")
+      expect(candidate["continuationToken"]).to eq("HOP_1")
+      expect(streaming_response.checkpoint_usage).to include("candidatesTokenCount" => 32_771)
+    end
+  end
 end

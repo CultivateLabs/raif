@@ -16,14 +16,14 @@ workflows:
     '.github/workflows/claude-code-review.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'anthropics/claude-code-action@v1.0.290'
+        - 'anthropics/claude-code-action@v1.0.291'
     '.github/workflows/claude.yml':
         - 'actions/checkout@v7.0.1'
-        - 'anthropics/claude-code-action@v1.0.290'
+        - 'anthropics/claude-code-action@v1.0.291'
     '.github/workflows/model-manifest-check.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'anthropics/claude-code-action@v1.0.290'
+        - 'anthropics/claude-code-action@v1.0.291'
     '.github/workflows/pr-events.yml': []
     '.github/workflows/pr-state.yml':
         - 'actions/checkout@v7.0.1'
@@ -60,9 +60,9 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
-    'anthropics/claude-code-action@v1.0.290':
-        ref: 'v1.0.290'
-        commit: 'sha1-4411a9e9b0283becf4b924f7bce360fd7756c78c'
+    'anthropics/claude-code-action@v1.0.291':
+        ref: 'v1.0.291'
+        commit: 'sha1-b316733c35db57a22f891345e735bf74e2ed4ac8'
         owner_id: 76263028
         repo_id: 986421638
         uses:
