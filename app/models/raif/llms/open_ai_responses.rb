@@ -98,9 +98,8 @@ private
       store: model_completion.open_ai_store_responses,
     }
 
-    if supports_temperature?
-      parameters[:temperature] = model_completion.temperature.to_f
-    end
+    temperature = request_temperature(model_completion)
+    parameters[:temperature] = temperature unless temperature.nil?
 
     parameters[:stream] = true if model_completion.stream_response?
 

@@ -133,6 +133,33 @@ end
 
 When enabled, Raif will set `cache_control: { type: "ephemeral" }` on the Anthropic request and add a `cache_point` to the system prompt and last message on Bedrock requests. Cached vs. fresh input tokens are tracked on `Raif::ModelCompletion` (as `cache_read_input_tokens` and `cache_creation_input_tokens`) and cost estimates in the admin account for the provider's cached-token pricing.
 
+# Temperature
+
+Raif sends a temperature only when something sets one. It uses the first value that is set, in this order, for tasks, conversations, agents, and direct `chat` calls alike:
+
+1. A per-call `temperature:` passed to `Raif::Llm#chat`.
+2. A task's `llm_temperature`.
+3. A custom model registration's `temperature:` (see [Adding LLM Models](#adding-llm-models)).
+4. `Raif.config.default_llm_temperature`, which defaults to `nil` and can also be set with `ENV["RAIF_DEFAULT_LLM_TEMPERATURE"]`.
+
+When none is set, the request leaves the field out and the provider applies its own default. A model whose registration says it does not accept a temperature never receives one.
+
+```ruby
+Raif.configure do |config|
+  config.default_llm_temperature = 0.7 # every request that sets no temperature of its own
+end
+
+class Raif::Tasks::DocumentSummarization < Raif::ApplicationTask
+  llm_temperature 0.2 # this task only
+end
+
+class Raif::Tasks::FreeformDraft < Raif::Tasks::DocumentSummarization
+  llm_temperature nil # clears the inherited 0.2, so the steps after it apply
+end
+
+Raif.llm(:anthropic_claude_4_6_sonnet).chat(message: "Hello", temperature: 0.0) # this call only
+```
+
 # Long Decode
 
 Gemini 4 models on Google's API (`google_gemini_4_neon`, `google_gemini_4_hydrogen`, `google_gemini_4_carbon`, `google_gemini_4_argon`) produce a long response in hops. A hop holds up to 65,536 output tokens when streamed, and 32,768 for a non-streaming request to Carbon or Argon. A hop that ends with the finish reason `CONTINUATION` returns a continuation token, and sending the same request again with that token continues the response.

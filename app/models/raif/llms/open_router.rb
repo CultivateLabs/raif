@@ -7,7 +7,7 @@ class Raif::Llms::OpenRouter < Raif::Llm
   include Raif::Concerns::Llms::OpenAi::JsonSchemaValidation
 
   def perform_model_completion!(model_completion, &block)
-    model_completion.temperature ||= default_temperature if supports_temperature?
+    model_completion.temperature ||= fallback_temperature if supports_temperature?
 
     parameters = build_request_parameters(model_completion)
     response = connection.post("chat/completions") do |req|
@@ -90,9 +90,8 @@ private
     # unsupported on their OpenRouter endpoints. Since schema'd JSON requests
     # send provider.require_parameters: true, including temperature for those
     # models matches zero endpoints and the request 404s.
-    if supports_temperature?
-      params[:temperature] = model_completion.temperature.to_f
-    end
+    temperature = request_temperature(model_completion)
+    params[:temperature] = temperature unless temperature.nil?
 
     params[:max_tokens] = model_completion.max_completion_tokens || default_max_completion_tokens
 

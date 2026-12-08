@@ -173,10 +173,7 @@ RSpec.describe Raif::Llms::XAi, "batch inference" do
       expect(batch.request_counts).to include("total" => 2, "pending" => 2)
     end
 
-    it "sends and saves the model default for a completion saved without a temperature" do
-      # e.g. built while the model did not accept a temperature, submitted after it started to
-      task1.raif_model_completion.update_column(:temperature, nil)
-
+    def submitted_temperatures
       stub_request(:post, "#{base_url}/files").to_return(
         status: 200,
         headers: { "Content-Type" => "application/json" },
@@ -194,10 +191,27 @@ RSpec.describe Raif::Llms::XAi, "batch inference" do
         sig.uri.to_s.end_with?("/files") && sig.method == :post
       end
       jsonl = files_signature.body.to_s[/Content-Disposition: form-data; name="file".*?\r\n\r\n(.+?)\r\n--/m, 1].to_s.strip
-      temperatures = jsonl.lines.to_h { |line| JSON.parse(line).values_at("custom_id", "body").then { |id, body| [id, body["temperature"]] } }
+      jsonl.lines.to_h do |line|
+        JSON.parse(line).values_at("custom_id", "body").then { |id, body| [id, body.fetch("temperature", :omitted)] }
+      end
+    end
 
-      expect(temperatures).to eq("task_a" => llm.default_temperature, "task_b" => 0.5)
-      expect(task1.raif_model_completion.reload.temperature).to eq(llm.default_temperature)
+    it "leaves the temperature out for a completion that has none, and sends an explicit 0.0" do
+      task1.raif_model_completion.update_column(:temperature, nil)
+      task2.raif_model_completion.update_column(:temperature, 0.0)
+
+      expect(submitted_temperatures).to eq("task_a" => :omitted, "task_b" => 0.0)
+      expect(task1.raif_model_completion.reload.temperature).to be_nil
+      expect(task2.raif_model_completion.reload.temperature).to eq(0.0)
+    end
+
+    it "sends and saves the config default for a completion saved without a temperature" do
+      # e.g. built while the model did not accept a temperature, submitted after it started to
+      task1.raif_model_completion.update_column(:temperature, nil)
+      allow(Raif.config).to receive(:default_llm_temperature).and_return(0.3)
+
+      expect(submitted_temperatures).to eq("task_a" => 0.3, "task_b" => 0.5)
+      expect(task1.raif_model_completion.reload.temperature).to eq(0.3)
     end
 
     it "raises without uploading or creating if the batch was already submitted" do

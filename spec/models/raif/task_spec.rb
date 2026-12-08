@@ -293,7 +293,7 @@ RSpec.describe Raif::Task, type: :model do
 
         expect(task.raif_model_completion).to be_persisted
         expect(task.raif_model_completion.source).to eq(task)
-        expect(task.raif_model_completion.temperature).to eq(0.7) # Raif::TestHtmlTask doesn't set a temperature, so it inherits the default
+        expect(task.raif_model_completion.temperature).to be_nil # Raif::TestHtmlTask sets no temperature, and neither does its model or the config
         expect(task.raif_model_completion.raw_response).to eq("<p>Why is a pirate's favorite letter 'R'?</p><p>Because, if you think about it, <strong style='color: red;'>'R'</strong> is the only letter that makes sense.</p>") # rubocop:disable Layout/LineLength
       end
     end
