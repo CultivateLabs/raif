@@ -74,7 +74,7 @@ Model definitions live in `lib/raif/model_manifest/definitions/*.rb`, a constrai
 ### Testing Patterns
 - Uses RSpec with FactoryBot
 - VCR for recording LLM API interactions
-- Cassettes are committed to a public repo: scrub keys, ids, and client IP addresses with filters or `before_record` hooks in `spec/setup/vcr.rb`. `spec/vcr_cassettes_spec.rb` fails if a cassette contains a client IP header or a public IP address.
+- Cassettes are committed to a public repo: scrub keys, ids, and client IP addresses with filters or `before_record` hooks in `spec/setup/vcr.rb`. `spec/vcr_cassettes_spec.rb` fails if a cassette contains a client IP header or a public IP address, except strings reviewed as not addresses (such as four-part versions) and listed per cassette in `non_address_dotted_quads`, which are exempt in that cassette's response bodies only.
 - Test helpers: `stubbed_llm`, `stub_raif_task`, `stub_raif_conversation`, `stub_raif_agent`
 - Shortcut: `FB = FactoryBot`
 

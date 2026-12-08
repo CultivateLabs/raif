@@ -57,7 +57,7 @@ http_interactions:
     body:
       encoding: UTF-8
       string: |+
-        data: {"id":"gen-abc123","object":"chat.completion.chunk","created":1796334552,"model":"meta-llama/llama-3.3-70b-instruct","provider":"CoreWeave","choices":[{"index":0,"delta":{"content":null,"role":"assistant","tool_calls":[{"index":0,"id":"call-ae7dee0d-f5bd-45a2-bf41-93f60cc12b23","type":"function","function":{"name":"fetch_url","arguments":""}}]},"finish_reason":null,"native_finish_reason":null}]}
+        data: {"id":"gen-abc123","object":"chat.completion.chunk","created":1796334552,"model":"meta-llama/llama-3.3-70b-instruct","provider":"CoreWeave","choices":[{"index":0,"delta":{"content":null,"role":"assistant","tool_calls":[{"index":0,"id":"call-abc123","type":"function","function":{"name":"fetch_url","arguments":""}}]},"finish_reason":null,"native_finish_reason":null}]}
 
         data: {"id":"gen-abc123","object":"chat.completion.chunk","created":1796334552,"model":"meta-llama/llama-3.3-70b-instruct","provider":"CoreWeave","choices":[{"index":0,"delta":{"content":null,"role":"assistant","tool_calls":[{"index":0,"function":{"arguments":"{\"url\": \"https://www.wsj.com\"}"}}]},"finish_reason":null,"native_finish_reason":null}]}
 

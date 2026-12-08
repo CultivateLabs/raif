@@ -297,7 +297,7 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
             "role" => "assistant",
             "content" => nil,
             "tool_calls" => [{
-              "id" => "call-ae7dee0d-f5bd-45a2-bf41-93f60cc12b23",
+              "id" => "call-abc123",
               "type" => "function",
               "function" => { "name" => "fetch_url", "arguments" => "{\"url\": \"https://www.wsj.com\"}" }
             }],
@@ -306,7 +306,7 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
         }])
 
         expect(model_completion.response_tool_calls).to eq([{
-          "provider_tool_call_id" => "call-ae7dee0d-f5bd-45a2-bf41-93f60cc12b23",
+          "provider_tool_call_id" => "call-abc123",
           "name" => "fetch_url",
           "arguments" => { "url" => "https://www.wsj.com" }
         }])
