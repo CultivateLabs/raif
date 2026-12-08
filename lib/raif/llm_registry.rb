@@ -5,10 +5,8 @@ module Raif
     @llm_registry ||= {}
   end
 
-  # Registers each provider's default LLMs, in Raif::ModelManifest::ADAPTER_ORDER,
-  # when Raif.config.<provider>_models_enabled is true. The engine calls it at boot.
-  # A new provider needs a manifest file, its adapter in Raif::ModelManifest, and
-  # its config switch; nothing in the engine.
+  # Registration order follows Raif::ModelManifest::ADAPTER_ORDER, so the registry
+  # keeps the same key order whichever providers are enabled.
   def self.register_default_llms!
     require "aws-sdk-bedrockruntime" if Raif.config.bedrock_models_enabled
 

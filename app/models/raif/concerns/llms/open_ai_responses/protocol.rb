@@ -64,7 +64,6 @@ private
 
     citations = []
 
-    # Look through output messages for citations in annotations
     output_messages = resp["output"].select{|output_item| output_item["type"] == "message" }
     output_messages.each do |output_message|
       next unless output_message["content"].present?
@@ -125,7 +124,7 @@ private
     parameters
   end
 
-  # Add response format if needed. Default will be { "type": "text" }
+  # With no format, the Responses API defaults to { "type": "text" }.
   def apply_responses_response_format!(parameters, model_completion)
     response_format = determine_response_format(model_completion)
     if response_format.present?
@@ -146,7 +145,6 @@ private
   end
 
   def determine_response_format(model_completion)
-    # Only configure response format for JSON outputs
     return unless model_completion.response_format_json?
 
     if model_completion.json_response_schema.present? && supports_structured_outputs?
@@ -159,7 +157,6 @@ private
         schema: model_completion.json_response_schema
       }
     else
-      # Default JSON mode for models that don't support structured outputs or no schema is provided
       { type: "json_object" }
     end
   end

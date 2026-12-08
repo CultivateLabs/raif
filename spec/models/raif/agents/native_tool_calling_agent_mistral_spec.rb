@@ -77,7 +77,6 @@ RSpec.describe Raif::Agents::NativeToolCallingAgent, type: :model do
         results = agent.conversation_history.select { |e| e["type"] == "tool_call_result" }
         expect(results.map { |r| r["provider_tool_call_id"] }).to match_array(tool_steps.map { |c| c["provider_tool_call_id"] })
 
-        # No reasoning item was replayed in any request.
         requests = agent.raif_model_completions.map(&:messages)
         expect(requests.flatten.none? { |item| item.is_a?(Hash) && item["type"] == "reasoning" }).to be(true)
       end
