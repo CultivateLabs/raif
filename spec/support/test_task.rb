@@ -52,3 +52,12 @@ class Raif::TestHtmlTask < Raif::Task
     super + "\nYou are also good at telling jokes. Your response should be an HTML snippet that is formatted with basic HTML tags."
   end
 end
+
+class Raif::TestRedactableRunWithTask < Raif::Task
+  run_with :licensed_lookups, redact: true
+  run_with :record_label
+
+  def build_prompt
+    "Match #{licensed_lookups}"
+  end
+end
