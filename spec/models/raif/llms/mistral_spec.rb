@@ -7,6 +7,7 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
 
   before do
     allow(Raif.config).to receive(:llm_api_requests_enabled){ true }
+    allow(Raif.config).to receive(:mistral_api_key){ ENV.fetch("MISTRAL_API_KEY", "placeholder-mistral-api-key") }
   end
 
   def build_completion(**attrs)
@@ -29,6 +30,29 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
   it "has no batch support" do
     expect(llm.supports_batch_inference?).to eq(false)
     expect(llm).not_to respond_to(:submit_batch!)
+  end
+
+  describe "#chat" do
+    context "streaming" do
+      before do
+        allow(Raif.config).to receive(:streaming_update_chunk_size_threshold).and_return(10)
+      end
+
+      it "streams a text response", vcr: { cassette_name: "mistral/streaming_text" } do
+        deltas = []
+        model_completion = llm.chat(messages: [{ role: "user", content: "Say hello in one short sentence." }]) do |_mc, delta, _event|
+          deltas << delta
+        end
+
+        expect(deltas).not_to be_empty
+        expect(model_completion.raw_response).to eq(deltas.join)
+        expect(model_completion.completion_tokens).to be > 0
+        expect(model_completion.prompt_tokens).to be > 0
+        expect(model_completion.total_tokens).to be > 0
+        expect(model_completion).to be_persisted
+        expect(model_completion.model_api_name).to eq("mistral-large-4-0")
+      end
+    end
   end
 
   describe "#build_request_parameters" do
