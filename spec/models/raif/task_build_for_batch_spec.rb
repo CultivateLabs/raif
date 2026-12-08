@@ -185,6 +185,40 @@ RSpec.describe "Raif::Task batch preparation" do
     end
   end
 
+  describe "a task staged with no batch" do
+    before do
+      allow(Raif.config).to receive(:default_llm_model_key).and_return(:google_gemini_4_hydrogen)
+    end
+
+    it "builds an unattached completion for the task's own key, for the caller to attach later" do
+      task = Raif::TestTask.build_for_batch(batch: nil, creator: creator, llm_model_key: "google_gemini_4_carbon")
+
+      expect(task).to be_persisted
+      expect(task.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion).to be_persisted
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_carbon")
+      expect(task.raif_model_completion.raif_model_completion_batch).to be_nil
+      expect(task.raif_model_completion.batch_custom_id).to eq("raif_task_#{task.id}")
+    end
+
+    it "gives a task with no key the default key" do
+      task = Raif::TestTask.build_for_batch(batch: nil, creator: creator)
+
+      expect(task.llm_model_key).to eq("google_gemini_4_hydrogen")
+      expect(task.raif_model_completion.llm_model_key).to eq("google_gemini_4_hydrogen")
+    end
+
+    it "prepares a saved task" do
+      task = Raif::TestTask.create!(creator: creator, llm_model_key: "google_gemini_4_carbon")
+
+      completion = task.prepare_for_batch!(batch: nil, batch_custom_id: "staged_#{task.id}")
+
+      expect(completion).to be_persisted
+      expect(completion.raif_model_completion_batch).to be_nil
+      expect(completion.batch_custom_id).to eq("staged_#{task.id}")
+    end
+  end
+
   describe "keys that the caller did not choose" do
     let(:batch) { FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_4_carbon", model_api_name: "gemini-4-carbon") }
 

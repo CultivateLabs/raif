@@ -298,13 +298,17 @@ module Raif
     # overrides #default_llm_model_key. A task whose key differs from the batch's,
     # before or after its save callbacks, raises and keeps nothing.
     #
+    # With batch: nil, the completion is staged for a batch the caller attaches it
+    # to later; the task keeps its own key (or its default), and matching it to
+    # that batch's model is the caller's job.
+    #
     # The save, prompts and completion share one transaction, so a failure in any
     # of them (populate_prompts, an invalid completion, a reasoning effort level
     # the model does not accept) leaves no new rows and a saved task's prompts as
     # they were. Inside a transaction the caller already has open, an unsaved
     # task that fails can keep an id with no row, so retry with a new task.
     #
-    # @param batch [Raif::ModelCompletionBatch]
+    # @param batch [Raif::ModelCompletionBatch, nil]
     # @param batch_custom_id [String, nil]
     # @param skip_prompt_population [Boolean] preserve any pre-set prompts on this
     #   task instead of rebuilding via #build_prompt / #build_system_prompt
@@ -322,7 +326,7 @@ module Raif
       key_from_default = llm_model_key.blank? || (new_record? && llm_model_key_defaulted?)
       if key_from_default
         overrides_default = method(:default_llm_model_key).owner != Raif::Concerns::HasLlm
-        self.llm_model_key = overrides_default ? default_llm_model_key : batch.llm_model_key
+        self.llm_model_key = overrides_default || batch.nil? ? default_llm_model_key : batch.llm_model_key
       end
       ensure_batch_model_key!(batch)
 
@@ -473,7 +477,7 @@ module Raif
     end
 
     def ensure_batch_model_key!(batch)
-      return if llm_model_key == batch.llm_model_key
+      return if batch.nil? || llm_model_key == batch.llm_model_key
 
       raise ArgumentError, "#{self.class.name}#{" ##{id}" if persisted?} uses #{llm_model_key}, " \
         "but Raif::ModelCompletionBatch ##{batch.id} uses #{batch.llm_model_key}"
