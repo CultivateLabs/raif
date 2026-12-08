@@ -80,6 +80,27 @@ RSpec.describe "VCR cassettes" do
     expect(interaction.request.body).to eq('{"input":"default"}')
   end
 
+  it "replaces hyphenated tool call ids in both bodies before recording" do
+    id = "call-0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+    request = VCR::Request.new(
+      :post,
+      "https://api.x.ai/v1/chat/completions",
+      %({"tool_call_id":"#{id}-0","text":"call-me-maybe"}),
+      {}
+    )
+    response = VCR::Response.new(
+      VCR::ResponseStatus.new(200, "OK"),
+      { "Content-Type" => ["application/json"] },
+      %({"tool_calls":[{"id":"#{id}-0"},{"id":"#{id}"}]})
+    )
+    interaction = VCR::HTTPInteraction.new(request, response).hook_aware
+
+    VCR.configuration.invoke_hook(:before_record, interaction, VCR::Cassette.new("vcr_cassettes_spec_hook_check"))
+
+    expect(interaction.request.body).to eq('{"tool_call_id":"call-abc123","text":"call-me-maybe"}')
+    expect(interaction.response.body).to eq('{"tool_calls":[{"id":"call-abc123"},{"id":"call-abc123"}]}')
+  end
+
   it "finds a public address that follows a JSON escape" do
     expect(public_ipv4s.call('{"a":"IP:\\n8.8.8.8","b":"<td\\u003e9.9.9.9"}')).to eq(%w[8.8.8.8 9.9.9.9])
   end
@@ -173,6 +194,30 @@ RSpec.describe "VCR cassettes" do
       end
 
       expect(problems).to be_empty, "Scrub these from #{name} (see VCR_OPENAI_PROJECT_ID in spec/setup/vcr.rb):\n#{problems.join("\n")}"
+    end
+
+    it "#{name} records no hyphenated tool call id" do
+      problems = []
+
+      load_interactions.call(path).each_with_index do |interaction, index|
+        %w[request response].each do |side|
+          (interaction.dig(side, "headers") || {}).each do |header, values|
+            Array(values).join(" ").scan(VCR_HYPHENATED_CALL_ID).uniq.each do |id|
+              problems << "interaction #{index} #{side} header #{header}: #{id}"
+            end
+          end
+
+          body = interaction.dig(side, "body") || {}
+          text = body["string"] || body["base64_string"]&.unpack1("m")
+          text.to_s.scan(VCR_HYPHENATED_CALL_ID).uniq.each { |id| problems << "interaction #{index} #{side} body: #{id}" }
+        end
+
+        interaction.dig("request", "uri").to_s.scan(VCR_HYPHENATED_CALL_ID).uniq.each do |id|
+          problems << "interaction #{index} request uri: #{id}"
+        end
+      end
+
+      expect(problems).to be_empty, "Scrub these from #{name} (see VCR_HYPHENATED_CALL_ID in spec/setup/vcr.rb):\n#{problems.join("\n")}"
     end
   end
 end
