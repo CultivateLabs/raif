@@ -47,6 +47,38 @@ RSpec.describe Raif::Configuration do
     end
   end
 
+  describe "Mistral settings" do
+    def config_with_env(mistral_api_key)
+      allow_any_instance_of(described_class).to receive(:default_disable_llm_api_requests?).and_return(false)
+      allow(ENV).to receive(:[]).and_call_original
+      allow(ENV).to receive(:[]).with("MISTRAL_API_KEY").and_return(mistral_api_key)
+      described_class.new
+    end
+
+    it "enables Mistral models from MISTRAL_API_KEY" do
+      config = config_with_env("mistral-key")
+
+      expect(config.mistral_api_key).to eq("mistral-key")
+      expect(config.mistral_models_enabled).to be(true)
+      expect(config.mistral_base_url).to eq("https://api.mistral.ai/v1")
+    end
+
+    it "leaves Mistral models disabled without a key" do
+      expect(config_with_env(nil).mistral_models_enabled).to be(false)
+    end
+
+    it "uses a placeholder key in the test environment" do
+      expect(described_class.new.mistral_api_key).to eq("placeholder-mistral-api-key")
+    end
+
+    it "requires a key when Mistral models are enabled" do
+      config = config_with_env(nil)
+      config.mistral_models_enabled = true
+
+      expect { config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /mistral_api_key is required/)
+    end
+  end
+
   describe "#validate!" do
     describe "model_completion_authorizer" do
       around do |example|

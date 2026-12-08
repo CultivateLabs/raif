@@ -49,6 +49,9 @@ module Raif
       :llm_reasoning_effort_defaults,
       :llm_request_max_retries,
       :llm_request_retriable_exceptions,
+      :mistral_api_key,
+      :mistral_base_url,
+      :mistral_models_enabled,
       :model_completion_authorizer,
       :model_completion_batch_max_age,
       :model_completion_batch_poll_schedule,
@@ -233,6 +236,9 @@ module Raif
       # 1.month: cost and budget consumers aggregate by billing period, so an
       # accidentally tiny retention value must never be able to eat rows out
       # from under an open billing window.
+      @mistral_api_key = default_disable_llm_api_requests? ? "placeholder-mistral-api-key" : ENV["MISTRAL_API_KEY"]
+      @mistral_base_url = "https://api.mistral.ai/v1"
+      @mistral_models_enabled = @mistral_api_key.present?
       @model_completion_retention_period = nil
       @model_superclass = "ApplicationRecord"
       @open_ai_api_key = default_disable_llm_api_requests? ? "placeholder-open-ai-api-key" : ENV["OPENAI_API_KEY"]
@@ -446,6 +452,11 @@ module Raif
       if google_embedding_models_enabled && google_api_key.blank?
         raise Raif::Errors::InvalidConfigError,
           "Raif.config.google_api_key is required when Raif.config.google_embedding_models_enabled is true. Set it via Raif.config.google_api_key or ENV['GOOGLE_API_KEY']" # rubocop:disable Layout/LineLength
+      end
+
+      if mistral_models_enabled && mistral_api_key.blank?
+        raise Raif::Errors::InvalidConfigError,
+          "Raif.config.mistral_api_key is required when Raif.config.mistral_models_enabled is true. Set it via Raif.config.mistral_api_key or ENV['MISTRAL_API_KEY']" # rubocop:disable Layout/LineLength
       end
 
       if x_ai_models_enabled && x_ai_api_key.blank?
