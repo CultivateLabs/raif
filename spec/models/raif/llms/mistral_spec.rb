@@ -20,7 +20,7 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
   end
 
   it "registers every Mistral model with this adapter" do
-    keys = %i[mistral_large_4 mistral_small_4 mistral_ministral_3_14b mistral_ministral_3_8b mistral_ministral_3_3b]
+    keys = %i[mistral_large_4 mistral_small_4 mistral_ministral_3_14b mistral_ministral_3_8b]
 
     keys.each do |key|
       expect(Raif.llm(key)).to be_a(described_class)

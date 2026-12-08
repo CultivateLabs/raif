@@ -50,7 +50,7 @@ provider :mistral do |p|
       streaming: true,
       batch_inference: false,
       images: true,
-      pdfs: false,
+      pdfs: true,
       provider_managed_tools: [],
       # Per https://docs.mistral.ai/models/mistral-small-4-0-26-03, checked 2026-12-08.
       reasoning_effort_levels: %i[none high]
@@ -73,7 +73,7 @@ provider :mistral do |p|
       streaming: true,
       batch_inference: false,
       images: true,
-      pdfs: false,
+      pdfs: true,
       provider_managed_tools: []
     },
     lifecycle: {
@@ -94,28 +94,7 @@ provider :mistral do |p|
       streaming: true,
       batch_inference: false,
       images: true,
-      pdfs: false,
-      provider_managed_tools: []
-    },
-    lifecycle: {
-      status: :active,
-      added_on: Date.new(2026, 12, 8)
-    }
-  )
-
-  p.model(
-    key: :mistral_ministral_3_3b,
-    api_name: "ministral-3b-2512",
-    display_name: "Ministral 3 3B",
-    pricing: { input_per_million: 0.1, output_per_million: 0.1 },
-    capabilities: {
-      temperature: true,
-      structured_outputs: true,
-      native_tool_use: true,
-      streaming: true,
-      batch_inference: false,
-      images: true,
-      pdfs: false,
+      pdfs: true,
       provider_managed_tools: []
     },
     lifecycle: {
