@@ -18,6 +18,8 @@ class Raif::Llms::Google < Raif::Llm
 
   def perform_model_completion!(model_completion, &block)
     model_completion.prompt_block_reason = nil
+    return perform_long_decode!(model_completion, &block) if model_completion.long_decode?
+
     params = build_request_parameters(model_completion)
     endpoint = build_endpoint(model_completion)
 
@@ -93,9 +95,117 @@ private
     Raif::StreamingResponses::Google
   end
 
+  # A long decode completion's row holds every kept hop joined to the current
+  # one, so each save (per hop, or per streamed chunk) goes through the merge.
   def update_model_completion(model_completion, response_json)
     model_completion.prompt_block_reason = prompt_block_reason(response_json)
 
+    state = model_completion.long_decode_state
+    return persist_response_json(model_completion, response_json) unless state
+
+    model_completion.long_decode_hops = state.kept_depth + 1
+    persist_response_json(model_completion, state.merge(response_json))
+  end
+
+  # Resends the request with each CONTINUATION hop's token until a hop ends any
+  # other way. On a retry the state is already on the completion, so the row
+  # rolls back to the last kept hop and the loop resumes from its token.
+  def perform_long_decode!(model_completion, &block)
+    retrying = model_completion.long_decode_state.present?
+    state = (model_completion.long_decode_state ||= Raif::Concerns::Llms::Google::LongDecodeState.new)
+    restore_long_decode_snapshot!(model_completion, state) if retrying
+    endpoint = build_endpoint(model_completion)
+
+    # Google requires each continuation to repeat the original request, so the
+    # body is built once and reused for every hop and retry.
+    state.request_params ||= build_request_parameters(model_completion)
+
+    loop do
+      params = state.resume_token ? state.request_params.merge(continuationToken: state.resume_token) : state.request_params
+
+      response = post_long_decode_hop(model_completion, state, endpoint, params, &block)
+      hop_json = model_completion.stream_response? ? state.current_stream.current_response_json : response.body
+      discard_unended_hop!(model_completion, state, hop_json) unless hop_ended?(hop_json)
+      update_model_completion(model_completion, hop_json)
+
+      case state.finish_hop!(hop_json)
+      when :continue
+        next
+      when :guard
+        Raif.logger.warn(
+          "Raif::Llms::Google: model completion #{model_completion.id} still ended in CONTINUATION after " \
+            "#{state.kept_depth} hops; stopping long decode"
+        )
+      end
+
+      break
+    end
+
+    model_completion
+  end
+
+  # Rolls the row back to the last kept hop before a streamed hop's error
+  # propagates, so a completion whose retries run out records kept content and
+  # billed usage rather than the last chunk's partial text. A stream that closes
+  # without its final event is retried as a dropped stream.
+  def post_long_decode_hop(model_completion, state, endpoint, params, &block)
+    response = connection.post(endpoint) do |req|
+      req.body = params
+      req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
+    end
+
+    if model_completion.stream_response? && !hop_ended?(state.current_stream&.current_response_json)
+      raise Faraday::ConnectionFailed, "Gemini long decode stream closed before its final event"
+    end
+
+    response
+  rescue StandardError
+    if model_completion.stream_response?
+      state.record_discarded_usage!(dropped_stream_usage(state.current_stream))
+      restore_long_decode_snapshot!(model_completion, state)
+    end
+    raise
+  end
+
+  # A hop has ended when its candidate has a finish reason or Google blocked the prompt.
+  def hop_ended?(hop_json)
+    hop_json&.dig("candidates", 0, "finishReason").present? || prompt_block_reason(hop_json).present?
+  end
+
+  # A non-streaming reply with neither would otherwise be saved as the kept hops'
+  # text with no finish reason, and complete. It is billed and retried instead.
+  def discard_unended_hop!(model_completion, state, hop_json)
+    state.record_discarded_usage!(hop_json&.dig("usageMetadata"))
+    restore_long_decode_snapshot!(model_completion, state)
+    raise Raif::Errors::BlankResponseError,
+      "Model completion #{model_completion.id} received a Gemini long decode reply with no finish reason"
+  end
+
+  def stream_finished?(stream)
+    stream&.current_response_json&.dig("candidates", 0, "finishReason").present?
+  end
+
+  # Google bills a dropped stream through its last checkpoint. A hop whose final
+  # event arrived before the error is billed in full.
+  def dropped_stream_usage(stream)
+    stream_finished?(stream) ? stream.current_response_json["usageMetadata"] : stream&.checkpoint_usage
+  end
+
+  def build_streaming_response(model_completion)
+    super.tap { |streaming_response| model_completion.long_decode_state&.current_stream = streaming_response }
+  end
+
+  # restore_json already holds the kept hops and billed usage, so it is saved
+  # as is rather than merged again.
+  def restore_long_decode_snapshot!(model_completion, state)
+    model_completion.long_decode_hops = state.kept_depth.positive? ? state.kept_depth : nil
+    # calculate_costs sets a cost only when its token count is present, so clear
+    # the costs of the discarded chunks for it to recompute from the snapshot.
+    model_completion.assign_attributes(prompt_token_cost: nil, output_token_cost: nil, total_cost: nil)
+    persist_response_json(model_completion, state.restore_json)
+  end
+
+  def persist_response_json(model_completion, response_json)
     model_completion.raw_response = if model_completion.response_format_json?
       extract_json_response(response_json)
     else

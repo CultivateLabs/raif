@@ -13,6 +13,16 @@ class Raif::TestOutputLimitsTask < Raif::Task
   end
 end
 
+class Raif::TestLongDecodeTask < Raif::Task
+  llm_response_format :text
+  llm_max_completion_tokens 40_000
+  llm_long_decode true
+
+  def build_prompt
+    "Write a long answer"
+  end
+end
+
 RSpec.describe Raif::Concerns::LlmOutputLimits do
   let(:creator) { FB.create(:raif_test_user) }
 
@@ -21,6 +31,7 @@ RSpec.describe Raif::Concerns::LlmOutputLimits do
       expect(Raif::TestTask.max_completion_tokens).to be_nil
       expect(Raif::TestTask.stop_sequences).to be_nil
       expect(Raif::TestTask.fail_on_truncation).to be(false)
+      expect(Raif::TestTask.long_decode).to be(false)
     end
 
     it "carries a per-class declaration" do
@@ -39,6 +50,7 @@ RSpec.describe Raif::Concerns::LlmOutputLimits do
       expect { task_class.llm_stop_sequences(%w[a b c d e f]) }.to raise_error(ArgumentError)
       expect { task_class.llm_stop_sequences("a") }.to raise_error(ArgumentError)
       expect { task_class.llm_fail_on_truncation("yes") }.to raise_error(ArgumentError)
+      expect { task_class.llm_long_decode("yes") }.to raise_error(ArgumentError, "long_decode must be true or false")
     end
   end
 
@@ -85,6 +97,38 @@ RSpec.describe Raif::Concerns::LlmOutputLimits do
         expect(parameters.to_json).not_to include("END_OF_ANSWER")
       end
 
+      it "opts a Gemini 4 completion into long decode and skips the non-streaming cap" do
+        expect(Raif::TestLongDecodeTask.long_decode).to be(true)
+        task = run_task(Raif::TestLongDecodeTask, "google_gemini_4_carbon")
+        completion = task.raif_model_completion
+
+        expect(completion.long_decode?).to be(true)
+        expect(completion.max_completion_tokens).to eq(40_000)
+        expect(request_parameters("google_gemini_4_carbon", completion)[:generationConfig][:maxOutputTokens]).to eq(40_000)
+      end
+
+      it "sends the model's default limit, above the non-streaming hop size, when the task sets none" do
+        task_class = Class.new(Raif::Task) do
+          def self.name = "Raif::TestLongDecodeDefaultLimitTask"
+
+          llm_response_format :text
+          llm_long_decode true
+
+          def build_prompt = "Write a long answer"
+        end
+        task = run_task(task_class, "google_gemini_4_carbon")
+        completion = task.raif_model_completion
+
+        expect(completion.max_completion_tokens).to eq(65_536)
+        expect(request_parameters("google_gemini_4_carbon", completion)[:generationConfig][:maxOutputTokens]).to eq(65_536)
+      end
+
+      it "ignores long decode on a model without the capability" do
+        task = run_task(Raif::TestLongDecodeTask, "open_ai_responses_gpt_4o")
+
+        expect(task.raif_model_completion.request_settings).not_to have_key("long_decode")
+      end
+
       it "keeps the model defaults for a task that declares nothing" do
         task = run_task(Raif::TestTask, "anthropic_claude_4_5_haiku")
         parameters = request_parameters("anthropic_claude_4_5_haiku", task.raif_model_completion)
@@ -122,6 +166,19 @@ RSpec.describe Raif::Concerns::LlmOutputLimits do
 
         expect(parameters[:generationConfig][:maxOutputTokens]).to eq(8_000)
         expect(parameters[:generationConfig][:stopSequences]).to eq(["END_OF_ANSWER", "<<halt>>"])
+      end
+
+      it "does not mark a batched completion as long decode" do
+        batch = Raif::ModelCompletionBatches::Google.create!(
+          llm_model_key: "google_gemini_4_carbon",
+          model_api_name: "gemini-4-carbon",
+          completion_handler_class_name: "Raif::TaskBatchCompletionHandler"
+        )
+        task = Raif::TestLongDecodeTask.build_for_batch(batch: batch, creator: creator, llm_model_key: "google_gemini_4_carbon")
+        completion = Raif::ModelCompletion.find(task.raif_model_completion.id)
+
+        expect(completion.request_settings).not_to have_key("long_decode")
+        expect(completion.max_completion_tokens).to eq(32_768)
       end
 
       it "sends the cap but no stop sequences to OpenAI" do
