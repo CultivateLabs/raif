@@ -57,9 +57,9 @@ http_interactions:
       Connection:
       - keep-alive
       Mistral-Correlation-Id:
-      - 01a257fd-e65d-70cd-ac5e-294b47ac423b
+      - "<MISTRAL_CORRELATION_ID>"
       X-Kong-Request-Id:
-      - 01a257fd-e65d-70cd-ac5e-294b47ac423b
+      - "<KONG_REQUEST_ID>"
       X-Ratelimit-Limit-Tokens-Minute:
       - '15000000'
       X-Ratelimit-Remaining-Tokens-Minute:
@@ -304,9 +304,9 @@ http_interactions:
       Connection:
       - keep-alive
       Mistral-Correlation-Id:
-      - 01a257fd-f36d-720d-83cf-2322c758e663
+      - "<MISTRAL_CORRELATION_ID>"
       X-Kong-Request-Id:
-      - 01a257fd-f36d-720d-83cf-2322c758e663
+      - "<KONG_REQUEST_ID>"
       X-Ratelimit-Limit-Tokens-Minute:
       - '15000000'
       X-Ratelimit-Remaining-Tokens-Minute:
@@ -2201,9 +2201,9 @@ http_interactions:
       Connection:
       - keep-alive
       Mistral-Correlation-Id:
-      - 01a257fe-029c-788c-a549-55420f03a928
+      - "<MISTRAL_CORRELATION_ID>"
       X-Kong-Request-Id:
-      - 01a257fe-029c-788c-a549-55420f03a928
+      - "<KONG_REQUEST_ID>"
       X-Ratelimit-Limit-Tokens-Minute:
       - '15000000'
       X-Ratelimit-Remaining-Tokens-Minute:

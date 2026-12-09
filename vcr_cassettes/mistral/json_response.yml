@@ -32,9 +32,9 @@ http_interactions:
       Connection:
       - keep-alive
       Mistral-Correlation-Id:
-      - 01a257fc-c15e-75c2-82be-f1a1d4a86e11
+      - "<MISTRAL_CORRELATION_ID>"
       X-Kong-Request-Id:
-      - 01a257fc-c15e-75c2-82be-f1a1d4a86e11
+      - "<KONG_REQUEST_ID>"
       X-Ratelimit-Limit-Tokens-Minute:
       - '15000000'
       X-Ratelimit-Remaining-Tokens-Minute:

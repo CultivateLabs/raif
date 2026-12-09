@@ -256,6 +256,9 @@ module Raif
       # If the cancel fails (network, 5xx, etc.), the local force-fail still
       # happens and the provider-side batch may continue and be billed.
       @model_completion_batch_max_age = 26.hours
+      @mistral_api_key = default_disable_llm_api_requests? ? "placeholder-mistral-api-key" : ENV["MISTRAL_API_KEY"]
+      @mistral_base_url = "https://api.mistral.ai/v1"
+      @mistral_models_enabled = @mistral_api_key.present?
       # How long completed/failed Raif::ModelCompletion rows are retained
       # before Raif::ArchiveModelCompletionsJob archives and deletes them
       # (e.g. 6.months). nil (the default) disables model completion culling
@@ -263,9 +266,6 @@ module Raif
       # 1.month: cost and budget consumers aggregate by billing period, so an
       # accidentally tiny retention value must never be able to eat rows out
       # from under an open billing window.
-      @mistral_api_key = default_disable_llm_api_requests? ? "placeholder-mistral-api-key" : ENV["MISTRAL_API_KEY"]
-      @mistral_base_url = "https://api.mistral.ai/v1"
-      @mistral_models_enabled = @mistral_api_key.present?
       @model_completion_retention_period = nil
       @model_superclass = "ApplicationRecord"
       # How long a tool call that runs in a job may take before the model gets an

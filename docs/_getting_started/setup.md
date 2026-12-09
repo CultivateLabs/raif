@@ -178,7 +178,7 @@ The xAI models Raif ships are defined in [`x_ai.rb`](https://github.com/Cultivat
 
 ## Mistral
 
-The Mistral adapter calls Mistral's own API through its OpenAI-format [Responses API](https://docs.mistral.ai/studio/conversations/responses){:target="_blank"}. Setting `MISTRAL_API_KEY` enables it.
+The Mistral adapter calls Mistral's own API through its OpenAI-format [Responses API](https://docs.mistral.ai/studio/conversations/responses){:target="_blank"}. Setting `MISTRAL_API_KEY` enables it. If Mistral is your only provider, also set `default_llm_model_key` (or `RAIF_DEFAULT_LLM_MODEL_KEY`) to a Mistral key, as in the example.
 
 ```ruby
 Raif.configure do |config|
@@ -190,7 +190,7 @@ end
 
 The adapter supports streaming, developer-managed tools (including forced and required `tool_choice`), JSON responses with a schema, image inputs, PDF inputs given as file content, and [reasoning effort](../learn_more/reasoning_effort). It does not support [batch inference](../learn_more/task_batching), [provider-managed tools](../key_raif_concepts/model_tools#provider-managed-tools), or files given by URL. A file given by URL raises `Raif::Errors::UnsupportedFeatureError`.
 
-Every request sends `store: false`, so Mistral is never asked to keep a response. Raif sends the full conversation history in each request.
+Every request sends `store: false`, so Mistral is never asked to keep a response. The endpoint keeps no state, so Raif sends the conversation's messages with each request, within the [history limit](../key_raif_concepts/conversations#limiting-conversation-history) you set.
 
 `mistral_base_url` defaults to `https://api.mistral.ai/v1`.
 

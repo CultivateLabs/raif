@@ -21,6 +21,12 @@ private
     Raif::StreamingResponses::OpenAiResponses
   end
 
+  def update_model_completion(model_completion, response_json)
+    return if response_json.nil?
+
+    model_completion.update!(responses_response_attributes(response_json))
+  end
+
   def responses_response_attributes(response_json)
     {
       response_id: response_json["id"],

@@ -35,15 +35,10 @@ private
     end
   end
 
-  def update_model_completion(model_completion, response_json)
-    return if response_json.nil?
-
-    model_completion.update!(responses_response_attributes(response_json))
-  end
-
-  # The system prompt is sent unchanged. OpenAiBase appends "Return your response as
-  # JSON." because OpenAI's json_object mode requires the word JSON in the prompt;
-  # Mistral does not document that requirement.
+  # The system prompt goes to `instructions` with only its surrounding whitespace
+  # stripped. OpenAiBase appends "Return your response as JSON." because OpenAI's
+  # json_object mode requires the word JSON in the prompt; Mistral does not
+  # document that requirement.
   def build_request_parameters(model_completion)
     parameters = {
       model: model_completion.model_api_name,

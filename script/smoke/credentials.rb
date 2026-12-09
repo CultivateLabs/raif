@@ -2,7 +2,7 @@
 
 # Credential configuration and checks for the smoke runner. Provider dispatch is keyed by
 # Raif::ModelManifest::Entry#provider_name ("anthropic", "open_ai", "bedrock", "open_router",
-# "google", "x_ai") since callers already have the entry, rather than re-deriving a provider
+# "google", "x_ai", "mistral") since callers already have the entry, rather than re-deriving a provider
 # from a model key regex.
 #
 # Only references Raif.config and Aws inside method bodies, so it loads standalone; calling the

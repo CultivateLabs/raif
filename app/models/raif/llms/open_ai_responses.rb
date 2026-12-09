@@ -13,12 +13,6 @@ private
     "responses"
   end
 
-  def update_model_completion(model_completion, response_json)
-    return if response_json.nil?
-
-    model_completion.update!(responses_response_attributes(response_json))
-  end
-
   def build_request_parameters(model_completion)
     parameters = {
       model: api_name,
