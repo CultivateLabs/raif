@@ -20,4 +20,21 @@ RSpec.describe Smoke::Credentials do
       end
     end
   end
+
+  context "mistral_large_4" do
+    let(:entry){ Raif.model_manifest.llm_entries.find { |model| model.key == :mistral_large_4 } }
+
+    before { allow(ENV).to receive(:[]).and_call_original }
+
+    it "runs with MISTRAL_API_KEY" do
+      allow(ENV).to receive(:[]).with("MISTRAL_API_KEY").and_return("mistral-key")
+      expect(described_class.missing_for?(entry.provider_name)).to be(false)
+    end
+
+    it "skips with setup instructions when MISTRAL_API_KEY is absent" do
+      allow(ENV).to receive(:[]).with("MISTRAL_API_KEY").and_return(nil)
+      expect(described_class.missing_for?(entry.provider_name)).to be(true)
+      expect(described_class.instructions_for(entry.provider_name)).to eq("Set MISTRAL_API_KEY.")
+    end
+  end
 end

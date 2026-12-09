@@ -1,0 +1,83 @@
+---
+http_interactions:
+- request:
+    method: post
+    uri: https://api.mistral.ai/v1/responses
+    body:
+      encoding: UTF-8
+      string: '{"model":"mistral-large-4-0","input":[{"role":"user","content":[{"type":"input_text","text":"Tell
+        me a joke"}]}],"store":false,"temperature":0.7,"text":{"format":{"type":"json_schema","name":"json_response_schema","strict":true,"schema":{"type":"object","additionalProperties":false,"properties":{"joke":{"type":"string"},"answer":{"type":"string"}},"required":["joke","answer"]}}}}'
+    headers:
+      Authorization:
+      - "<PLACEHOLDER_AUTHORIZATION>"
+      User-Agent:
+      - Faraday v2.15.1
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Date:
+      - Tue, 08 Dec 2026 23:28:39 GMT
+      Content-Type:
+      - application/json
+      Transfer-Encoding:
+      - chunked
+      Connection:
+      - keep-alive
+      Mistral-Correlation-Id:
+      - "<MISTRAL_CORRELATION_ID>"
+      X-Kong-Request-Id:
+      - "<KONG_REQUEST_ID>"
+      X-Ratelimit-Limit-Tokens-Minute:
+      - '15000000'
+      X-Ratelimit-Remaining-Tokens-Minute:
+      - '14998876'
+      X-Ratelimit-Tokens-Query-Cost:
+      - '268'
+      X-Ratelimit-Limit-Req-Minute:
+      - '1000'
+      X-Ratelimit-Remaining-Req-Minute:
+      - '993'
+      X-Envoy-Upstream-Service-Time:
+      - '3284'
+      Server:
+      - cloudflare
+      Access-Control-Allow-Origin:
+      - "*"
+      X-Kong-Upstream-Latency:
+      - '3291'
+      X-Kong-Proxy-Latency:
+      - '16'
+      X-Content-Type-Options:
+      - nosniff
+      Cf-Cache-Status:
+      - DYNAMIC
+      Strict-Transport-Security:
+      - max-age=15552000; includeSubDomains; preload
+      Cf-Ray:
+      - a66f8c1fd9c9c8d0-CVG
+      Alt-Svc:
+      - h3=":443"; ma=86400
+    body:
+      encoding: ASCII-8BIT
+      string: '{"id":"resp_abc123","access_programs":null,"created_at":1796772516.0,"error":null,"incomplete_details":null,"instructions":null,"metadata":{},"model":"mistral-large-4-0","object":"response","output":[{"id":"rs_75265e44f61a4c45a1cee75d96ac5df7","summary":[],"type":"reasoning","content":[{"text":"The
+        user wants a joke. I need to provide a JSON response with two fields: \"joke\"
+        (the setup) and \"answer\" (the punchline).\n\nLet me think of a good joke:\n-
+        Why don''t scientists trust atoms? Because they make up everything.\n\nOr:\n-
+        I told my wife she was drawing her eyebrows too high. She looked surprised.\n\nOr:\n-
+        Why did the scarecrow win an award? Because he was outstanding in his field.\n\nI''ll
+        go with the scarecrow one or the atoms one. Let''s do the scarecrow one as
+        it''s classic.\n\nJoke: \"Why did the scarecrow win an award?\"\nAnswer: \"Because
+        he was outstanding in his field.\"\n\nI need to format this as valid JSON
+        with no additional text.","type":"reasoning_text"}],"encrypted_content":null,"status":"completed"},{"id":"msg_abc123","content":[{"annotations":[],"text":"{\"joke\":
+        \"Why did the scarecrow win an award?\", \"answer\": \"Because he was outstanding
+        in his field.\"}","type":"output_text","logprobs":null}],"role":"assistant","status":"completed","type":"message","phase":null}],"parallel_tool_calls":true,"temperature":0.7,"tool_choice":"auto","tools":[],"top_p":null,"background":false,"completed_at":1796772519.0,"conversation":null,"max_output_tokens":null,"max_tool_calls":null,"moderation":null,"previous_response_id":null,"prompt":null,"prompt_cache_diagnostics":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"reasoning":{"context":null,"effort":null,"generate_summary":null,"mode":null,"summary":null},"safety_identifier":null,"service_tier":null,"status":"completed","text":{"format":{"name":"json_response_schema","schema":{"type":"object","additionalProperties":false,"properties":{"joke":{"type":"string"},"answer":{"type":"string"}},"required":["joke","answer"]},"type":"json_schema","description":null,"strict":true},"verbosity":null},"tool_usage":null,"top_logprobs":null,"truncation":"disabled","usage":{"input_tokens":69,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":199,"output_tokens_details":{"reasoning_tokens":167},"total_tokens":268},"user":null,"store":false}'
+  recorded_at: Tue, 08 Dec 2026 23:28:39 GMT
+recorded_with: VCR 6.4.1

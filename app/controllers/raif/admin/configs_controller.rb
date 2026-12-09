@@ -48,6 +48,9 @@ module Raif
           },
           { key: "llm_request_max_retries", value: @config.llm_request_max_retries },
           { key: "llm_request_retriable_exceptions", value: @config.llm_request_retriable_exceptions.map(&:name).join(", ") },
+          { key: "mistral_api_key", value: mask_sensitive_value(@config.mistral_api_key) },
+          { key: "mistral_base_url", value: @config.mistral_base_url },
+          { key: "mistral_models_enabled", value: @config.mistral_models_enabled },
           { key: "model_completion_retention_period", value: format_duration(@config.model_completion_retention_period) },
           { key: "model_superclass", value: @config.model_superclass },
           { key: "open_ai_api_key", value: mask_sensitive_value(@config.open_ai_api_key) },
@@ -71,7 +74,10 @@ module Raif
           { key: "task_creator_optional", value: @config.task_creator_optional },
           { key: "task_retention_period", value: format_duration(@config.task_retention_period) },
           { key: "task_system_prompt_intro", value: truncate_text(@config.task_system_prompt_intro, 100) },
-          { key: "user_tool_types", value: format_array(@config.user_tool_types) }
+          { key: "user_tool_types", value: format_array(@config.user_tool_types) },
+          { key: "x_ai_api_key", value: mask_sensitive_value(@config.x_ai_api_key) },
+          { key: "x_ai_base_url", value: @config.x_ai_base_url },
+          { key: "x_ai_models_enabled", value: @config.x_ai_models_enabled }
         ]
       end
 

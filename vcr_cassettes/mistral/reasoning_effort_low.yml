@@ -1,0 +1,73 @@
+---
+http_interactions:
+- request:
+    method: post
+    uri: https://api.mistral.ai/v1/responses
+    body:
+      encoding: UTF-8
+      string: '{"model":"mistral-large-4-0","input":[{"role":"user","content":[{"type":"input_text","text":"What
+        is 17 times 3?"}]}],"store":false,"temperature":0.7,"reasoning":{"effort":"low"}}'
+    headers:
+      Authorization:
+      - "<PLACEHOLDER_AUTHORIZATION>"
+      User-Agent:
+      - Faraday v2.15.1
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Date:
+      - Tue, 08 Dec 2026 23:28:24 GMT
+      Content-Type:
+      - application/json
+      Transfer-Encoding:
+      - chunked
+      Connection:
+      - keep-alive
+      Mistral-Correlation-Id:
+      - "<MISTRAL_CORRELATION_ID>"
+      X-Kong-Request-Id:
+      - "<KONG_REQUEST_ID>"
+      X-Ratelimit-Limit-Tokens-Minute:
+      - '15000000'
+      X-Ratelimit-Remaining-Tokens-Minute:
+      - '14999490'
+      X-Ratelimit-Tokens-Query-Cost:
+      - '70'
+      X-Ratelimit-Limit-Req-Minute:
+      - '1000'
+      X-Ratelimit-Remaining-Req-Minute:
+      - '997'
+      X-Envoy-Upstream-Service-Time:
+      - '2141'
+      Server:
+      - cloudflare
+      Access-Control-Allow-Origin:
+      - "*"
+      X-Kong-Upstream-Latency:
+      - '2143'
+      X-Kong-Proxy-Latency:
+      - '22'
+      X-Content-Type-Options:
+      - nosniff
+      Cf-Cache-Status:
+      - DYNAMIC
+      Strict-Transport-Security:
+      - max-age=15552000; includeSubDomains; preload
+      Cf-Ray:
+      - a66f8bcc88d355b4-CVG
+      Alt-Svc:
+      - h3=":443"; ma=86400
+    body:
+      encoding: ASCII-8BIT
+      string: !binary |-
+        eyJpZCI6InJlc3BfYWJjMTIzIiwiYWNjZXNzX3Byb2dyYW1zIjpudWxsLCJjcmVhdGVkX2F0IjoxNzk2NzcyNTAyLjAsImVycm9yIjpudWxsLCJpbmNvbXBsZXRlX2RldGFpbHMiOm51bGwsImluc3RydWN0aW9ucyI6bnVsbCwibWV0YWRhdGEiOnt9LCJtb2RlbCI6Im1pc3RyYWwtbGFyZ2UtNC0wIiwib2JqZWN0IjoicmVzcG9uc2UiLCJvdXRwdXQiOlt7ImlkIjoicnNfNWVlMjU4MDAyZWJiNDFkMmI3ODA2ZDQ0MDg0YWQ5ODQiLCJzdW1tYXJ5IjpbXSwidHlwZSI6InJlYXNvbmluZyIsImNvbnRlbnQiOlt7InRleHQiOiJUaGUgdXNlciBpcyBhc2tpbmcgYSBzaW1wbGUgbWF0aCBxdWVzdGlvbjogXCJXaGF0IGlzIDE3IHRpbWVzIDM/XCJcblxuMTcgw5cgMyA9IDUxXG5cbkkgc2hvdWxkIHByb3ZpZGUgdGhlIGFuc3dlciBjbGVhcmx5IGFuZCBjb25jaXNlbHkuIiwidHlwZSI6InJlYXNvbmluZ190ZXh0In1dLCJlbmNyeXB0ZWRfY29udGVudCI6bnVsbCwic3RhdHVzIjoiY29tcGxldGVkIn0seyJpZCI6Im1zZ19hYmMxMjMiLCJjb250ZW50IjpbeyJhbm5vdGF0aW9ucyI6W10sInRleHQiOiIxNyB0aW1lcyAzIGlzICoqNTEqKi4iLCJ0eXBlIjoib3V0cHV0X3RleHQiLCJsb2dwcm9icyI6bnVsbH1dLCJyb2xlIjoiYXNzaXN0YW50Iiwic3RhdHVzIjoiY29tcGxldGVkIiwidHlwZSI6Im1lc3NhZ2UiLCJwaGFzZSI6bnVsbH1dLCJwYXJhbGxlbF90b29sX2NhbGxzIjp0cnVlLCJ0ZW1wZXJhdHVyZSI6MC43LCJ0b29sX2Nob2ljZSI6ImF1dG8iLCJ0b29scyI6W10sInRvcF9wIjpudWxsLCJiYWNrZ3JvdW5kIjpmYWxzZSwiY29tcGxldGVkX2F0IjoxNzk2NzcyNTA0LjAsImNvbnZlcnNhdGlvbiI6bnVsbCwibWF4X291dHB1dF90b2tlbnMiOm51bGwsIm1heF90b29sX2NhbGxzIjpudWxsLCJtb2RlcmF0aW9uIjpudWxsLCJwcmV2aW91c19yZXNwb25zZV9pZCI6bnVsbCwicHJvbXB0IjpudWxsLCJwcm9tcHRfY2FjaGVfZGlhZ25vc3RpY3MiOm51bGwsInByb21wdF9jYWNoZV9rZXkiOm51bGwsInByb21wdF9jYWNoZV9vcHRpb25zIjpudWxsLCJwcm9tcHRfY2FjaGVfcmV0ZW50aW9uIjpudWxsLCJyZWFzb25pbmciOnsiY29udGV4dCI6bnVsbCwiZWZmb3J0IjoibG93IiwiZ2VuZXJhdGVfc3VtbWFyeSI6bnVsbCwibW9kZSI6bnVsbCwic3VtbWFyeSI6bnVsbH0sInNhZmV0eV9pZGVudGlmaWVyIjpudWxsLCJzZXJ2aWNlX3RpZXIiOm51bGwsInN0YXR1cyI6ImNvbXBsZXRlZCIsInRleHQiOnsiZm9ybWF0Ijp7InR5cGUiOiJ0ZXh0In0sInZlcmJvc2l0eSI6bnVsbH0sInRvb2xfdXNhZ2UiOm51bGwsInRvcF9sb2dwcm9icyI6bnVsbCwidHJ1bmNhdGlvbiI6ImRpc2FibGVkIiwidXNhZ2UiOnsiaW5wdXRfdG9rZW5zIjoyMywiaW5wdXRfdG9rZW5zX2RldGFpbHMiOnsiY2FjaGVfd3JpdGVfdG9rZW5zIjowLCJjYWNoZWRfdG9rZW5zIjowfSwib3V0cHV0X3Rva2VucyI6NDcsIm91dHB1dF90b2tlbnNfZGV0YWlscyI6eyJyZWFzb25pbmdfdG9rZW5zIjozNn0sInRvdGFsX3Rva2VucyI6NzB9LCJ1c2VyIjpudWxsLCJzdG9yZSI6ZmFsc2V9
+  recorded_at: Tue, 08 Dec 2026 23:28:24 GMT
+recorded_with: VCR 6.4.1

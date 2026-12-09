@@ -19,7 +19,8 @@ module Raif
       "bedrock" => "Raif::Llms::Bedrock",
       "open_router" => "Raif::Llms::OpenRouter",
       "x_ai" => "Raif::Llms::XAi",
-      "google" => "Raif::Llms::Google"
+      "google" => "Raif::Llms::Google",
+      "mistral" => "Raif::Llms::Mistral"
     }.freeze
 
     BEDROCK_ADAPTERS = { mantle: "Raif::Llms::BedrockMantle" }.freeze
@@ -34,6 +35,13 @@ module Raif
       "responses" => "open_ai_responses_"
     }.freeze
 
+    # The provider whose Raif.config.<provider>_models_enabled switch registers
+    # each adapter's default LLMs at boot (Raif.register_default_llms!).
+    ADAPTER_PROVIDERS = PROVIDER_ADAPTERS.invert
+      .merge(OPEN_AI_ENDPOINT_ADAPTERS.values.to_h { |adapter| [adapter, "open_ai"] })
+      .merge(BEDROCK_ADAPTERS.values.to_h { |adapter| [adapter, "bedrock"] })
+      .freeze
+
     ADAPTER_ORDER = [
       "Raif::Llms::OpenAiCompletions",
       "Raif::Llms::OpenAiResponses",
@@ -42,7 +50,8 @@ module Raif
       "Raif::Llms::BedrockMantle",
       "Raif::Llms::OpenRouter",
       "Raif::Llms::XAi",
-      "Raif::Llms::Google"
+      "Raif::Llms::Google",
+      "Raif::Llms::Mistral"
     ].freeze
 
     SMOKE_CAPABILITY_KEYS = %i[
@@ -97,7 +106,9 @@ module Raif
       # Mirrors OpenAI for structured outputs; includes XAi::BatchInference
       "Raif::Llms::XAi" => { "temperature" => true, "structured_outputs" => true, "batch_inference" => true },
       # Native JSON schema support; includes Google::BatchInference
-      "Raif::Llms::Google" => { "temperature" => true, "structured_outputs" => true, "batch_inference" => true }
+      "Raif::Llms::Google" => { "temperature" => true, "structured_outputs" => true, "batch_inference" => true },
+      # Responses API with native JSON schemas; Mistral's batch API does not accept /v1/responses
+      "Raif::Llms::Mistral" => { "temperature" => true, "structured_outputs" => true, "batch_inference" => false }
     }.freeze
 
     Entry = Struct.new(

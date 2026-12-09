@@ -4,8 +4,8 @@ require "raif/model_manifest"
 require "raif/model_manifest/registry_data"
 
 # The runtime registry, built from lib/raif/model_manifest/definitions/*.rb.
-# lib/raif/engine.rb iterates default_llms and default_embedding_models in
-# after_initialize and registers each config; Raif::Configuration reads
+# Raif.register_default_llms! (lib/raif/llm_registry.rb) and the embedding blocks
+# in lib/raif/engine.rb register these configs in after_initialize; Raif::Configuration reads
 # default_streaming_unsupported_model_keys for the streaming fallback default.
 # Everything is memoized: the definitions are evaluated once per process.
 module Raif

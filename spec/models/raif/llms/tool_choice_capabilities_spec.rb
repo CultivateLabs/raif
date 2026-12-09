@@ -6,7 +6,7 @@ RSpec.describe "Adapter tool choice capabilities" do
   [
     Raif::Llms::Anthropic, Raif::Llms::Bedrock, Raif::Llms::BedrockMantle,
     Raif::Llms::OpenAiCompletions, Raif::Llms::OpenAiResponses,
-    Raif::Llms::OpenRouter, Raif::Llms::XAi, Raif::Llms::Google
+    Raif::Llms::OpenRouter, Raif::Llms::XAi, Raif::Llms::Google, Raif::Llms::Mistral
   ].each do |adapter|
     context adapter.name do
       let(:llm){ adapter.new(key: :custom, api_name: "custom-model") }

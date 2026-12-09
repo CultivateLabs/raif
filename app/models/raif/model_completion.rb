@@ -85,10 +85,11 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   # built this row. Both are persisted because a batch request is built from
   # this row at submit time, not from the task that created it.
   #
-  #   open_ai_store_responses      Raif::Llms::OpenAiResponses `store`
+  #   open_ai_store_responses      Raif::Llms::OpenAiResponses `store` (Raif::Llms::Mistral always sends false)
   #   open_router_data_collection  Raif::Llms::OpenRouter `provider.data_collection`
   #   open_router_zdr              Raif::Llms::OpenRouter `provider.zdr`
-  #   reasoning_effort             Raif::Llms::Google `generationConfig.thinkingConfig.thinkingLevel`
+  #   reasoning_effort             Raif::Llms::Google `generationConfig.thinkingConfig.thinkingLevel`,
+  #                                Raif::Llms::Mistral `reasoning.effort`
   #   stop_sequences               Raif::Llms::Anthropic `stop_sequences`, Raif::Llms::Google `stopSequences`
   #   long_decode                  Raif::Llms::Google: continue the response across hops (opt-in)
   #

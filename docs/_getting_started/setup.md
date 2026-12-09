@@ -37,9 +37,9 @@ rails db:migrate
 
 # Configuring LLM Providers & API Keys
 
-You **must configure at least one API key** for an LLM provider ([OpenAI](#openai), [Anthropic](#anthropic), [AWS Bedrock](#aws-bedrock), [OpenRouter](#openrouter), [Google AI](#google-ai), [xAI](#xai)). 
+You **must configure at least one API key** for an LLM provider ([OpenAI](#openai), [Anthropic](#anthropic), [AWS Bedrock](#aws-bedrock), [OpenRouter](#openrouter), [Google AI](#google-ai), [xAI](#xai), [Mistral](#mistral)). 
 
-By default, the initializer will load them from environment variables (e.g. `ENV["OPENAI_API_KEY"]`, `ENV["ANTHROPIC_API_KEY"]`, `ENV["OPEN_ROUTER_API_KEY"]`, `ENV["GOOGLE_AI_API_KEY"]`, `ENV["XAI_API_KEY"]`). Alternatively, you can set them directly in `config/initializers/raif.rb`.
+By default, the initializer will load them from environment variables (e.g. `ENV["OPENAI_API_KEY"]`, `ENV["ANTHROPIC_API_KEY"]`, `ENV["OPEN_ROUTER_API_KEY"]`, `ENV["GOOGLE_AI_API_KEY"]`, `ENV["XAI_API_KEY"]`, `ENV["MISTRAL_API_KEY"]`). Alternatively, you can set them directly in `config/initializers/raif.rb`.
 
 ## OpenAI
 
@@ -175,6 +175,28 @@ end
 ```
 
 The xAI models Raif ships are defined in [`x_ai.rb`](https://github.com/CultivateLabs/raif/blob/main/lib/raif/model_manifest/definitions/x_ai.rb).
+
+## Mistral
+
+The Mistral adapter calls Mistral's own API through its OpenAI-format [Responses API](https://docs.mistral.ai/studio/conversations/responses){:target="_blank"}. Setting `MISTRAL_API_KEY` enables it. If Mistral is your only provider, also set `default_llm_model_key` (or `RAIF_DEFAULT_LLM_MODEL_KEY`) to a Mistral key, as in the example.
+
+```ruby
+Raif.configure do |config|
+  config.mistral_models_enabled = true
+  config.mistral_api_key = ENV["MISTRAL_API_KEY"]
+  config.default_llm_model_key = "mistral_large_4"
+end
+```
+
+The adapter supports streaming, developer-managed tools (including forced and required `tool_choice`), JSON responses with a schema, image inputs, PDF inputs given as file content, and [reasoning effort](../learn_more/reasoning_effort). It does not support [batch inference](../learn_more/task_batching), [provider-managed tools](../key_raif_concepts/model_tools#provider-managed-tools), or files given by URL. A file given by URL raises `Raif::Errors::UnsupportedFeatureError`.
+
+Every request sends `store: false`, so Mistral is never asked to keep a response. The endpoint keeps no state, so Raif sends the conversation's messages with each request, within the [history limit](../key_raif_concepts/conversations#limiting-conversation-history) you set.
+
+`mistral_base_url` defaults to `https://api.mistral.ai/v1`.
+
+Mistral's API reaches only the models your Mistral plan includes. A model outside your plan fails with a 403 (forbidden) client error. Mistral models are also available through [OpenRouter](#openrouter) under `open_router_mistral_*` keys.
+
+The Mistral models Raif ships are defined in [`mistral.rb`](https://github.com/CultivateLabs/raif/blob/main/lib/raif/model_manifest/definitions/mistral.rb).
 
 ## Embedding Models
 

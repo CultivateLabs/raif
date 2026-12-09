@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "models": {
+    "mistral_large_4": {
+      "completion": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "images": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "native_tool_use": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "pdfs": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "streaming": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "streaming_tool_calls": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "structured_outputs": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      }
+    },
+    "mistral_ministral_3_14b": {
+      "completion": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "images": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "native_tool_use": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "pdfs": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:34:54Z"
+      },
+      "streaming": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "streaming_tool_calls": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "structured_outputs": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      }
+    },
+    "mistral_ministral_3_8b": {
+      "completion": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "images": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "native_tool_use": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "pdfs": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:34:54Z"
+      },
+      "streaming": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "streaming_tool_calls": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "structured_outputs": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      }
+    },
+    "mistral_small_4": {
+      "completion": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "images": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "native_tool_use": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "pdfs": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:34:54Z"
+      },
+      "streaming": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "streaming_tool_calls": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      },
+      "structured_outputs": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-08T23:32:59Z"
+      }
+    }
+  }
+}

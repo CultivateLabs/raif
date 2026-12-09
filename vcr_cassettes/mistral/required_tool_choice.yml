@@ -1,0 +1,79 @@
+---
+http_interactions:
+- request:
+    method: post
+    uri: https://api.mistral.ai/v1/responses
+    body:
+      encoding: UTF-8
+      string: '{"model":"mistral-large-4-0","input":[{"role":"user","content":[{"type":"input_text","text":"Hi
+        there"}]}],"store":false,"temperature":0.7,"tools":[{"type":"function","name":"fetch_url","description":"Fetch
+        a URL and return the page content as markdown","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The
+        URL to fetch content from"}},"required":["url"]}}],"tool_choice":"required","parallel_tool_calls":false}'
+    headers:
+      Authorization:
+      - "<PLACEHOLDER_AUTHORIZATION>"
+      User-Agent:
+      - Faraday v2.15.1
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Date:
+      - Tue, 08 Dec 2026 23:28:27 GMT
+      Content-Type:
+      - application/json
+      Transfer-Encoding:
+      - chunked
+      Connection:
+      - keep-alive
+      Mistral-Correlation-Id:
+      - "<MISTRAL_CORRELATION_ID>"
+      X-Kong-Request-Id:
+      - "<KONG_REQUEST_ID>"
+      X-Ratelimit-Limit-Tokens-Minute:
+      - '15000000'
+      X-Ratelimit-Remaining-Tokens-Minute:
+      - '14999353'
+      X-Ratelimit-Tokens-Query-Cost:
+      - '150'
+      X-Ratelimit-Limit-Req-Minute:
+      - '1000'
+      X-Ratelimit-Remaining-Req-Minute:
+      - '996'
+      X-Envoy-Upstream-Service-Time:
+      - '2558'
+      Server:
+      - cloudflare
+      Access-Control-Allow-Origin:
+      - "*"
+      X-Kong-Upstream-Latency:
+      - '2559'
+      X-Kong-Proxy-Latency:
+      - '15'
+      Cf-Cache-Status:
+      - DYNAMIC
+      Strict-Transport-Security:
+      - max-age=15552000; includeSubDomains; preload
+      X-Content-Type-Options:
+      - nosniff
+      Cf-Ray:
+      - a66f8bdb4dec55b4-CVG
+      Alt-Svc:
+      - h3=":443"; ma=86400
+    body:
+      encoding: ASCII-8BIT
+      string: '{"id":"resp_abc123","access_programs":null,"created_at":1796772505.0,"error":null,"incomplete_details":null,"instructions":null,"metadata":{},"model":"mistral-large-4-0","object":"response","output":[{"id":"rs_96cab51412c3433680c361a71c59af9d","summary":[],"type":"reasoning","content":[{"text":"The
+        user has simply said \"Hi there\". This is a greeting, so I should respond
+        in a friendly and helpful manner. I should ask how I can help them today.","type":"reasoning_text"}],"encrypted_content":null,"status":"completed"},{"arguments":"{\"url\":
+        \"https://www.google.com\"}","call_id":"z6k42mraA","name":"fetch_url","type":"function_call","id":"fc_abc123","status":"completed"}],"parallel_tool_calls":false,"temperature":0.7,"tool_choice":"required","tools":[{"name":"fetch_url","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The
+        URL to fetch content from"}},"required":["url"]},"strict":null,"type":"function","allowed_callers":null,"defer_loading":null,"description":"Fetch
+        a URL and return the page content as markdown","output_schema":null}],"top_p":null,"background":false,"completed_at":1796772507.0,"conversation":null,"max_output_tokens":null,"max_tool_calls":null,"moderation":null,"previous_response_id":null,"prompt":null,"prompt_cache_diagnostics":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"reasoning":{"context":null,"effort":null,"generate_summary":null,"mode":null,"summary":null},"safety_identifier":null,"service_tier":null,"status":"completed","text":{"format":{"type":"text"},"verbosity":null},"tool_usage":null,"top_logprobs":null,"truncation":"disabled","usage":{"input_tokens":98,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":52,"output_tokens_details":{"reasoning_tokens":35},"total_tokens":150},"user":null,"store":false}'
+  recorded_at: Tue, 08 Dec 2026 23:28:27 GMT
+recorded_with: VCR 6.4.1

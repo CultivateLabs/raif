@@ -8,7 +8,7 @@ RSpec.describe "gem packaging" do
 
   it "ships every model manifest definition file" do
     definitions = Dir[Raif::Engine.root.join("lib/raif/model_manifest/definitions/*.rb").to_s]
-    expect(definitions.size).to eq(7)
+    expect(definitions.size).to eq(8)
 
     relative = definitions.map { |path| path.delete_prefix("#{Raif::Engine.root}/") }
     expect(gemspec.files).to include(*relative)

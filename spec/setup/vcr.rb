@@ -96,7 +96,9 @@ VCR.configure do |config|
     "Openai-Organization" => "<OPENAI_ORGANIZATION>",
     "X-Request-Id" => "<REQUEST_ID>",
     "Requestid" => "<REQUESTID>",
-    "X-Amzn-Requestid" => "<AMZN_REQUESTID>"
+    "X-Amzn-Requestid" => "<AMZN_REQUESTID>",
+    "Mistral-Correlation-Id" => "<MISTRAL_CORRELATION_ID>",
+    "X-Kong-Request-Id" => "<KONG_REQUEST_ID>"
   }.each do |key, value|
     config.filter_sensitive_data(value) do |interaction|
       interaction.response.headers[key]&.first

@@ -1,0 +1,81 @@
+---
+http_interactions:
+- request:
+    method: post
+    uri: https://api.mistral.ai/v1/responses
+    body:
+      encoding: UTF-8
+      string: '{"model":"mistral-large-4-0","input":[{"role":"user","content":[{"type":"input_text","text":"Tell
+        me a joke. Respond in JSON with joke and answer keys."}]}],"store":false,"temperature":0.7,"text":{"format":{"type":"json_object"}}}'
+    headers:
+      Authorization:
+      - "<PLACEHOLDER_AUTHORIZATION>"
+      User-Agent:
+      - Faraday v2.15.1
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Date:
+      - Tue, 08 Dec 2026 23:28:35 GMT
+      Content-Type:
+      - application/json
+      Transfer-Encoding:
+      - chunked
+      Connection:
+      - keep-alive
+      Mistral-Correlation-Id:
+      - "<MISTRAL_CORRELATION_ID>"
+      X-Kong-Request-Id:
+      - "<KONG_REQUEST_ID>"
+      X-Ratelimit-Limit-Tokens-Minute:
+      - '15000000'
+      X-Ratelimit-Remaining-Tokens-Minute:
+      - '14999122'
+      X-Ratelimit-Tokens-Query-Cost:
+      - '191'
+      X-Ratelimit-Limit-Req-Minute:
+      - '1000'
+      X-Ratelimit-Remaining-Req-Minute:
+      - '994'
+      X-Envoy-Upstream-Service-Time:
+      - '3517'
+      Server:
+      - cloudflare
+      Access-Control-Allow-Origin:
+      - "*"
+      X-Kong-Upstream-Latency:
+      - '3532'
+      X-Kong-Proxy-Latency:
+      - '19'
+      X-Content-Type-Options:
+      - nosniff
+      Cf-Cache-Status:
+      - DYNAMIC
+      Strict-Transport-Security:
+      - max-age=15552000; includeSubDomains; preload
+      Cf-Ray:
+      - a66f8c082e7a5c14-CVG
+      Alt-Svc:
+      - h3=":443"; ma=86400
+    body:
+      encoding: ASCII-8BIT
+      string: '{"id":"resp_abc123","access_programs":null,"created_at":1796772512.0,"error":null,"incomplete_details":null,"instructions":null,"metadata":{},"model":"mistral-large-4-0","object":"response","output":[{"id":"rs_1db5d29ff8a145c4a6f7829b7d2997d7","summary":[],"type":"reasoning","content":[{"text":"The
+        user wants a joke formatted as JSON with \"joke\" and \"answer\" keys. I need
+        to ensure the response is strictly valid JSON with no additional text, explanations,
+        or markdown formatting.\n\nLet me create a simple joke:\n- Joke: Why don''t
+        scientists trust atoms?\n- Answer: Because they make up everything!\n\nJSON
+        format:\n{\n  \"joke\": \"Why don''t scientists trust atoms?\",\n  \"answer\":
+        \"Because they make up everything!\"\n}\n\nI need to make sure there''s no
+        markdown code block, just raw JSON.","type":"reasoning_text"}],"encrypted_content":null,"status":"completed"},{"id":"msg_abc123","content":[{"annotations":[],"text":"{\n  \"joke\":
+        \"Why don''t scientists trust atoms?\",\n  \"answer\": \"Because they make
+        up everything!\"\n}","type":"output_text","logprobs":null}],"role":"assistant","status":"completed","type":"message","phase":null}],"parallel_tool_calls":true,"temperature":0.7,"tool_choice":"auto","tools":[],"top_p":null,"background":false,"completed_at":1796772515.0,"conversation":null,"max_output_tokens":null,"max_tool_calls":null,"moderation":null,"previous_response_id":null,"prompt":null,"prompt_cache_diagnostics":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"reasoning":{"context":null,"effort":null,"generate_summary":null,"mode":null,"summary":null},"safety_identifier":null,"service_tier":null,"status":"completed","text":{"format":{"type":"json_object"},"verbosity":null},"tool_usage":null,"top_logprobs":null,"truncation":"disabled","usage":{"input_tokens":50,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":141,"output_tokens_details":{"reasoning_tokens":112},"total_tokens":191},"user":null,"store":false}'
+  recorded_at: Tue, 08 Dec 2026 23:28:35 GMT
+recorded_with: VCR 6.4.1
