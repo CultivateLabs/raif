@@ -19,6 +19,7 @@
                    else
                      render("raif/shared/loader")
                    end,
+          loader: conversation_entry.model_response_message.blank?,
           message_type: :model_response %>
 
   <% elsif conversation_entry.completed? %>

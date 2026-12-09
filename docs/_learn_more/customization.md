@@ -53,7 +53,7 @@ This will copy all conversation and conversation entry views to your application
 
 These views will automatically override Raif's default views. You can customize them to match your application's look and feel while maintaining the same functionality.
 
-To change only the indicator shown while a response is generating, override the `raif/shared/_loader` partial by adding `app/views/raif/shared/_loader.html.erb` to your application. You do not need to copy the conversation entry views for that.
+To change only the indicator shown while a response is generating, override the `raif/shared/_loader` partial by adding `app/views/raif/shared/_loader.html.erb` to your application. You do not need to copy the conversation entry views for that. Raif renders the partial as it is, not through the sanitizer that message content goes through, so it can use SVG and `role`, `aria-*` and `data-*` attributes.
 
 # Customizing System Prompts
 
