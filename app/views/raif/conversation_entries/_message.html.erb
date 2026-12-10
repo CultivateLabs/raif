@@ -6,7 +6,9 @@
 
     <% if content.present? %>
       <div class="mb-1 rounded-2 p-3 <%= message_type == :user ? "bg-primary text-white" : "border" %>">
-        <% if message_type == :user %>
+        <% if local_assigns[:loader] %>
+          <%= render "raif/shared/loader" %>
+        <% elsif message_type == :user %>
           <%= simple_format h(content), {}, sanitize: false %>
         <% else %>
           <% case local_assigns[:conversation_entry]&.response_format %>

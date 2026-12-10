@@ -17,8 +17,9 @@
           content: if conversation_entry.model_response_message.present?
                      conversation_entry.model_response_message + content_tag(:span, "", class: "raif-streaming-cursor")
                    else
-                     content_tag(:span, "", class: "raif-loader")
+                     render("raif/shared/loader")
                    end,
+          loader: conversation_entry.model_response_message.blank?,
           message_type: :model_response %>
 
   <% elsif conversation_entry.completed? %>
