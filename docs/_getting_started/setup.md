@@ -128,7 +128,7 @@ DeepSeek V3.1 (`bedrock_deepseek_v3_1`) has the same region trap on the Converse
 ## OpenRouter
 [OpenRouter](https://openrouter.ai/){:target="_blank"} is a unified API that provides access to multiple AI models from different providers including Anthropic, Meta, Google, and more.
 
-See [Adding LLM Models](customization#adding-llm-models) for more information on adding new OpenRouter models to your application.
+See [Adding LLM Models](../learn_more/customization#adding-llm-models) for more information on adding new OpenRouter models to your application.
 
 Raif sends `provider: { data_collection: "deny" }` on every OpenRouter request, so routing avoids providers that train on prompts. See [Provider Data Retention](../learn_more/provider_data_retention) for that setting and for zero data retention routing.
 
