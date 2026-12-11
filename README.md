@@ -24,8 +24,8 @@ Raif is built by [Cultivate Labs](https://www.cultivatelabs.com) and is used to 
 - [Customization](https://docs.raif.ai/learn_more/customization)
 - [Testing](https://docs.raif.ai/learn_more/testing)
 - [Demo App](https://docs.raif.ai/learn_more/demo_app)
-- [Contributing](https://docs.raif.ai/contributing)
-- [License](https://docs.raif.ai/license)
+- [Contributing](https://github.com/CultivateLabs/raif/blob/main/CONTRIBUTING.md)
+- [License](https://github.com/CultivateLabs/raif/blob/main/MIT-LICENSE)
 
 # Setup
 
@@ -71,7 +71,7 @@ View the [chatting with the LLM docs](https://docs.raif.ai/getting_started/chatt
 
 # Contributing
 
-We welcome contributions to Raif! Please see our [Contributing Guide](CONTRIBUTING.md) for details.
+We welcome contributions to Raif! Please see our [Contributing Guide](https://github.com/CultivateLabs/raif/blob/main/CONTRIBUTING.md) for details.
 
 # License
 
