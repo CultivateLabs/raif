@@ -71,8 +71,8 @@ module Raif
       # SQLite URI keeps its query: file:db/test.sqlite3?mode=rwc becomes file:db/test_raif_evals.sqlite3?mode=rwc.
       #
       # A name that would exceed max_bytes keeps the start of its base and the whole suffix, with a
-      # digest of the full name between them, so every worker still gets a database of its own and
-      # a later run finds the same one.
+      # digest of the base between them. The suffix keeps each worker's database its own, the
+      # shared digest lets a host find all of one run's workers, and a later run finds the same ones.
       def name_for(database, suffix:, replacing: "_test", max_bytes: nil)
         return database if in_memory?(database)
 
@@ -130,10 +130,9 @@ module Raif
     private
 
       def shorten(base, suffix:, max_bytes:)
-        name = "#{base}#{suffix}"
-        return base if name.bytesize <= max_bytes
+        return base if base.bytesize + suffix.bytesize <= max_bytes
 
-        digest = "_#{Digest::SHA256.hexdigest(name)[0, DIGEST_LENGTH]}"
+        digest = "_#{Digest::SHA256.hexdigest(base)[0, DIGEST_LENGTH]}"
         kept_bytes = [max_bytes - digest.bytesize - suffix.bytesize, 0].max
         "#{base.byteslice(0, kept_bytes).scrub("").sub(/_+\z/, "")}#{digest}"
       end

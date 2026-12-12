@@ -52,15 +52,16 @@ RSpec.describe Raif::EvalsDatabase do
     end
 
     # The literal names pin the format: a change to it would point every later run at new databases.
-    it "gives each worker of a 62-byte database a distinct name within the limit, the same on every run" do
-      names = (1..4).map { |worker_number| worker_name(long_database, worker_number) }
+    it "gives each worker of a 62-byte database a distinct name within the limit, sharing one digest" do
+      names = [1, 2, 3, 4, 10].map { |worker_number| worker_name(long_database, worker_number) }
 
       expect(names).to eq(
         [
-          "app_feature_branch_named_after_a_longer_issue_title_a8ceccd4_1",
-          "app_feature_branch_named_after_a_longer_issue_title_f4cfc6a2_2",
-          "app_feature_branch_named_after_a_longer_issue_title_ff2455d9_3",
-          "app_feature_branch_named_after_a_longer_issue_title_4358fa50_4"
+          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_1",
+          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_2",
+          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_3",
+          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_4",
+          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_10"
         ]
       )
       expect(names.map(&:bytesize)).to all(be <= 63)
@@ -70,7 +71,7 @@ RSpec.describe Raif::EvalsDatabase do
       database = "app_#{"b" * 51}_test"
 
       expect(described_class.name_for(database, suffix: "_raif_evals", max_bytes: 63))
-        .to eq("app_#{"b" * 39}_57786763_raif_evals")
+        .to eq("app_#{"b" * 39}_ad1c19ea_raif_evals")
     end
 
     it "keeps a name that fits exactly" do
@@ -82,7 +83,7 @@ RSpec.describe Raif::EvalsDatabase do
     it "cuts a multibyte name on a character boundary" do
       name = worker_name("a#{"é" * 31}", 2)
 
-      expect(name).to eq("a#{"é" * 25}_680b808b_2")
+      expect(name).to eq("a#{"é" * 25}_01c229c3_2")
       expect(name).to be_valid_encoding
     end
   end
@@ -176,7 +177,7 @@ RSpec.describe Raif::EvalsDatabase do
     before { described_class.rename(configurations, env_name: "test", suffix: "_2", replacing: nil) }
 
     it "shortens a server database's name" do
-      expect(database_for("primary")).to eq("#{long_base}_f4cfc6a2_2")
+      expect(database_for("primary")).to eq("#{long_base}_8322c2f8_2")
     end
 
     it "leaves a SQLite file's name whole" do
