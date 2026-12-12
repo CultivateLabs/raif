@@ -44,6 +44,50 @@ RSpec.describe Raif::EvalsDatabase do
     end
   end
 
+  describe ".name_for with max_bytes" do
+    let(:long_database) { "app_feature_branch_named_after_a_longer_issue_title_raif_evals" }
+
+    def worker_name(database, worker_number)
+      described_class.name_for(database, suffix: "_#{worker_number}", replacing: nil, max_bytes: 63)
+    end
+
+    # The literal names pin the format: a change to it would point every later run at new databases.
+    it "gives each worker of a 62-byte database a distinct name within the limit, sharing one digest" do
+      names = [1, 2, 3, 4, 10].map { |worker_number| worker_name(long_database, worker_number) }
+
+      expect(names).to eq(
+        [
+          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_1",
+          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_2",
+          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_3",
+          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_4",
+          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_10"
+        ]
+      )
+      expect(names.map(&:bytesize)).to all(be <= 63)
+    end
+
+    it "shortens a name that the evals suffix takes past the limit" do
+      database = "app_#{"b" * 51}_test"
+
+      expect(described_class.name_for(database, suffix: "_raif_evals", max_bytes: 63))
+        .to eq("app_#{"b" * 39}_ad1c19ea_raif_evals")
+    end
+
+    it "keeps a name that fits exactly" do
+      database = "a" * 61
+
+      expect(worker_name(database, 2)).to eq("#{"a" * 61}_2")
+    end
+
+    it "cuts a multibyte name on a character boundary" do
+      name = worker_name("a#{"é" * 31}", 2)
+
+      expect(name).to eq("a#{"é" * 25}_01c229c3_2")
+      expect(name).to be_valid_encoding
+    end
+  end
+
   describe ".configure!" do
     # Boot goes on to query the renamed database - routes load after after_initialize - so a
     # database created later would not exist yet when it does.
@@ -112,6 +156,32 @@ RSpec.describe Raif::EvalsDatabase do
 
     it "leaves other environments alone" do
       expect(database_for("development", "primary")).to eq("app_development")
+    end
+  end
+
+  describe ".rename to a worker database near the identifier limit" do
+    let(:long_base) { "app_feature_branch_named_after_a_longer_issue_title" }
+    let(:configurations) do
+      build_configurations(
+        "test" => {
+          "primary" => { "adapter" => "postgresql", "database" => "#{long_base}_raif_evals" },
+          "sqlite" => { "adapter" => "sqlite3", "database" => "db/#{long_base}_raif_evals.sqlite3" }
+        }
+      )
+    end
+
+    def database_for(name)
+      configurations.configs_for(env_name: "test", name: name).database
+    end
+
+    before { described_class.rename(configurations, env_name: "test", suffix: "_2", replacing: nil) }
+
+    it "shortens a server database's name" do
+      expect(database_for("primary")).to eq("#{long_base}_8322c2f8_2")
+    end
+
+    it "leaves a SQLite file's name whole" do
+      expect(database_for("sqlite")).to eq("db/#{long_base}_raif_evals_2.sqlite3")
     end
   end
 

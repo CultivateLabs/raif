@@ -9,6 +9,11 @@ module Raif
     # Nothing to name: an in-memory SQLite database is already private to the process.
     IN_MEMORY_DATABASES = [":memory:"].freeze
 
+    # Postgres truncates a longer database name without an error, so two names that differ only
+    # past this byte would open the same database. MySQL refuses names over 64 bytes.
+    MAX_DATABASE_NAME_BYTES = 63
+    DIGEST_LENGTH = 8
+
     # Another `raif evals` run is using the same evals database.
     class InUseError < StandardError; end
 
@@ -55,7 +60,8 @@ module Raif
 
       def rename(configurations, env_name:, suffix:, replacing: "_test")
         managed_configs(configurations, env_name: env_name).each do |db_config|
-          db_config._database = name_for(db_config.database, suffix: suffix, replacing: replacing)
+          max_bytes = MAX_DATABASE_NAME_BYTES unless db_config.adapter.to_s.include?("sqlite")
+          db_config._database = name_for(db_config.database, suffix: suffix, replacing: replacing, max_bytes: max_bytes)
         end
       end
 
@@ -63,7 +69,11 @@ module Raif
       # suffix, and a SQLite file keeps its extension: db/test.sqlite3 becomes db/test_raif_evals.sqlite3.
       # A worker database passes replacing: nil, since its name only gains the worker number. A
       # SQLite URI keeps its query: file:db/test.sqlite3?mode=rwc becomes file:db/test_raif_evals.sqlite3?mode=rwc.
-      def name_for(database, suffix:, replacing: "_test")
+      #
+      # A name that would exceed max_bytes keeps the start of its base and the whole suffix, with a
+      # digest of the base between them. The suffix keeps each worker's database its own, the
+      # shared digest lets a host find all of one run's workers, and a later run finds the same ones.
+      def name_for(database, suffix:, replacing: "_test", max_bytes: nil)
         return database if in_memory?(database)
 
         path, separator, query = database.start_with?("file:") ? database.partition("?") : [database, "", ""]
@@ -71,6 +81,7 @@ module Raif
         extension = "" unless extension.match?(/\A\.sqlite3?\z/)
         base = path.delete_suffix(extension)
         base = base.delete_suffix(replacing) if replacing
+        base = shorten(base, suffix: suffix, max_bytes: max_bytes) if max_bytes
 
         "#{base}#{suffix}#{extension}#{separator}#{query}"
       end
@@ -117,6 +128,14 @@ module Raif
       end
 
     private
+
+      def shorten(base, suffix:, max_bytes:)
+        return base if base.bytesize + suffix.bytesize <= max_bytes
+
+        digest = "_#{Digest::SHA256.hexdigest(base)[0, DIGEST_LENGTH]}"
+        kept_bytes = [max_bytes - digest.bytesize - suffix.bytesize, 0].max
+        "#{base.byteslice(0, kept_bytes).scrub("").sub(/_+\z/, "")}#{digest}"
+      end
 
       # Every database the evals copy of an environment is made of, writers first. A non-replica
       # that opts out of database tasks is a database the host does not manage, such as a shared
