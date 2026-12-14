@@ -253,6 +253,8 @@ class Raif::Conversation < Raif::ApplicationRecord
   # on the entry when it was created. Return the same text for the same entry
   # on every call: each later prompt replays it, and a provider's prompt cache
   # only reuses a history whose earlier messages are unchanged.
+  # Raif calls it for every replayed entry with a non-blank `user_message`,
+  # including older entries whose execution_context is nil.
   def llm_user_message_content(entry)
     entry.user_message
   end
