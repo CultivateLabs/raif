@@ -210,7 +210,7 @@ Schedule [`Raif::RecoverStalledRunsJob`](../learn_more/durable_agent_runs#recove
 
 ## Retrying a Failed Entry
 
-To retry the same user message, call `reset_for_retry!` on the failed entry. Enqueue the entry only if the method returns `true`. It returns `false` if the entry is no longer failed, including when another request already reset it.
+To retry the last message in a conversation, call `reset_for_retry!` on its failed entry. Enqueue the entry only if the method returns `true`. It returns `false` if another request already reset the entry, the entry has not failed, or a later entry exists. Keep new messages from arriving while you process the retry so the model sees the intended history.
 
 ```ruby
 if entry.reset_for_retry!
@@ -218,7 +218,7 @@ if entry.reset_for_retry!
 end
 ```
 
-The reset preserves the message, creator, and execution context. It clears the previous answer and excludes the previous tool calls from the next reply. You can still inspect earlier model completions and tool calls.
+The reset preserves the message, creator, and execution context. It clears the previous answer and excludes the previous tool calls from the next reply. You can still inspect earlier model completions and tool calls. In the admin interface, a **Superseded** badge beside **Completed** or **Failed** identifies results from an earlier attempt.
 
 Offer a retry only when repeating the work is safe. A reset cannot undo a tool's side effects or stop code that is already running.
 

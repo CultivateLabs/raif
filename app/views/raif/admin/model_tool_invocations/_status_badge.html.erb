@@ -12,3 +12,6 @@
 <% else %>
   <span class="badge bg-secondary <%= extra_class %>"><%= t("raif.admin.common.pending") %></span>
 <% end %>
+<% if model_tool_invocation.canceled? && (model_tool_invocation.completed? || model_tool_invocation.failed?) %>
+  <span class="badge bg-secondary ms-2"><%= t("raif.admin.common.superseded") %></span>
+<% end %>

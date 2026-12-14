@@ -49,6 +49,23 @@ RSpec.describe "Admin::ModelToolInvocations", type: :feature do
       invocation
     end
 
+    it "shows superseded calls alongside their original outcomes" do
+      failed_tool_invocation.update!(source: conversation_entry)
+      conversation_entry.failed!
+      expect(conversation_entry.reset_for_retry!).to be(true)
+      pending_tool_invocation.canceled!
+
+      visit raif.admin_model_tool_invocations_path
+      expect(page).to have_css(".badge", text: I18n.t("raif.admin.common.superseded"), count: 2)
+      expect(page).to have_css(".badge", text: I18n.t("raif.admin.common.canceled"), count: 1)
+      visit raif.admin_model_tool_invocation_path(completed_tool_invocation)
+      expect(page).to have_css(".badge", text: I18n.t("raif.admin.common.completed"))
+      expect(page).to have_css(".badge", text: I18n.t("raif.admin.common.superseded"))
+      visit raif.admin_model_tool_invocation_path(failed_tool_invocation)
+      expect(page).to have_css(".badge", text: I18n.t("raif.admin.common.failed"))
+      expect(page).to have_css(".badge", text: I18n.t("raif.admin.common.superseded"))
+    end
+
     it "displays tool invocations with all details and handles empty state" do
       visit raif.admin_model_tool_invocations_path
 

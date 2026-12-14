@@ -137,10 +137,12 @@ class Raif::ConversationEntry < Raif::ApplicationRecord
     started? && !completed? && !failed?
   end
 
-  # Returns false if another caller already reset the failed entry.
   def reset_for_retry!
     with_lock do
       next false unless failed?
+
+      # The model sees the entire conversation, including any later messages.
+      next false unless raif_conversation.entries.newest_first.order(id: :desc).pick(:id) == id
 
       # Keep each call's result or failure for inspection, but exclude the old
       # attempt from the next reply and reject late completions.

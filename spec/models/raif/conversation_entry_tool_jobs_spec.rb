@@ -100,6 +100,14 @@ RSpec.describe "Conversation entry tool jobs", type: :model do
       expect(enqueued(Raif::ConversationEntryJob)).to be_empty
     end
 
+    it "leaves an earlier failure alone when a later entry has the same timestamp" do
+      entry.failed!
+      conversation.entries.create!(creator: creator, user_message: "Next question", created_at: entry.created_at)
+
+      expect(entry.reset_for_retry!).to be(false)
+      expect(entry.reload).to be_failed
+    end
+
     it "checks the failure under the lock and resets a reply only once" do
       entry.update!(failed_at: Time.current, completed_at: Time.current, finalized_at: Time.current,
         tools_completed_at: Time.current, execution_context: { "policy" => "original" })
