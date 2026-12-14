@@ -26,10 +26,7 @@ module Raif
       # overwrite that update with an older state.
       return if conversation_entry.tools_dispatched_at.present? && !conversation_entry.failed?
 
-      conversation = conversation_entry.raif_conversation
-      Turbo::StreamsChannel.broadcast_render_to conversation,
-        partial: "raif/conversations/entry_processed",
-        locals: { conversation: conversation, conversation_entry: conversation_entry }
+      conversation_entry.broadcast_entry_processed
     rescue StandardError => e
       logger.error "Error processing conversation entry: #{e.message}"
       logger.error e.backtrace.join("\n")

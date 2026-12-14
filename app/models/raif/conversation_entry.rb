@@ -166,6 +166,19 @@ class Raif::ConversationEntry < Raif::ApplicationRecord
     within_run_context { generate_response! }
   end
 
+  # The entry's state is already saved, so a failed UI update is reported and
+  # must not undo or fail anything.
+  def broadcast_entry_processed
+    raif_conversation.broadcast_entry_processed(entry: self)
+  rescue StandardError => e
+    logger.error "Error broadcasting conversation entry ##{id}. Error: #{e.message}"
+    Rails.error.report(e, handled: true, severity: :warning, context: {
+      component: "raif_conversation_entry",
+      action: "broadcast_entry_processed",
+      conversation_entry_id: id
+    })
+  end
+
   # Restarts whatever an entry that dispatched tool calls still owes: tool jobs
   # that were never queued, a barrier check that never ran, or the continuation
   # after the barrier. Every part is safe to repeat. Called by
@@ -469,22 +482,6 @@ private
     logger.error "Error processing conversation entry ##{id}. Error: #{e.message}"
     logger.error e.backtrace.join("\n")
     failed! unless failed?
-  end
-
-  # The entry's state is already saved, so a failed UI update is reported and
-  # must not undo or fail anything.
-  def broadcast_entry_processed
-    conversation = raif_conversation
-    Turbo::StreamsChannel.broadcast_render_to conversation,
-      partial: "raif/conversations/entry_processed",
-      locals: { conversation: conversation, conversation_entry: self }
-  rescue StandardError => e
-    logger.error "Error broadcasting conversation entry ##{id}. Error: #{e.message}"
-    Rails.error.report(e, handled: true, severity: :warning, context: {
-      component: "raif_conversation_entry",
-      action: "broadcast_entry_processed",
-      conversation_entry_id: id
-    })
   end
 
   # Build the in-memory messages appended to the next attempt's LLM request.
