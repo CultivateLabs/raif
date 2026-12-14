@@ -340,7 +340,7 @@ Each user message the model receives is the entry's `user_message` by default. O
 ```ruby
 class Raif::Conversations::SupportChat < Raif::Conversation
   def llm_user_message_content(entry)
-    page = entry.execution_context["page_title"]
+    page = entry.execution_context&.dig("page_title")
     return entry.user_message if page.blank?
 
     "<page>#{page}</page>\n\n#{entry.user_message}"
