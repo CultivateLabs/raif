@@ -186,6 +186,20 @@ RSpec.describe Raif::Conversation, type: :model do
       ])
     end
 
+    it "sends the content llm_user_message_content returns for each user message" do
+      conversation = FB.create(:raif_conversation, :with_entries, entries_count: 2, creator: creator)
+      conversation.define_singleton_method(:llm_user_message_content) do |entry|
+        "Context for #{entry.id}\n\n#{entry.user_message}"
+      end
+
+      user_messages = conversation.llm_messages.select { |message| message["role"] == "user" }
+
+      expect(user_messages.pluck("content")).to eq(
+        conversation.entries.oldest_first.map { |entry| "Context for #{entry.id}\n\n#{entry.user_message}" }
+      )
+      expect(conversation.entries.oldest_first.map(&:user_message)).to all(be_present)
+    end
+
     describe "llm_messages_max_length" do
       it "defaults to the config value on initialization" do
         conversation = Raif::Conversation.new(creator: creator)

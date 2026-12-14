@@ -217,7 +217,7 @@ class Raif::Conversation < Raif::ApplicationRecord
 
     included_entries.each do |entry|
       unless entry.user_message.blank?
-        messages << Raif::Messages::UserMessage.new(content: entry.user_message).to_h
+        messages << Raif::Messages::UserMessage.new(content: llm_user_message_content(entry)).to_h
       end
 
       next unless entry.completed?
@@ -245,6 +245,18 @@ class Raif::Conversation < Raif::ApplicationRecord
     end
 
     messages
+  end
+
+  # The text the model receives for an entry's user message. The entry's
+  # `user_message` is what the person typed and what the conversation shows;
+  # override this to send the model more than that, such as context recorded
+  # on the entry when it was created. Return the same text for the same entry
+  # on every call: each later prompt replays it, and a provider's prompt cache
+  # only reuses a history whose earlier messages are unchanged.
+  # Raif calls it for every replayed entry with a non-blank `user_message`,
+  # including older entries whose execution_context is nil.
+  def llm_user_message_content(entry)
+    entry.user_message
   end
 
   def available_user_tool_classes

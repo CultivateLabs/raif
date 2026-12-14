@@ -222,6 +222,25 @@ The reset preserves the message, creator, and execution context. It clears the p
 
 Offer a retry only when repeating the work is safe. A reset cannot undo a tool's side effects or stop code that is already running.
 
+# Adding Context to User Messages {#adding-context-to-user-messages}
+
+Each user message the model receives is the entry's `user_message` by default. Override `llm_user_message_content(entry)` to send more than that, such as context your app recorded on the entry when it was created. The conversation still shows `user_message`.
+
+```ruby
+class Raif::Conversations::SupportChat < Raif::Conversation
+  def llm_user_message_content(entry)
+    page = entry.execution_context&.dig("page_title")
+    return entry.user_message if page.blank?
+
+    "<page>#{page}</page>\n\n#{entry.user_message}"
+  end
+end
+```
+
+Raif calls this method for every entry it replays, including older entries whose `execution_context` is `nil`, so handle a missing value as the example does. Entries with a blank `user_message`, such as follow-up turns after a tool call, send no user message and never reach the method.
+
+Every later prompt replays earlier messages through this method, so return the same text for an entry each time. Build the text from what the entry stored, not from records that can change afterwards: a provider's prompt cache only reuses a history whose earlier messages are unchanged.
+
 # Pre-processing Conversation Entry Responses
 
 You may want to manipulate the LLM's response before it's displayed to the user. For example, say your system prompt instructs the LLM to include citations in its response, formatted like `[DocumentID 123]`. You then want to replace those citations with links to the relevant documents.
@@ -356,7 +375,8 @@ entry = conversation.entries.create!(
 entry.reload.execution_context # => { "configuration_ref" => "..." }
 ```
 
-Raif persists this object but does not interpret it or send it to a model. The host
+Raif persists this object but does not interpret it, and sends it to a model only if your
+`llm_user_message_content` override does (see [Adding Context to User Messages](#adding-context-to-user-messages)). The host
 application owns validation, authorization, and any rules about changing its values.
 After upgrading, copy the engine migration with `bin/rails raif:install:migrations`
 and migrate before application processes using the upgraded gem create or load
