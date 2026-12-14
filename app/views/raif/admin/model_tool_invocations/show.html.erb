@@ -31,14 +31,11 @@
     <div class="row mb-3">
       <div class="col-md-3"><strong><%= t("raif.admin.common.status") %>:</strong></div>
       <div class="col-md-9">
+        <%= render "raif/admin/model_tool_invocations/status_badge", model_tool_invocation: @model_tool_invocation %>
         <% if @model_tool_invocation.completed? %>
-          <span class="badge bg-success"><%= t("raif.admin.common.completed") %></span>
           <small class="text-muted ms-2"><%= @model_tool_invocation.completed_at.rfc822 %></small>
         <% elsif @model_tool_invocation.failed? %>
-          <span class="badge bg-danger"><%= t("raif.admin.common.failed") %></span>
           <small class="text-muted ms-2"><%= @model_tool_invocation.failed_at.rfc822 %></small>
-        <% else %>
-          <span class="badge bg-secondary"><%= t("raif.admin.common.pending") %></span>
         <% end %>
       </div>
     </div>

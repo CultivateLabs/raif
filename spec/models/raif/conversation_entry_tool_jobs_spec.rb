@@ -36,6 +36,91 @@ RSpec.describe "Conversation entry tool jobs", type: :model do
     [tool_call("durable_run_test_tool", "first", "call_1"), tool_call("durable_run_second_test_tool", "second", "call_2")]
   end
 
+  describe "retrying a failed entry" do
+    before do
+      allow(Turbo::StreamsChannel).to receive(:broadcast_render_to)
+      allow(Rails.error).to receive(:report)
+      Raif::DurableRunTestTool.behavior { raise "tool failed" }
+    end
+
+    it "broadcasts a plain retry once without prompting the model about the old failure" do
+      script_model(two_calls, [])
+      entry.process_entry!
+      perform_tool_jobs
+      expect(entry.reload).to be_failed
+      failed_call = entry.raif_model_tool_invocations.find_by!(provider_tool_call_id: "call_1")
+
+      expect(entry.reset_for_retry!).to be(true)
+      expect(entry.reload).not_to be_waiting_on_tools
+      expect(entry.model_response_message).to be_nil
+      expect(entry.started_at).to be_nil
+      expect(failed_call.reload).to be_canceled
+      expect(failed_call).to be_failed
+      expect(Turbo::StreamsChannel).to receive(:broadcast_render_to).once
+      Raif::ConversationEntryJob.perform_now(conversation_entry: entry)
+
+      expect(entry.reload).to be_completed
+      expect(entry.model_response_message).to eq("Response 2")
+      expect(entry.tool_invocations_in_call_order).to be_empty
+      expect(conversation.entries.reload).to eq([entry])
+      expect(enqueued(Raif::ConversationEntryJob)).to be_empty
+    end
+
+    it "runs a new single call inline and includes only that call in the reply" do
+      script_model([two_calls.first], [two_calls.last])
+      entry.process_entry!
+      expect(entry.reload).to be_failed
+      entry.reset_for_retry!
+      Raif::ConversationEntryJob.perform_now(conversation_entry: entry)
+
+      expect(entry.reload).to be_completed
+      expect(entry.finalized_at).to be_present
+      expect(entry.tool_invocations_in_call_order.sole.provider_tool_call_id).to eq("call_2")
+      expect(enqueued(Raif::ModelToolInvocationJob)).to be_empty
+      expect(enqueued(Raif::ConversationEntryJob)).to be_empty
+    end
+
+    it "ignores late completion of an old deferred call while waiting for the new calls" do
+      deferred_call = tool_call("durable_run_deferred_test_tool", "later", "old")
+      new_call = tool_call("durable_run_second_test_tool", "new", "call_3")
+      script_model([deferred_call, two_calls.first], [two_calls.last, new_call])
+      entry.process_entry!
+      perform_tool_jobs
+      expect(entry.reload).to be_failed
+      deferred = entry.raif_model_tool_invocations.find_by!(provider_tool_call_id: "old")
+      expect(deferred).not_to be_finished
+
+      entry.reset_for_retry!
+      entry.process_entry!
+      expect(deferred.complete!("late")).to be(false)
+      expect(entry.reload).to be_waiting_on_tools
+      perform_tool_jobs
+      expect(entry.reload).to be_completed
+      expect(entry.tool_invocations_in_call_order.map(&:provider_tool_call_id)).to eq(%w[call_2 call_3])
+      expect(enqueued(Raif::ConversationEntryJob)).to be_empty
+    end
+
+    it "leaves an earlier failure alone when a later entry has the same timestamp" do
+      entry.failed!
+      conversation.entries.create!(creator: creator, user_message: "Next question", created_at: entry.created_at)
+
+      expect(entry.reset_for_retry!).to be(false)
+      expect(entry.reload).to be_failed
+    end
+
+    it "checks the failure under the lock and resets a reply only once" do
+      entry.update!(failed_at: Time.current, completed_at: Time.current, finalized_at: Time.current,
+        tools_completed_at: Time.current, execution_context: { "policy" => "original" })
+      stale = Raif::ConversationEntry.find(entry.id)
+      expect(entry.reset_for_retry!).to be(true)
+      expect(entry.reload).to have_attributes(completed_at: nil, finalized_at: nil, tools_completed_at: nil,
+        user_message: "Look these up", execution_context: { "policy" => "original" })
+      entry.started!
+      expect(stale.reset_for_retry!).to be(false)
+      expect(entry.reload).to be_started
+    end
+  end
+
   it "completes an entry without tool calls in the entry job, as before" do
     script_model
     entry.process_entry!

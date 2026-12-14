@@ -137,6 +137,25 @@ class Raif::ConversationEntry < Raif::ApplicationRecord
     started? && !completed? && !failed?
   end
 
+  def reset_for_retry!
+    with_lock do
+      next false unless failed?
+
+      # The model sees the entire conversation, including any later messages.
+      next false unless raif_conversation.entries.newest_first.order(id: :desc).pick(:id) == id
+
+      # Keep each call's result or failure for inspection, but exclude the old
+      # attempt from the next reply and reject late completions.
+      now = Time.current
+      barrier_tool_invocations.update_all(canceled_at: now, updated_at: now)
+      update!(
+        started_at: nil, failed_at: nil, completed_at: nil, finalized_at: nil,
+        tools_dispatched_at: nil, tools_completed_at: nil,
+        model_response_message: nil, raw_response: nil, citations: [], llm_model_key: nil
+      )
+    end
+  end
+
   # True while the entry waits for its tool calls to end. The model response is
   # saved; the entry completes when every call is terminal. No model call
   # happens while it waits.
@@ -146,7 +165,7 @@ class Raif::ConversationEntry < Raif::ApplicationRecord
 
   # The entry's tool invocations in the order the model made the calls. The
   # calls of one entry run concurrently, so row order is not call order. A
-  # canceled call belongs to a failed entry and is left out.
+  # canceled call belongs to a failed attempt and is left out.
   def tool_invocations_in_call_order
     raif_model_tool_invocations.reject(&:canceled?).sort_by { |invocation| [invocation.position || 0, invocation.id] }
   end
@@ -209,7 +228,7 @@ class Raif::ConversationEntry < Raif::ApplicationRecord
   end
 
   def barrier_tool_invocations
-    raif_model_tool_invocations
+    raif_model_tool_invocations.where(canceled_at: nil)
   end
 
   # The entry becomes completed here, so the conversation's next model request
@@ -303,7 +322,7 @@ class Raif::ConversationEntry < Raif::ApplicationRecord
     # it) always goes back to the model, so it can tell the user or try again.
     # Read through the barrier's current rows: on MySQL a plain read can miss a
     # call that another transaction failed just before the barrier opened.
-    invocations = Raif::Concerns::ToolBarrier.current_rows(raif_model_tool_invocations).to_a
+    invocations = Raif::Concerns::ToolBarrier.current_rows(barrier_tool_invocations).to_a
     invocations.any? { |invocation| invocation.failed? || invocation.triggers_immediate_llm_follow_up? }
   end
 
@@ -449,7 +468,7 @@ private
   # @param run_inline [Boolean] run a single call in this process. Recovery passes
   #   false, so a slow tool does not hold up the sweep.
   def run_tool_invocations!(run_inline: true)
-    invocations = raif_model_tool_invocations.in_call_order.to_a
+    invocations = barrier_tool_invocations.in_call_order.to_a
     startable = invocations.reject(&:finished?).select { |invocation| invocation.started_at.blank? || invocation.tool.retry_safe? }
 
     # One call gains nothing from a job of its own, so it runs right here.

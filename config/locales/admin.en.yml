@@ -153,6 +153,7 @@ en:
         stats: Stats
         status: Status
         submitted_at: Submitted At
+        superseded: Superseded
         system_prompt: System Prompt
         system_prompt_archived_notice: Archived with the model completion.
         task: Task

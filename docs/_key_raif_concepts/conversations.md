@@ -208,6 +208,20 @@ end
 
 Schedule [`Raif::RecoverStalledRunsJob`](../learn_more/durable_agent_runs#recovery) so an entry whose tool job was lost does not wait forever.
 
+## Retrying a Failed Entry
+
+To retry the last message in a conversation, call `reset_for_retry!` on its failed entry. Enqueue the entry only if the method returns `true`. It returns `false` if another request already reset the entry, the entry has not failed, or a later entry exists. Keep new messages from arriving while you process the retry so the model sees the intended history.
+
+```ruby
+if entry.reset_for_retry!
+  Raif::ConversationEntryJob.perform_later(conversation_entry: entry)
+end
+```
+
+The reset preserves the message, creator, and execution context. It clears the previous answer and excludes the previous tool calls from the next reply. You can still inspect earlier model completions and tool calls. In the admin interface, a **Superseded** badge beside **Completed** or **Failed** identifies results from an earlier attempt.
+
+Offer a retry only when repeating the work is safe. A reset cannot undo a tool's side effects or stop code that is already running.
+
 # Pre-processing Conversation Entry Responses
 
 You may want to manipulate the LLM's response before it's displayed to the user. For example, say your system prompt instructs the LLM to include citations in its response, formatted like `[DocumentID 123]`. You then want to replace those citations with links to the relevant documents.
