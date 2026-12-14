@@ -21,7 +21,14 @@ RSpec.describe "bin/worktree" do
       prefix = worktree.db_prefix_for("/Users/me/worktrees/feature-1234-#{"a" * 120}")
 
       expect("#{prefix}_development".bytesize).to be <= 63
-      expect("#{prefix}_raif_evals_99".bytesize).to be <= 63
+      expect("#{prefix}_raif_evals_999".bytesize).to be <= 63
+    end
+
+    # A longer evals name would be shortened by Raif::EvalsDatabase, and teardown would not match it.
+    it "leaves the evals database name room for Raif's reserved worker suffix" do
+      prefix = worktree.db_prefix_for("/Users/me/worktrees/feature-1234-#{"a" * 120}")
+
+      expect("#{prefix}_raif_evals".bytesize + Raif::EvalsDatabase::WORKER_SUFFIX_RESERVED_BYTES).to be <= 63
     end
 
     it "gives two checkouts with the same directory name different databases" do

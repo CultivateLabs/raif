@@ -45,46 +45,30 @@ RSpec.describe Raif::EvalsDatabase do
   end
 
   describe ".name_for with max_bytes" do
-    let(:long_database) { "app_feature_branch_named_after_a_longer_issue_title_raif_evals" }
-
-    def worker_name(database, worker_number)
-      described_class.name_for(database, suffix: "_#{worker_number}", replacing: nil, max_bytes: 63)
+    def evals_name(database)
+      described_class.name_for(database, suffix: "_raif_evals", max_bytes: 59)
     end
 
-    # The literal names pin the format: a change to it would point every later run at new databases.
-    it "gives each worker of a 62-byte database a distinct name within the limit, sharing one digest" do
-      names = [1, 2, 3, 4, 10].map { |worker_number| worker_name(long_database, worker_number) }
-
-      expect(names).to eq(
-        [
-          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_1",
-          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_2",
-          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_3",
-          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_4",
-          "app_feature_branch_named_after_a_longer_issue_title_8322c2f8_10"
-        ]
-      )
-      expect(names.map(&:bytesize)).to all(be <= 63)
-    end
-
-    it "shortens a name that the evals suffix takes past the limit" do
-      database = "app_#{"b" * 51}_test"
-
-      expect(described_class.name_for(database, suffix: "_raif_evals", max_bytes: 63))
-        .to eq("app_#{"b" * 39}_ad1c19ea_raif_evals")
+    # The literal name pins the format: a change to it would point every later run at a new database.
+    it "shortens the base of a name the suffix takes past the limit and keeps the whole suffix" do
+      expect(evals_name("app_feature_branch_named_after_a_longer_issue_title_test"))
+        .to eq("app_feature_branch_named_after_a_longer_e40d52d4_raif_evals")
     end
 
     it "keeps a name that fits exactly" do
-      database = "a" * 61
-
-      expect(worker_name(database, 2)).to eq("#{"a" * 61}_2")
+      expect(evals_name("#{"a" * 48}_test")).to eq("#{"a" * 48}_raif_evals")
     end
 
     it "cuts a multibyte name on a character boundary" do
-      name = worker_name("a#{"é" * 31}", 2)
+      name = evals_name("ab#{"é" * 29}_test")
 
-      expect(name).to eq("a#{"é" * 25}_01c229c3_2")
+      expect(name).to eq("ab#{"é" * 18}_028bbe78_raif_evals")
       expect(name).to be_valid_encoding
+    end
+
+    it "refuses a suffix that leaves no room for the name" do
+      expect { described_class.name_for("app_long_name_test", suffix: "_#{"x" * 50}", max_bytes: 59) }
+        .to raise_error(Raif::Errors::InvalidConfigError, /leaves no room/)
     end
   end
 
@@ -97,7 +81,8 @@ RSpec.describe Raif::EvalsDatabase do
 
       described_class.configure!
 
-      expect(described_class).to have_received(:switch_to).with("_raif_evals", replacing: "_test", lock: true)
+      expect(described_class).to have_received(:switch_to)
+        .with("_raif_evals", replacing: "_test", reserved_bytes: "_999".bytesize, lock: true)
     end
 
     it "does nothing outside an eval run" do
@@ -119,7 +104,7 @@ RSpec.describe Raif::EvalsDatabase do
       described_class.use_worker_database!(3)
 
       expect(described_class).to have_received(:rename)
-        .with(ActiveRecord::Base.configurations, env_name: "test", suffix: "_3", replacing: nil).ordered
+        .with(ActiveRecord::Base.configurations, env_name: "test", suffix: "_3", replacing: nil, reserved_bytes: 0).ordered
       expect(ActiveRecord::Base.connection_handler).to have_received(:clear_all_connections!).with(:all).ordered
       expect(described_class).to have_received(:prepare!).ordered
     end
@@ -159,29 +144,36 @@ RSpec.describe Raif::EvalsDatabase do
     end
   end
 
-  describe ".rename to a worker database near the identifier limit" do
+  describe ".rename near the identifier limit" do
     let(:long_base) { "app_feature_branch_named_after_a_longer_issue_title" }
-    let(:configurations) do
-      build_configurations(
+
+    # The evals rename and then one worker's rename, as configure! and use_worker_database! run them.
+    def worker_databases(worker_number)
+      configurations = build_configurations(
         "test" => {
-          "primary" => { "adapter" => "postgresql", "database" => "#{long_base}_raif_evals" },
-          "sqlite" => { "adapter" => "sqlite3", "database" => "db/#{long_base}_raif_evals.sqlite3" }
+          "primary" => { "adapter" => "postgresql", "database" => "#{long_base}_test" },
+          "animals" => { "adapter" => "postgresql", "database" => "#{"a" * 48}_test" },
+          "sqlite" => { "adapter" => "sqlite3", "database" => "db/#{long_base}_test.sqlite3" }
         }
       )
+      described_class.rename(configurations, env_name: "test", suffix: "_raif_evals", reserved_bytes: "_999".bytesize)
+      described_class.rename(configurations, env_name: "test", suffix: "_#{worker_number}", replacing: nil)
+
+      configurations.configs_for(env_name: "test").to_h { |db_config| [db_config.name, db_config.database] }
     end
 
-    def database_for(name)
-      configurations.configs_for(env_name: "test", name: name).database
+    it "names every worker's database the evals database name plus its number" do
+      [1, 9, 10, 999].each do |worker_number|
+        expect(worker_databases(worker_number)).to eq(
+          "primary" => "app_feature_branch_named_after_a_longer_e40d52d4_raif_evals_#{worker_number}",
+          "animals" => "#{"a" * 48}_raif_evals_#{worker_number}",
+          "sqlite" => "db/#{long_base}_raif_evals_#{worker_number}.sqlite3"
+        )
+      end
     end
 
-    before { described_class.rename(configurations, env_name: "test", suffix: "_2", replacing: nil) }
-
-    it "shortens a server database's name" do
-      expect(database_for("primary")).to eq("#{long_base}_8322c2f8_2")
-    end
-
-    it "leaves a SQLite file's name whole" do
-      expect(database_for("sqlite")).to eq("db/#{long_base}_raif_evals_2.sqlite3")
+    it "keeps every worker's database name within the limit" do
+      expect(worker_databases(999).values_at("primary", "animals").map(&:bytesize)).to all(be <= 63)
     end
   end
 
