@@ -271,7 +271,7 @@ end
 
 The example replaces the entry with your `support/_reply.html.erb` partial and leaves the form alone. Give the replacement the same `dom_id(entry)` so later updates can find it.
 
-The hook receives completed and failed entries, including failures in a separate tool job. A failed tool can trigger the hook twice, so make the update safe to repeat. Streaming updates still replace the entry as the response arrives. Keep work that requires a successful response in `on_entry_finalized`.
+The hook receives completed and failed entries, including failures in a separate tool job. A failed tool can trigger the hook twice, so make the update safe to repeat. If the hook raises, Raif reports a warning to `Rails.error` and leaves the saved entry's status unchanged. Streaming updates still replace the entry as the response arrives. Keep work that requires a successful response in `on_entry_finalized`.
 
 ## Streaming Chunk Size Configuration
 

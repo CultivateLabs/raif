@@ -60,6 +60,37 @@ RSpec.describe Raif::ConversationEntryJob, type: :job do
         allow(Rails.error).to receive(:report)
       end
 
+      context "when the final update raises" do
+        before do
+          allow_any_instance_of(Raif::DurableRunTestConversation).to receive(:broadcast_entry_processed).and_raise("render failed")
+        end
+
+        shared_examples "a non-fatal broadcast error" do
+          it "reports a warning and leaves the reply completed" do
+            described_class.perform_now(conversation_entry: conversation_entry)
+
+            expect(conversation_entry.reload).to be_completed
+            expect(conversation_entry).not_to be_failed
+            expect(Rails.error).to have_received(:report).with(
+              an_object_having_attributes(message: "render failed"),
+              hash_including(handled: true, severity: :warning, context: hash_including(conversation_entry_id: conversation_entry.id))
+            ).once
+          end
+        end
+
+        context "without tool calls" do
+          before { script_tool_calls }
+
+          include_examples "a non-fatal broadcast error"
+        end
+
+        context "after a tool call" do
+          before { script_tool_calls(tool_call("durable_run_test_tool", "call_1")) }
+
+          include_examples "a non-fatal broadcast error"
+        end
+      end
+
       context "when the conversation handles its own final update" do
         let(:updates) { [] }
 
