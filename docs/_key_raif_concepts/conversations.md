@@ -257,6 +257,22 @@ Each time a conversation entry is updated during the streaming response, Raif wi
 
 When using the `raif_conversation` view helper, it will automatically set up the Turbo Streams subscription for you.
 
+## Updating Your Own Entry and Form
+
+By default, Raif broadcasts `raif/conversations/entry_processed` to replace the entry and its form after processing. Override `broadcast_entry_processed(entry:)` to refresh your own UI, or leave the method empty if your app handles these updates elsewhere.
+
+```ruby
+class Raif::Conversations::CustomerSupport < Raif::Conversation
+  def broadcast_entry_processed(entry:)
+    entry.broadcast_replace_to(self, partial: "support/reply", locals: { entry: entry })
+  end
+end
+```
+
+The example replaces the entry with your `support/_reply.html.erb` partial and leaves the form alone. Give the replacement the same `dom_id(entry)` so later updates can find it.
+
+The hook receives completed and failed entries, including failures in a separate tool job. A failed tool can trigger the hook twice, so make the update safe to repeat. Streaming updates still replace the entry as the response arrives. Keep work that requires a successful response in `on_entry_finalized`.
+
 ## Streaming Chunk Size Configuration
 
 By default, Raif will update the conversation entry's associated `Raif::ModelCompletion` and call `broadcast_replace_to(conversation)` after 25 characters have been accumulated from the streaming response. If you want this to happen more or less frequently,

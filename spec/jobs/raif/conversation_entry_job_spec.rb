@@ -60,6 +60,48 @@ RSpec.describe Raif::ConversationEntryJob, type: :job do
         allow(Rails.error).to receive(:report)
       end
 
+      context "when the conversation handles its own final update" do
+        let(:updates) { [] }
+
+        before do
+          recorded = updates
+          allow_any_instance_of(Raif::DurableRunTestConversation).to receive(:broadcast_entry_processed) do |_conversation, entry:|
+            recorded << entry.id
+          end
+        end
+
+        it "skips the entry form when a reply has no tool calls" do
+          script_tool_calls
+          described_class.perform_now(conversation_entry: conversation_entry)
+
+          expect(conversation_entry.reload).to be_completed
+          expect(updates).to eq([conversation_entry.id])
+          expect(broadcasts).to be_empty
+        end
+
+        it "runs the finalization hook after a tool call without broadcasting the entry form" do
+          script_tool_calls(tool_call("durable_run_test_tool", "call_1"))
+          described_class.perform_now(conversation_entry: conversation_entry)
+
+          expect(conversation_entry.reload.finalized_at).to be_present
+          expect(Raif::DurableRunTestConversation.finalized_entry_ids).to eq([conversation_entry.id])
+          expect(updates).to eq([conversation_entry.id])
+          expect(broadcasts).to be_empty
+        end
+
+        it "skips the entry form when a tool fails" do
+          Raif::DurableRunTestTool.behavior { raise "tool exploded" }
+          script_tool_calls(tool_call("durable_run_test_tool", "call_1"))
+          described_class.perform_now(conversation_entry: conversation_entry)
+
+          expect(conversation_entry.reload).to be_failed
+          expect(conversation.reload.generating_entry_response).to be(false)
+          expect(updates).to include(conversation_entry.id)
+          expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: "tool exploded"), anything)
+          expect(broadcasts).to be_empty
+        end
+      end
+
       it "ends a single tool call with one update that shows the conversation as no longer generating" do
         script_tool_calls(tool_call("durable_run_test_tool", "call_1"))
         described_class.perform_later(conversation_entry: conversation_entry)

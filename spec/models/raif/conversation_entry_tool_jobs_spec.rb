@@ -243,6 +243,7 @@ RSpec.describe "Conversation entry tool jobs", type: :model do
       expect(Raif::DurableRunTestConversation.finalized_entry_ids).to be_empty
       allow_any_instance_of(Raif::ConversationEntry).to receive(:continue_after_tools!).and_call_original
 
+      expect_any_instance_of(Raif::DurableRunTestConversation).to receive(:broadcast_entry_processed).with(entry: entry).once
       sweep
 
       expect(entry.reload.finalized_at).to be_present

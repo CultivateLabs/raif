@@ -100,6 +100,14 @@ class Raif::Conversation < Raif::ApplicationRecord
     "raif/conversations/initial_chat_message"
   end
 
+  # Override to refresh a custom UI on success or failure. A failed tool can
+  # reach this hook from both the tool and the entry job, so keep it idempotent.
+  def broadcast_entry_processed(entry:)
+    Turbo::StreamsChannel.broadcast_render_to self,
+      partial: "raif/conversations/entry_processed",
+      locals: { conversation: self, conversation_entry: entry }
+  end
+
   # @param entry [Raif::ConversationEntry]
   # @param extra_messages [Array<Hash>] Additional in-memory messages appended to
   #   this attempt's LLM request only. These are captured on the resulting

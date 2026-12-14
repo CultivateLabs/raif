@@ -474,10 +474,7 @@ private
   # The entry's state is already saved, so a failed UI update is reported and
   # must not undo or fail anything.
   def broadcast_entry_processed
-    conversation = raif_conversation
-    Turbo::StreamsChannel.broadcast_render_to conversation,
-      partial: "raif/conversations/entry_processed",
-      locals: { conversation: conversation, conversation_entry: self }
+    raif_conversation.broadcast_entry_processed(entry: self)
   rescue StandardError => e
     logger.error "Error broadcasting conversation entry ##{id}. Error: #{e.message}"
     Rails.error.report(e, handled: true, severity: :warning, context: {
