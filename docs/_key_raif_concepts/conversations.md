@@ -333,6 +333,23 @@ conversation = Raif::Conversation.create(
 conversation.update(llm_messages_max_length: nil)
 ```
 
+## Adding Context to User Messages
+
+Each user message the model receives is the entry's `user_message` by default. Override `llm_user_message_content(entry)` to send more than that, such as context your app recorded on the entry when it was created. The conversation still shows `user_message`.
+
+```ruby
+class Raif::Conversations::SupportChat < Raif::Conversation
+  def llm_user_message_content(entry)
+    page = entry.execution_context["page_title"]
+    return entry.user_message if page.blank?
+
+    "<page>#{page}</page>\n\n#{entry.user_message}"
+  end
+end
+```
+
+Every later prompt replays earlier messages through this method, so return the same text for an entry each time. Build the text from what the entry stored, not from records that can change afterwards: a provider's prompt cache only reuses a history whose earlier messages are unchanged.
+
 ## Host execution context
 
 Each conversation entry has an `execution_context` JSON object for application metadata
