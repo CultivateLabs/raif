@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "tmpdir"
+require_relative "../../lib/raif/evals_database"
 
 worktree_script = Module.new
 load File.expand_path("../../bin/worktree", __dir__), worktree_script
