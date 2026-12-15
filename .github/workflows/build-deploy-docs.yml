@@ -38,7 +38,7 @@ jobs:
 
       # set up ruby & gems in root for YARD
       - name: Setup Ruby (root)
-        uses: ruby/setup-ruby@v1.346.0
+        uses: ruby/setup-ruby@v1.348.0
         with:
           ruby-version: ruby-3.4
           bundler-cache: true
@@ -52,7 +52,7 @@ jobs:
 
       # Install gems in docs/ (for Jekyll)
       - name: Setup Ruby (docs)
-        uses: ruby/setup-ruby@v1.346.0
+        uses: ruby/setup-ruby@v1.348.0
         with:
           ruby-version: ruby-3.4
           bundler-cache: true
