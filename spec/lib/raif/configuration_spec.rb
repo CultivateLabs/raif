@@ -79,6 +79,30 @@ RSpec.describe Raif::Configuration do
     end
   end
 
+  describe "streaming_update_save_interval" do
+    around do |example|
+      original = Raif.config.streaming_update_save_interval
+      example.run
+    ensure
+      Raif.config.streaming_update_save_interval = original
+    end
+
+    it "defaults to a positive number of seconds" do
+      interval = described_class.new.streaming_update_save_interval
+
+      expect(interval).to be_a(Numeric)
+      expect(interval).to be_positive
+    end
+
+    it "rejects a negative or non-numeric interval during validation" do
+      Raif.config.streaming_update_save_interval = -1
+      expect { Raif.config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /streaming_update_save_interval/)
+
+      Raif.config.streaming_update_save_interval = "1"
+      expect { Raif.config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /streaming_update_save_interval/)
+    end
+  end
+
   describe "#validate!" do
     describe "model_completion_authorizer" do
       around do |example|

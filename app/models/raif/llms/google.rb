@@ -23,9 +23,11 @@ class Raif::Llms::Google < Raif::Llm
     params = build_request_parameters(model_completion)
     endpoint = build_endpoint(model_completion)
 
-    response = connection.post(endpoint) do |req|
-      req.body = params
-      req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
+    response = with_streaming_chunk_handler(model_completion, block) do |handler|
+      connection.post(endpoint) do |req|
+        req.body = params
+        req.options.on_data = handler if handler
+      end
     end
 
     unless model_completion.stream_response?
@@ -94,14 +96,14 @@ private
 
   # A long decode completion's row holds every kept hop joined to the current
   # one, so each save (per hop, or per streamed chunk) goes through the merge.
-  def update_model_completion(model_completion, response_json)
+  def update_model_completion(model_completion, response_json, persist: true)
     model_completion.prompt_block_reason = prompt_block_reason(response_json)
 
     state = model_completion.long_decode_state
-    return persist_response_json(model_completion, response_json) unless state
+    return persist_response_json(model_completion, response_json, persist: persist) unless state
 
     model_completion.long_decode_hops = state.kept_depth + 1
-    persist_response_json(model_completion, state.merge(response_json))
+    persist_response_json(model_completion, state.merge(response_json), persist: persist)
   end
 
   # Resends the request with each CONTINUATION hop's token until a hop ends any
@@ -146,9 +148,11 @@ private
   # billed usage rather than the last chunk's partial text. A stream that closes
   # without its final event is retried as a dropped stream.
   def post_long_decode_hop(model_completion, state, endpoint, params, &block)
-    response = connection.post(endpoint) do |req|
-      req.body = params
-      req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
+    response = with_streaming_chunk_handler(model_completion, block) do |handler|
+      connection.post(endpoint) do |req|
+        req.body = params
+        req.options.on_data = handler if handler
+      end
     end
 
     if model_completion.stream_response? && !hop_ended?(state.current_stream&.current_response_json)
@@ -202,7 +206,7 @@ private
     persist_response_json(model_completion, state.restore_json)
   end
 
-  def persist_response_json(model_completion, response_json)
+  def persist_response_json(model_completion, response_json, persist: true)
     model_completion.raw_response = if model_completion.response_format_json?
       extract_json_response(response_json)
     else
@@ -218,7 +222,7 @@ private
     model_completion.total_tokens = response_json&.dig("usageMetadata", "totalTokenCount") ||
       (model_completion.completion_tokens.to_i + model_completion.prompt_tokens.to_i)
     model_completion.cache_read_input_tokens = response_json&.dig("usageMetadata", "cachedContentTokenCount")
-    model_completion.save!
+    model_completion.save! if persist
   end
 
   # Gemini reports usageMetadata.candidatesTokenCount as visible-output-only and

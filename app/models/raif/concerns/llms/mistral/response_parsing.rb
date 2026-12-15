@@ -42,10 +42,11 @@ module Raif::Concerns::Llms::Mistral::ResponseParsing
 
 private
 
-  def update_model_completion(model_completion, response_json)
+  def update_model_completion(model_completion, response_json, persist: true)
     return if response_json.nil?
 
-    model_completion.update!(mistral_response_attributes(model_completion, response_json))
+    attributes = mistral_response_attributes(model_completion, response_json)
+    persist ? model_completion.update!(attributes) : model_completion.assign_attributes(attributes)
   end
 
   def mistral_response_attributes(model_completion, response_json)
