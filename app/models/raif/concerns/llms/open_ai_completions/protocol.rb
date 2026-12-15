@@ -103,9 +103,10 @@ private
     }
   end
 
-  def update_model_completion(model_completion, response_json)
+  def update_model_completion(model_completion, response_json, persist: true)
     return if response_json.nil?
 
-    model_completion.update!(chat_completions_response_attributes(response_json))
+    attributes = chat_completions_response_attributes(response_json)
+    persist ? model_completion.update!(attributes) : model_completion.assign_attributes(attributes)
   end
 end
