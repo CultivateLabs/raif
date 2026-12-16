@@ -9,6 +9,15 @@ module Raif
     # Nothing to name: an in-memory SQLite database is already private to the process.
     IN_MEMORY_DATABASES = [":memory:"].freeze
 
+    # Postgres truncates a longer database name without an error, so two names that differ only
+    # past this byte would open the same database. MySQL refuses names over 64 bytes.
+    MAX_DATABASE_NAME_BYTES = 63
+    DIGEST_LENGTH = 8
+
+    # The evals database name leaves room for a worker number up to 999, so each worker's database
+    # is that name plus _<n>, never shortened again, and all of one run's workers share its prefix.
+    WORKER_SUFFIX_RESERVED_BYTES = "_999".bytesize
+
     # Another `raif evals` run is using the same evals database.
     class InUseError < StandardError; end
 
@@ -34,7 +43,12 @@ module Raif
         return unless enabled?
 
         ActiveSupport.on_load(:active_record) do
-          Raif::EvalsDatabase.switch_to(Raif.config.evals_database_suffix, replacing: "_test", lock: true)
+          Raif::EvalsDatabase.switch_to(
+            Raif.config.evals_database_suffix,
+            replacing: "_test",
+            reserved_bytes: WORKER_SUFFIX_RESERVED_BYTES,
+            lock: true
+          )
         end
       end
 
@@ -46,16 +60,23 @@ module Raif
         switch_to("_#{worker_number}", replacing: nil)
       end
 
-      def switch_to(suffix, replacing:, lock: false)
-        rename(ActiveRecord::Base.configurations, env_name: Rails.env, suffix: suffix, replacing: replacing)
+      def switch_to(suffix, replacing:, reserved_bytes: 0, lock: false)
+        rename(
+          ActiveRecord::Base.configurations,
+          env_name: Rails.env,
+          suffix: suffix,
+          replacing: replacing,
+          reserved_bytes: reserved_bytes
+        )
         lock! if lock
         ActiveRecord::Base.connection_handler.clear_all_connections!(:all)
         prepare!
       end
 
-      def rename(configurations, env_name:, suffix:, replacing: "_test")
+      def rename(configurations, env_name:, suffix:, replacing: "_test", reserved_bytes: 0)
         managed_configs(configurations, env_name: env_name).each do |db_config|
-          db_config._database = name_for(db_config.database, suffix: suffix, replacing: replacing)
+          max_bytes = MAX_DATABASE_NAME_BYTES - reserved_bytes unless db_config.adapter.to_s.include?("sqlite")
+          db_config._database = name_for(db_config.database, suffix: suffix, replacing: replacing, max_bytes: max_bytes)
         end
       end
 
@@ -63,7 +84,11 @@ module Raif
       # suffix, and a SQLite file keeps its extension: db/test.sqlite3 becomes db/test_raif_evals.sqlite3.
       # A worker database passes replacing: nil, since its name only gains the worker number. A
       # SQLite URI keeps its query: file:db/test.sqlite3?mode=rwc becomes file:db/test_raif_evals.sqlite3?mode=rwc.
-      def name_for(database, suffix:, replacing: "_test")
+      #
+      # A name that would exceed max_bytes keeps the start of its base and the whole suffix, with a
+      # digest of the base between them, so two long names that start alike stay distinct and a
+      # later run finds the same database.
+      def name_for(database, suffix:, replacing: "_test", max_bytes: nil)
         return database if in_memory?(database)
 
         path, separator, query = database.start_with?("file:") ? database.partition("?") : [database, "", ""]
@@ -71,6 +96,7 @@ module Raif
         extension = "" unless extension.match?(/\A\.sqlite3?\z/)
         base = path.delete_suffix(extension)
         base = base.delete_suffix(replacing) if replacing
+        base = shorten(base, suffix: suffix, max_bytes: max_bytes) if max_bytes
 
         "#{base}#{suffix}#{extension}#{separator}#{query}"
       end
@@ -117,6 +143,20 @@ module Raif
       end
 
     private
+
+      def shorten(base, suffix:, max_bytes:)
+        return base if base.bytesize + suffix.bytesize <= max_bytes
+
+        digest = "_#{Digest::SHA256.hexdigest(base)[0, DIGEST_LENGTH]}"
+        kept_bytes = max_bytes - digest.bytesize - suffix.bytesize
+        unless kept_bytes.positive?
+          raise Raif::Errors::InvalidConfigError,
+            "The database suffix #{suffix} leaves no room for a database name within #{max_bytes} bytes. " \
+              "Set a shorter Raif.config.evals_database_suffix."
+        end
+
+        "#{base.byteslice(0, kept_bytes).scrub("").sub(/_+\z/, "")}#{digest}"
+      end
 
       # Every database the evals copy of an environment is made of, writers first. A non-replica
       # that opts out of database tasks is a database the host does not manage, such as a shared

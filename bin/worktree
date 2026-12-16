@@ -32,8 +32,10 @@ PORT_BASE = 3300
 MAX_SLOTS = 50
 
 # Postgres truncates identifiers past 63 bytes. The longest name built from the
-# prefix is a forked eval worker's database, <prefix>_raif_evals_<n>.
-DB_PREFIX_MAX = 63 - "_raif_evals_99".length
+# prefix is a forked eval worker's database, <prefix>_raif_evals_<n>. Raif keeps
+# room for n up to 999 (Raif::EvalsDatabase::WORKER_SUFFIX_RESERVED_BYTES) and
+# shortens an evals name that leaves less, which teardown's pattern would miss.
+DB_PREFIX_MAX = 63 - "_raif_evals_999".length
 
 ENVRC_HEADER = "# Rebuilt by `bin/worktree setup` and `bin/worktree env` from the main checkout's .envrc.local. Edit that file instead."
 ENVRC_MARKER = "# --- bin/worktree: per-worktree isolation ---"
