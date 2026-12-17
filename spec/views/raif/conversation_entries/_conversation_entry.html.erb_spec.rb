@@ -39,6 +39,51 @@ RSpec.describe "raif/conversation_entries/_conversation_entry", type: :view do
     end
   end
 
+  describe "model response actions" do
+    def completed_entry(model_response_message: "Final answer")
+      conversation = FB.create(:raif_conversation, creator: creator, response_format: "text")
+      FB.create(:raif_conversation_entry, raif_conversation: conversation, started_at: Time.current,
+        completed_at: Time.current, model_response_message: model_response_message)
+    end
+
+    def override_actions_partial
+      controller.prepend_view_path(override_views)
+      FileUtils.mkdir_p(override_views.join("raif/conversation_entries"))
+      File.write(override_views.join("raif/conversation_entries/_model_response_actions.html.erb"), <<~HTML)
+        <div class="host-actions" data-entry-id="<%= conversation_entry.id %>">Copy</div>
+      HTML
+    end
+
+    it "renders nothing after a completed response by default" do
+      render_entry(completed_entry)
+
+      expect(rendered).to have_text("Final answer")
+      expect(rendered).not_to have_css(".host-actions")
+    end
+
+    it "renders a host app's override after a completed response" do
+      override_actions_partial
+      entry = completed_entry
+
+      render_entry(entry)
+
+      expect(rendered).to have_css(".conversation-entry div.host-actions[data-entry-id='#{entry.id}']", text: "Copy")
+    end
+
+    it "does not render the override while generating, after a failure, or for a response without a message" do
+      override_actions_partial
+      failed = completed_entry
+      failed.update!(completed_at: nil, failed_at: Time.current)
+
+      [generating_entry(response_format: "text", model_response_message: "Partial answer"), failed,
+       completed_entry(model_response_message: nil)].each do |entry|
+        render_entry(entry)
+
+        expect(rendered).not_to have_css(".host-actions")
+      end
+    end
+  end
+
   it "shows the streamed text and cursor instead of the loader once the response has started" do
     render_entry(generating_entry(response_format: "text", model_response_message: "Partial answer"))
 
