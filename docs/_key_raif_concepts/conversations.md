@@ -124,9 +124,11 @@ After a completed model response, Raif renders the `raif/conversation_entries/_m
 ```erb
 <%# locals: (conversation_entry:) %>
 <div class="px-3">
-  <%= button_to "Save", saved_replies_path(entry_id: conversation_entry.id) %>
+  <%= button_to "Save", main_app.saved_replies_path(entry_id: conversation_entry.id) %>
 </div>
 ```
+
+The partial can render inside Raif's own controllers, which do not see your app's routes, so reach them through `main_app.`.
 
 The partial is rendered only for a completed entry that has a response message. It is not rendered while a response is generating, for a failed entry, or for tool invocations.
 
