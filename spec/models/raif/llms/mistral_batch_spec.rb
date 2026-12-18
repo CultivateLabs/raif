@@ -74,6 +74,19 @@ RSpec.describe Raif::Llms::Mistral, "batch inference" do
       expect(lines.first["body"]).not_to have_key("model")
       expect(lines.first["body"]).not_to have_key("stream")
     end
+
+    it "names the model the batch recorded, not the one the key resolves to now" do
+      batch.update!(model_api_name: "mistral-large-2512")
+      stub_request(:post, "#{base_url}/files")
+        .to_return(status: 200, headers: json_headers, body: { id: "file-in", purpose: "batch" }.to_json)
+      job_stub = stub_request(:post, "#{base_url}/batch/jobs")
+        .with(body: hash_including("model" => "mistral-large-2512"))
+        .to_return(status: 200, headers: json_headers, body: job_body("QUEUED"))
+
+      llm.submit_batch!(batch)
+
+      expect(job_stub).to have_been_requested
+    end
   end
 
   describe "#fetch_batch_status!" do

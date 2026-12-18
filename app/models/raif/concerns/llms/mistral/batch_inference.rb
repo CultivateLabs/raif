@@ -24,7 +24,7 @@ module Raif::Concerns::Llms::Mistral::BatchInference
 
     response = with_batch_transient_retry(:submit_create, batch_id: batch.id) do
       batch_connection.post("batch/jobs") do |req|
-        req.body = { input_files: [input_file_id], endpoint: BATCH_ENDPOINT, model: api_name }
+        req.body = { input_files: [input_file_id], endpoint: BATCH_ENDPOINT, model: batch.model_api_name }
       end
     end
 

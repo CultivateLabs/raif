@@ -6,7 +6,8 @@
 module Raif::Concerns::Llms::Mistral::ResponseParsing
   extend ActiveSupport::Concern
 
-  LINKED_URL_PATTERN = %r{\]\((https?://[^\s)]+)\)|(https?://[^\s<>()\[\]"'`]+)}
+  # A URL may hold one level of balanced parentheses, as Wikipedia's often do.
+  LINKED_URL_PATTERN = %r{\]\((https?://(?:[^\s()]|\([^\s()]*\))+)\)|(https?://(?:[^\s<>()\[\]"'`]|\([^\s<>()\[\]"'`]*\))+)}
 
   # The pages one web_search `tool.execution` entry returned, as [{ "url", "title" }].
   # `info` is an object holding `result`, a JSON string keyed by search-result id; a

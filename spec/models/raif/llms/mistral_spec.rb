@@ -511,6 +511,15 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
       ])
     end
 
+    it "cites a result whose URL holds parentheses, linked or bare" do
+      planet = search_entry("p", [["https://en.wikipedia.org/wiki/Mercury_(planet)", "Mercury"], ["https://example.com/a_(b)", "B"]])
+
+      update(body("See [Mercury](https://en.wikipedia.org/wiki/Mercury_(planet)) (and https://example.com/a_(b)).", planet))
+
+      expect(model_completion.citations.map { |citation| citation["url"] })
+        .to eq(%w[https://en.wikipedia.org/wiki/Mercury_(planet) https://example.com/a_(b)])
+    end
+
     it "cites nothing when the answer links none of the results" do
       update(body("Rates rose. Background: https://en.wikipedia.org/wiki/ECB", first_search))
 
