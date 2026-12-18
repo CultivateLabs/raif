@@ -235,8 +235,7 @@ module Raif::Concerns::Llms::Google::BatchInference
     mc.started_at ||= mc.raif_model_completion_batch&.started_at || Time.current
 
     if response_payload.is_a?(Hash) && error_payload.blank?
-      update_model_completion(mc, response_payload)
-      mc.completed!
+      complete_batch_entry!(mc, response_payload)
     else
       err = error_payload.is_a?(Hash) ? error_payload : status_obj
       err_message = err.is_a?(Hash) ? err["message"] : nil

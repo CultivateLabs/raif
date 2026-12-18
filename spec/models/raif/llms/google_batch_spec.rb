@@ -605,9 +605,9 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       expect(task_failure.raif_model_completion.reload.failed?).to be(true)
     end
 
-    # The prompt-block and finish-reason errors are raised only on the #chat path, so batch
-    # results still apply every entry.
-    it "completes a blocked or refused entry without raising and still applies the rest" do
+    # A batch entry gets the #chat path's checks but cannot be retried, so a blocked or
+    # aborted entry fails on its own while the rest of the batch still applies.
+    it "fails a blocked or aborted entry without raising and still applies the rest" do
       payload = {
         "inlinedResponses" => [
           {
@@ -628,11 +628,13 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       expect { llm.fetch_batch_results!(batch) }.not_to raise_error
 
       blocked_mc = task_success.raif_model_completion.reload
-      expect(blocked_mc.completed?).to be(true)
+      expect(blocked_mc.failed?).to be(true)
+      expect(blocked_mc.failure_error).to eq("Raif::Errors::RefusalError")
       expect(blocked_mc.response_finish_reason).to be_nil
 
       aborted_mc = task_failure.raif_model_completion.reload
-      expect(aborted_mc.completed?).to be(true)
+      expect(aborted_mc.failed?).to be(true)
+      expect(aborted_mc.failure_error).to eq("Raif::Errors::AbortedResponseError")
       expect(aborted_mc.response_finish_reason).to eq("TOO_MANY_TOOL_CALLS")
     end
 

@@ -199,8 +199,7 @@ module Raif::Concerns::Llms::OpenAi::BatchInference
     mc.started_at ||= mc.raif_model_completion_batch&.started_at || Time.current
 
     if response_envelope.is_a?(Hash) && (response_envelope["status_code"] || 200).to_i.between?(200, 299)
-      update_model_completion(mc, response_envelope["body"])
-      mc.completed!
+      complete_batch_entry!(mc, response_envelope["body"])
     else
       err_message = if error_envelope.is_a?(Hash)
         error_envelope["message"]

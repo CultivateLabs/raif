@@ -205,12 +205,7 @@ module Raif::Concerns::Llms::Anthropic::BatchInference
 
     case result["type"]
     when "succeeded"
-      begin
-        update_model_completion(mc, result["message"])
-        mc.completed!
-      rescue Raif::Errors::InvalidJsonResponseError, Raif::Errors::TruncatedResponseError => e
-        mc.record_failure!(e)
-      end
+      complete_batch_entry!(mc, result["message"])
     else
       type = result["type"].to_s
       error = result["error"] || {}

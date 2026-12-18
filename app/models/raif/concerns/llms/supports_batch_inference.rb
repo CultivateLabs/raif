@@ -112,6 +112,29 @@ module Raif::Concerns::Llms::SupportsBatchInference
 
 protected
 
+  # Errors that mean a batch entry's response is not a usable answer. They are the
+  # synchronous path's checks; a batch entry cannot be retried, so each one fails the
+  # entry rather than raising.
+  BATCH_ENTRY_FAILURES = [
+    Raif::Errors::BlankResponseError,
+    Raif::Errors::RefusalError,
+    Raif::Errors::AbortedResponseError,
+    Raif::Errors::TruncatedResponseError,
+    Raif::Errors::InvalidJsonResponseError
+  ].freeze
+
+  # Applies a successful batch entry's response body and completes the entry, after the
+  # same check the synchronous path runs (Raif::Llm#ensure_model_completion_present!), so a
+  # blank, refused, aborted or truncated entry fails instead of completing. Every
+  # adapter's #apply_batch_result calls this for an entry the provider reports as successful.
+  def complete_batch_entry!(model_completion, response_body)
+    update_model_completion(model_completion, response_body)
+    ensure_model_completion_present!(model_completion)
+    model_completion.completed!
+  rescue *BATCH_ENTRY_FAILURES => e
+    model_completion.record_failure!(e)
+  end
+
   # Wraps a single batch-API HTTP call in Raif's standard transient-error
   # retry (Raif.config.llm_request_max_retries on
   # Raif.config.llm_request_retriable_exceptions). Adapters call this around

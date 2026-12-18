@@ -201,8 +201,7 @@ module Raif::Concerns::Llms::XAi::BatchInference
     chat_payload = response_envelope.is_a?(Hash) ? response_envelope["chat_get_completion"] : nil
 
     if chat_payload.is_a?(Hash)
-      update_model_completion(mc, chat_payload)
-      mc.completed!
+      complete_batch_entry!(mc, chat_payload)
     else
       err_message = if error_envelope.is_a?(Hash)
         error_envelope["message"] || error_envelope["error_message"]
