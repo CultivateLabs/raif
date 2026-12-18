@@ -3,6 +3,8 @@
 require "rails_helper"
 
 RSpec.describe "Batch submission", type: :model do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:headers) { { "Content-Type" => "application/json" } }
   let(:create_url) { %r{/(batches|[^/]+:batchGenerateContent)\z} }
   let(:cost_events) { Raif::InferenceCostEvent.where(raif_model_completion_batch_id: batch.id) }
@@ -45,6 +47,113 @@ RSpec.describe "Batch submission", type: :model do
       { status: 503 },
       { headers: headers, body: status.to_json }
     )
+  end
+
+  def interrupt_on_acceptance(batch)
+    allow(batch).to receive(:update!).and_wrap_original do |original, attributes|
+      original.call(attributes).tap do
+        ActiveRecord.after_all_transactions_commit { raise Interrupt } if attributes[:provider_batch_id]
+      end
+    end
+  end
+
+  it "preserves results for recovery if a stale expiry races terminal status" do
+    batch = FB.create(
+      :raif_model_completion_batch_open_ai_responses,
+      provider_batch_id: "accepted", status: "in_progress", submitted_at: 30.hours.ago, next_poll_at: 30.minutes.ago
+    )
+    task = Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "one", creator: FB.build(:raif_test_user))
+    stale = batch.class.find(batch.id)
+    allow(stale).to receive(:llm).and_return(instance_double(Raif::Llms::OpenAiResponses, cancel_batch!: nil))
+    stub_completion(:open_ai_responses)
+    batch.fetch_status!
+    expect(batch).to be_successful
+
+    stale.expire!(reason: "Stale expiry")
+
+    expect(batch.reload.results_fetched_at).to be_nil
+    perform_enqueued_jobs { Raif::ResumeStalledModelCompletionBatchPollsJob.perform_now }
+    expect(task.raif_model_completion.reload).to be_completed
+    expect(Raif::InferenceCostEvent.where(raif_model_completion_batch_id: batch.id).count).to eq(1)
+  end
+
+  it "preserves a manual poll schedule for direct adapter calls" do
+    batch = FB.create(:raif_model_completion_batch_anthropic)
+    Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "one", creator: FB.build(:raif_test_user))
+    stub_request(:post, create_url).to_return(headers: headers, body: { id: "accepted", processing_status: "in_progress" }.to_json)
+
+    expect { batch.llm.submit_batch!(batch) }.not_to have_enqueued_job(Raif::PollModelCompletionBatchJob)
+    expect(batch.reload.next_poll_at).to be_nil
+    expect { batch.enqueue_first_poll! }.to have_enqueued_job(Raif::PollModelCompletionBatchJob).with(batch.id)
+  end
+
+  it "leaves a committed poll deadline when the queue is unavailable" do
+    batch = FB.create(:raif_model_completion_batch_anthropic)
+    Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "one", creator: FB.build(:raif_test_user))
+    create = stub_request(:post, create_url).to_return(headers: headers, body: { id: "accepted", processing_status: "in_progress" }.to_json)
+    allow(Raif::PollModelCompletionBatchJob).to receive(:set).and_raise("queue unavailable")
+
+    expect { batch.submit! }.to raise_error("queue unavailable")
+    expect(batch.reload.provider_batch_id).to eq("accepted")
+    expect(batch.next_poll_at).to be_present
+    travel 7.minutes do
+      expect { Raif::ResumeStalledModelCompletionBatchPollsJob.perform_now }.to have_enqueued_job(Raif::PollModelCompletionBatchJob).with(batch.id)
+    end
+    expect(create).to have_been_requested.once
+  end
+
+  it "recovers an interrupted terminal create and stops after finalization" do
+    batch = FB.create(:raif_model_completion_batch_open_ai_responses)
+    task = Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "one", creator: FB.build(:raif_test_user))
+    create = stub_request(:post, create_url).to_return(
+      headers: headers, body: { id: "accepted", status: "completed", output_file_id: "file_output" }.to_json
+    )
+    poll = stub_completion(:open_ai_responses)
+    interrupt_on_acceptance(batch)
+
+    expect { batch.submit! }.to raise_error(Interrupt)
+    expect(batch.reload).to be_terminal
+    expect(batch.next_poll_at).to be_within(1.second).of(Time.current)
+    expect(batch.results_fetched_at).to be_nil
+
+    travel 7.minutes do
+      perform_enqueued_jobs { Raif::ResumeStalledModelCompletionBatchPollsJob.perform_now }
+      expect(task.raif_model_completion.reload).to be_completed
+      expect { Raif::ResumeStalledModelCompletionBatchPollsJob.perform_now }.not_to have_enqueued_job(Raif::PollModelCompletionBatchJob)
+    end
+    expect(create).to have_been_requested.once
+    expect(poll).not_to have_been_requested
+  end
+
+  it "persists a poll time when a worker stops while confirming acceptance by hand" do
+    batch = FB.create(:raif_model_completion_batch_anthropic, status: "submission_unknown", provider_response: { "submission_key" => "key" })
+    interrupt_on_acceptance(batch)
+
+    expect do
+      batch.confirm_submission!(submission_key: "key", provider_batch_id: "accepted")
+    end.to raise_error(Interrupt)
+
+    expect(batch.reload.next_poll_at).to be_within(1.second).of(1.minute.from_now)
+    travel 7.minutes do
+      expect { Raif::ResumeStalledModelCompletionBatchPollsJob.perform_now }.to have_enqueued_job(Raif::PollModelCompletionBatchJob).with(batch.id)
+    end
+  end
+
+  it "never polls a confirmation rolled back by the caller" do
+    batch = FB.create(:raif_model_completion_batch_anthropic, status: "submission_unknown", provider_response: { "submission_key" => "key" })
+    batch.class.transaction(requires_new: true) do
+      batch.confirm_submission!(submission_key: "key", provider_batch_id: "accepted")
+      raise ActiveRecord::Rollback
+    end
+    expect(batch.reload).to be_submission_unresolved
+    expect(batch.next_poll_at).to be_nil
+    expect(enqueued_jobs).to be_empty
+  end
+
+  it "keeps manual confirmation without polling out of the sweep" do
+    batch = FB.create(:raif_model_completion_batch_anthropic, status: "submission_unknown", provider_response: { "submission_key" => "key" })
+    batch.confirm_submission!(submission_key: "key", provider_batch_id: "accepted", enqueue_poll: false)
+    expect(batch.reload.next_poll_at).to be_nil
   end
 
   it "uses a terminal create response to finalize once without resubmitting" do
@@ -105,6 +214,34 @@ RSpec.describe "Batch submission", type: :model do
       let(:batch) { FB.create(:"raif_model_completion_batch_#{provider}") }
       let!(:task) do
         Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "one", creator: FB.build(:raif_test_user))
+      end
+
+      it "recovers after committing acceptance before the worker can enqueue the first poll" do
+        create = stub_request(:post, create_url).to_return(headers: headers, body: accepted.to_json)
+        poll = stub_completion(provider)
+        interrupt_on_acceptance(batch)
+
+        expect { batch.submit! }.to raise_error(Interrupt)
+        expect(batch.reload.provider_batch_id).to eq("accepted")
+        expect(batch.next_poll_at).to be_within(1.second).of(1.minute.from_now)
+        expect(enqueued_jobs).to be_empty
+
+        travel 7.minutes do
+          perform_enqueued_jobs { Raif::ResumeStalledModelCompletionBatchPollsJob.perform_now }
+          expect(task.raif_model_completion.reload).to be_completed
+          expect(cost_events.reload.count).to eq(1)
+        end
+        expect(create).to have_been_requested.once
+        expect(poll).to have_been_requested.twice
+      end
+
+      it "leaves polling disabled for a caller managing its own polls" do
+        stub_request(:post, create_url).to_return(headers: headers, body: accepted.to_json)
+        expect { batch.submit!(enqueue_poll: false) }.not_to have_enqueued_job(Raif::PollModelCompletionBatchJob)
+        expect(batch.reload.next_poll_at).to be_nil
+        travel 7.minutes do
+          expect { Raif::ResumeStalledModelCompletionBatchPollsJob.perform_now }.not_to have_enqueued_job(Raif::PollModelCompletionBatchJob)
+        end
       end
 
       it "does not issue a second create after a lost response" do

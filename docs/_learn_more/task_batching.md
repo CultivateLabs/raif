@@ -69,7 +69,7 @@ Check `batch.submission_unresolved?` after `submit!`. A return from this method 
 
 | State | What to do |
 | --- | --- |
-| `provider_batch_id` present | Follow the existing batch. By default `submit!` starts polling. If your job stopped before it could start polling, call `batch.enqueue_first_poll!` on the non-terminal batch. |
+| `provider_batch_id` present | Follow the existing batch. When automatic polling is enabled, Raif saves the first poll time together with the provider ID. |
 | `pending` after a local error or a definite rejection such as HTTP 429 | Handle the exception. Fix the request or wait as appropriate before submitting again. |
 | `submitting` or `submission_unknown` | Keep the tasks pending. Avoid a replacement batch or synchronous fallback. Both can duplicate billable work. |
 
@@ -103,7 +103,9 @@ Both confirmation methods raise `Raif::Errors::InvalidBatchError` if the key dif
 
 # The polling lifecycle
 
-When the create response already reports a terminal state, Raif queues the job immediately to finalize the batch. Other confirmed submissions follow the polling schedule.
+By default, `submit!` and `confirm_submission!` save `next_poll_at` in the same transaction as the provider ID, then queue the first poll. If the worker stops before enqueueing, the recovery sweep below can start polling the accepted batch. A terminal create response schedules immediate finalization.
+
+Pass `enqueue_poll: false` to manage polling yourself. The sweep skips batches with a blank `next_poll_at`. To start automatic polling on a confirmed, non-terminal batch, call `batch.enqueue_first_poll!`.
 
 1. `Raif::PollModelCompletionBatchJob` is enqueued with a delay from `Raif.config.model_completion_batch_poll_schedule` (default: `[1m, 2m, 5m, 10m, 30m]`, repeating the last entry).
 2. Each poll calls `batch.fetch_status!`. Transient provider errors (the classes in `Raif.config.llm_request_retriable_exceptions`) cause the chain to self-reschedule rather than fail the job.
@@ -114,12 +116,10 @@ When the create response already reports a terminal state, Raif queues the job i
 
 If a batch outlives `Raif.config.model_completion_batch_max_age` (default 26 hours) without resolving, it's expired: raif issues a best-effort provider-side cancel via `batch.cancel!` and then force-fails the batch locally so any waiting workflow can advance. If the cancel call fails (network, 5xx, etc.), the local force-fail still happens — the provider-side batch may continue running and be billed, but raif logs and moves on.
 
-The self-rescheduling poll chain can be lost if a scheduled job is evicted (queue backend restart, deploy that drains the queue, ActiveJob retries exhausted). Raif provides two safety sweeps that host apps should schedule together:
+**Schedule both recovery jobs in your app.**
 
-1. `Raif::ResumeStalledModelCompletionBatchPollsJob` (run every ~5 minutes) finds non-terminal batches whose `next_poll_at` is more than 5 minutes in the past (a `POLL_GRACE` window that keeps the sweep from racing a normally-firing poll) and re-enqueues `Raif::PollModelCompletionBatchJob` for each. The next poll calls `fetch_status!`, so if the provider has already finished the batch, results are reclaimed instead of being thrown away.
-2. `Raif::ExpireStuckModelCompletionBatchesJob` (run hourly) force-fails non-terminal batches whose `submitted_at` is older than `model_completion_batch_max_age` through the expiry path described above.
-
-**Schedule both in your host app's cron.** The resume sweep recovers happy-path batches whose chain dropped; the expire sweep cleans up batches the provider can't or won't finalize.
+1. Run `Raif::ResumeStalledModelCompletionBatchPollsJob` every five minutes. It requeues work on confirmed batches when the scheduled poll is at least five minutes overdue. On a terminal batch it resumes any missing result fetch or completion handler without requesting provider status again. A handler that raises can run again, so make its external effects idempotent.
+2. Run `Raif::ExpireStuckModelCompletionBatchesJob` hourly. It expires non-terminal batches whose `submitted_at` is older than `model_completion_batch_max_age`.
 
 ```yaml
 # config/schedule.yml (sidekiq-cron example)
@@ -212,7 +212,7 @@ If you're attaching non-task completions to a batch via `Raif::Llm#build_pending
 
 # Cancellation
 
-Cancellation is provider-side and asynchronous on both Anthropic and OpenAI: the request is acknowledged with a transitional status, and the next poll picks up the final `canceled` state. Force-failing remaining children and dispatching the handler happens through the same path as any other terminal status, so the handler always runs once.
+Cancellation is provider-side and asynchronous on both Anthropic and OpenAI: the request is acknowledged with a transitional status, and the next poll picks up the final `canceled` state. Raif fails remaining children and dispatches the handler through the same path as other terminal statuses.
 
 ```ruby
 batch.cancel!
