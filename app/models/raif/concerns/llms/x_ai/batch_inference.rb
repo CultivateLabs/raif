@@ -1,8 +1,5 @@
 # frozen_string_literal: true
 
-require "faraday/multipart"
-require "stringio"
-
 # xAI Batch API support for Raif::Llms::XAi.
 # Implements the Raif::Concerns::Llms::SupportsBatchInference contract on top
 # of /v1/files (multipart JSONL upload) and /v1/batches.
@@ -54,7 +51,7 @@ require "stringio"
 module Raif::Concerns::Llms::XAi::BatchInference
   extend ActiveSupport::Concern
 
-  include Raif::Concerns::Llms::SupportsBatchInference
+  include Raif::Concerns::Llms::FilesApiBatchInference
 
   class_methods do
     # xAI discounts batch requests by 20%, not the 50% Anthropic and OpenAI
@@ -288,45 +285,16 @@ private
   # tools, response_format, and other chat-completions fields all work without
   # any batch-specific conversion. xAI maps the JSONL `custom_id` to
   # `batch_request_id` in /results, which is what fetch_batch_results! reads.
-  def build_batch_jsonl(completions)
-    completions.map do |mc|
-      if mc.batch_custom_id.blank?
-        raise Raif::Errors::InvalidBatchError, "Raif::ModelCompletion ##{mc.id} has blank batch_custom_id"
-      end
-
-      body = build_request_parameters(mc)
-      body.delete(:stream)
-      body.delete(:stream_options)
-
-      {
-        custom_id: mc.batch_custom_id,
-        method: "POST",
-        url: "/v1/chat/completions",
-        body: body
-      }.to_json
-    end.join("\n")
+  def batch_jsonl_line(mc, request_body)
+    { custom_id: mc.batch_custom_id, method: "POST", url: "/v1/chat/completions", body: request_body.except(:stream, :stream_options) }
   end
 
-  # Uploads a JSONL string to /v1/files and returns the resulting file id.
-  def upload_batch_input_file!(jsonl_string)
-    file_part = Faraday::Multipart::FilePart.new(
-      StringIO.new(jsonl_string),
-      "application/jsonl",
-      "batch.jsonl"
-    )
+  def batch_file_upload_fields
+    {}
+  end
 
-    response = batch_files_upload_connection.post("files") do |req|
-      req.body = { file: file_part }
-    end
-
-    body = response.body.is_a?(Hash) ? response.body : {}
-    file_id = body["id"] || body["file_id"]
-    if file_id.blank?
-      raise Raif::Errors::InvalidBatchError,
-        "xAI /v1/files upload returned no file id (body=#{response.body.inspect})"
-    end
-
-    file_id
+  def batch_provider_label
+    "xAI"
   end
 
   # Returns nil when the response body has no usable state counts, so callers
