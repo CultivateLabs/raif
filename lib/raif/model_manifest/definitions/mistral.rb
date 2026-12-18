@@ -28,7 +28,7 @@ provider :mistral do |p|
       batch_inference: false,
       images: true,
       pdfs: true,
-      provider_managed_tools: [],
+      provider_managed_tools: %i[web_search],
       # Per https://docs.mistral.ai/models/mistral-large-4-0, checked 2026-12-08.
       reasoning_effort_levels: %i[low medium high]
     },

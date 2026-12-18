@@ -124,6 +124,36 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
       expect(model_completion).to be_truncated
     end
 
+    it "searches the web and cites the results the answer links to", vcr: { cassette_name: "mistral/web_search" } do
+      model_completion = llm.chat(
+        messages: [{ role: "user", content: "What did the European Central Bank decide at its most recent monetary policy meeting? " \
+          "Today is 2026-12-18. Answer in two sentences and link your sources." }],
+        available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch]
+      )
+
+      expect(model_completion.raw_response).to be_present
+      expect(model_completion.citations).to be_present
+      expect(model_completion.citations.map { |citation| citation["url"] }).to all(start_with("http"))
+      expect(model_completion.web_search_source_urls).to include(*model_completion.citations.map { |citation| citation["url"] })
+      expect(model_completion.provider_managed_tool_calls.map { |call| call["tool_name"] }).to all(eq("web_search"))
+      expect(model_completion.provider_managed_tool_calls.map { |call| call["inferred"] }).to all(eq(false))
+      expect(model_completion.prompt_tokens).to be > 5_000
+    end
+
+    it "searches the web for a JSON answer, which carries no citations", vcr: { cassette_name: "mistral/web_search_json_schema" } do
+      model_completion = llm.chat(
+        messages: [{ role: "user", content: "What did the European Central Bank decide at its most recent monetary policy meeting? " \
+          "Today is 2026-12-18. Give the joke field a one-sentence summary and the answer field the deposit rate." }],
+        response_format: :json,
+        source: Raif::TestJsonTask.new(creator: FB.build(:raif_test_user)),
+        available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch]
+      )
+
+      expect(model_completion.parsed_response.keys).to match_array(%w[joke answer])
+      expect(model_completion.citations).to eq([])
+      expect(model_completion.web_search_source_urls).not_to be_empty
+    end
+
     context "streaming" do
       before do
         allow(Raif.config).to receive(:streaming_update_chunk_size_threshold).and_return(10)
@@ -254,6 +284,30 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
         model_completion.tool_choice = "Raif::ModelTools::AgentFinalAnswer"
 
         expect { params }.to raise_error(Raif::Errors::UnsupportedFeatureError, /forced tool choice/)
+      end
+    end
+
+    context "with web search" do
+      let(:model_completion) do
+        build_completion(available_model_tools: [Raif::ModelTools::FetchUrl, Raif::ModelTools::ProviderManaged::WebSearch])
+      end
+
+      it "sends Mistral's web_search tool next to function tools" do
+        expect(params[:tools].last).to eq({ type: "web_search" })
+        expect(params[:tools].first[:type]).to eq("function")
+      end
+
+      it "omits a required tool choice, which Mistral rejects alongside a built-in connector" do
+        model_completion.tool_choice = "required"
+
+        expect(params[:completion_args]).not_to have_key(:tool_choice)
+      end
+
+      it "raises for a model that does not declare web search" do
+        model_completion.llm_model_key = "mistral_ministral_3_8b"
+
+        expect { Raif.llm(:mistral_ministral_3_8b).send(:build_request_parameters, model_completion) }
+          .to raise_error(Raif::Errors::UnsupportedFeatureError)
       end
     end
 
@@ -409,6 +463,77 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
       expect(model_completion.raw_response).to be_nil
       expect(model_completion.response_tool_calls).to be_nil
       expect { llm.send(:ensure_model_completion_present!, model_completion) }.to raise_error(Raif::Errors::BlankResponseError)
+    end
+  end
+
+  describe "web search results" do
+    let(:model_completion) do
+      build_completion(max_completion_tokens: 1000, available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch])
+    end
+
+    def search_entry(id, results)
+      payload = results.each_with_index.to_h do |(url, title), index|
+        ["search-result://#{id}#{index}", { "url" => url, "title" => title, "source" => "brave", "description" => "..." }]
+      end
+      {
+        "type" => "tool.execution",
+        "id" => "tool_exec_#{id}",
+        "name" => "web_search",
+        "arguments" => "{\"query\": \"ecb #{id}\"}",
+        "info" => { "result" => JSON.generate(payload) }
+      }
+    end
+
+    def body(text, *entries)
+      {
+        "conversation_id" => "conv_1",
+        "outputs" => [*entries, { "type" => "message.output", "role" => "assistant", "content" => [{ "type" => "text", "text" => text }] }],
+        "usage" => { "prompt_tokens" => 10, "completion_tokens" => 20, "total_tokens" => 30 }
+      }
+    end
+
+    let(:first_search) do
+      search_entry("a", [["https://www.ecb.europa.eu/press/pr.html?utm_source=brave", "Decisions"], ["https://example.com/news", "News"]])
+    end
+    let(:second_search) { search_entry("b", [["https://example.com/news", "News again"], ["https://example.org/analysis/", "Analysis"]]) }
+
+    def update(json)
+      llm.send(:update_model_completion, model_completion, json)
+    end
+
+    it "cites the search results the answer links to, in link order, once each" do
+      update(body("See [analysis](https://example.org/analysis/) and https://www.ecb.europa.eu/press/pr.html. " \
+        "Also [the ECB](https://www.ecb.europa.eu/press/pr.html?utm_medium=x).", first_search, second_search))
+
+      expect(model_completion.citations).to eq([
+        { "url" => "https://example.org/analysis/", "title" => "Analysis" },
+        { "url" => "https://www.ecb.europa.eu/press/pr.html", "title" => "Decisions" }
+      ])
+    end
+
+    it "cites nothing when the answer links none of the results" do
+      update(body("Rates rose. Background: https://en.wikipedia.org/wiki/ECB", first_search))
+
+      expect(model_completion.citations).to eq([])
+    end
+
+    it "reports each search as a provider-managed tool call with every page it returned" do
+      update(body("No links here.", first_search, second_search))
+
+      calls = model_completion.provider_managed_tool_calls
+      expect(calls.map { |call| call["provider_tool_call_id"] }).to eq(%w[tool_exec_a tool_exec_b])
+      expect(calls.first["arguments"]).to eq({ "query" => "ecb a" })
+      expect(calls.map { |call| call["inferred"] }).to eq([false, false])
+      expect(model_completion.web_search_source_urls).to eq(%w[
+        https://www.ecb.europa.eu/press/pr.html https://example.com/news https://example.org/analysis/
+      ])
+    end
+
+    it "reads search results whose info arrived as a JSON string, as streamed entries carry it" do
+      entry = first_search.merge("info" => JSON.generate(first_search["info"]))
+
+      expect(Raif::Concerns::Llms::Mistral::ResponseParsing.search_results(entry).map { |result| result["url"] })
+        .to eq(%w[https://www.ecb.europa.eu/press/pr.html https://example.com/news])
     end
   end
 end

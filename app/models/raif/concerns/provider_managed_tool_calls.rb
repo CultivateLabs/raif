@@ -76,6 +76,10 @@ private
         # OpenAI Responses persists provider-managed calls as top-level typed
         # blocks like `web_search_call`, `code_interpreter`, etc.
         build_provider_managed_tool_call_from_type(block)
+      when "tool.execution"
+        # Mistral's Conversations API records each built-in tool run as a
+        # `tool.execution` entry, with the search results in `info`.
+        build_mistral_tool_execution_call(block)
       else
         # Google has no `type`; its code execution shows up as an untyped
         # `executableCode` part followed by a `codeExecutionResult` part.
@@ -139,6 +143,22 @@ private
       "arguments" => payload,
       "sources" => tool_name == "web_search" ? open_ai_web_search_sources(block) : [],
       "raw_result" => payload,
+      "inferred" => false
+    }
+  end
+
+  def build_mistral_tool_execution_call(block)
+    tool_name = normalize_provider_managed_tool_name(block["name"])
+    return unless provider_managed_tool_available?(tool_name)
+
+    arguments = Raif::Concerns::Llms::Mistral::ResponseParsing.parse_json_object(block["arguments"].to_s)
+    {
+      "tool_name" => tool_name,
+      "provider_tool_call_id" => block["id"],
+      "status" => "completed",
+      "arguments" => arguments.presence,
+      "sources" => tool_name == "web_search" ? Raif::Concerns::Llms::Mistral::ResponseParsing.search_results(block) : [],
+      "raw_result" => block["info"].presence,
       "inferred" => false
     }
   end
