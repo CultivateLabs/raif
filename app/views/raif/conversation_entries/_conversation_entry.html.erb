@@ -27,6 +27,8 @@
           conversation_entry: conversation_entry,
           content: conversation_entry.model_response_message,
           message_type: :model_response if conversation_entry.model_response_message.present? %>
+    <%= render "raif/conversation_entries/model_response_actions",
+          conversation_entry: conversation_entry if conversation_entry.model_response_message.present? %>
 
     <% conversation_entry.tool_invocations_in_call_order.select(&:renderable?).each do |ti| %>
       <%= render ti, conversation_entry: conversation_entry %>

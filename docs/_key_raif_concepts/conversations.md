@@ -117,6 +117,21 @@ Each time the user submits a message, a `Raif::ConversationEntry` record is crea
 6. Call `Raif::Conversation#on_entry_finalized` to run any [post-finalization side effects](#post-finalization-side-effects)
 7. Broadcast the completed conversation entry via Turbo Streams
 
+## Adding Actions to a Model Response {#model-response-actions}
+
+After a completed model response, Raif renders the `raif/conversation_entries/_model_response_actions` partial with the `conversation_entry` local. It is empty by default. To add your own actions, such as a copy button or a link that saves the response, create `app/views/raif/conversation_entries/_model_response_actions.html.erb` in your app:
+
+```erb
+<%# locals: (conversation_entry:) %>
+<div class="px-3">
+  <%= button_to "Save", main_app.saved_replies_path(entry_id: conversation_entry.id) %>
+</div>
+```
+
+The partial can render inside Raif's own controllers, which do not see your app's routes, so reach them through `main_app.`.
+
+The partial is rendered only for a completed entry that has a response message. It is not rendered while a response is generating, for a failed entry, or for tool invocations.
+
 # Using Model Tools
 
 You can make [model tools](../key_raif_concepts/model_tools) available to the LLM in your conversations by including them in the `Raif::Conversation#available_model_tools` array.
