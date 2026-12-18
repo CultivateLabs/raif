@@ -42,8 +42,9 @@
 #
 module Raif
   class ModelCompletionBatch < Raif::ApplicationRecord
-    STATUSES = %w[pending submitted in_progress ended canceled expired failed].freeze
+    UNRESOLVED_SUBMISSION_STATUSES = %w[submitting submission_unknown].freeze
     TERMINAL_STATUSES = %w[ended canceled expired failed].freeze
+    STATUSES = ["pending", *UNRESOLVED_SUBMISSION_STATUSES, "submitted", "in_progress", *TERMINAL_STATUSES].freeze
 
     belongs_to :creator, polymorphic: true, optional: true
 
@@ -63,6 +64,7 @@ module Raif
     after_initialize -> { self.request_counts ||= {} }
 
     scope :pending, -> { where(status: "pending") }
+    scope :submission_unresolved, -> { where(status: UNRESOLVED_SUBMISSION_STATUSES) }
     scope :submitted, -> { where(status: "submitted") }
     scope :in_progress, -> { where(status: "in_progress") }
     scope :ended, -> { where(status: "ended") }
@@ -129,12 +131,55 @@ module Raif
     # own. Pass enqueue_poll: false if your host app is driving its own
     # poll scheduler off the Raif::ModelCompletionBatch.due_for_poll scope.
     #
+    # A returned batch may still be awaiting confirmation. Check
+    # #submission_unresolved? before attempting any fallback.
+    #
     # @param enqueue_poll [Boolean] whether to auto-enqueue the polling job
     # @return [Raif::ModelCompletionBatch] self
     def submit!(enqueue_poll: true)
       result = llm.submit_batch!(self)
-      enqueue_first_poll! if enqueue_poll
+      start_polling! if enqueue_poll && !submission_unresolved?
       result
+    end
+
+    def submission_key
+      provider_response["submission_key"]
+    end
+
+    def submission_unresolved?
+      UNRESOLVED_SUBMISSION_STATUSES.include?(status)
+    end
+
+    # Use the key from the attempt you verified. A different attempt may
+    # already be in flight by the time the operator records the outcome.
+    def confirm_nonacceptance!(submission_key:)
+      with_lock do
+        verify_submission_key!(submission_key)
+        update!(status: "pending", provider_response: provider_response.except(
+          "submission_key", "submission_started_at", "submission_error", "reported_batch_id", "input_file_id"
+        ))
+      end
+      self
+    end
+
+    def confirm_submission!(submission_key:, provider_batch_id:, enqueue_poll: true, status: "submitted", request_counts: {}, provider_response: {})
+      unless provider_batch_id.is_a?(String) && provider_batch_id.match?(/\A[[:alnum:]_-][[:alnum:]_.~-]*\z/)
+        raise Raif::Errors::InvalidBatchError, "Batch ##{id} requires a provider batch id"
+      end
+
+      confirmed = with_lock do
+        verify_submission_key!(submission_key)
+        submitted_at = Time.current
+        update!(
+          provider_batch_id: provider_batch_id, status: status, submitted_at: submitted_at, started_at: submitted_at,
+          provider_response: self.provider_response.merge(provider_response), request_counts: request_counts
+        )
+        raif_model_completions.where(started_at: nil).update_all(started_at: submitted_at)
+      end
+      raise Raif::Errors::InvalidBatchError, "Batch ##{id} confirmation rolled back" unless confirmed
+
+      start_polling! if enqueue_poll
+      self
     end
 
     # Stamps next_poll_at and enqueues the first Raif::PollModelCompletionBatchJob
@@ -183,6 +228,12 @@ module Raif
       llm.cancel_batch!(self)
     end
 
+    def assert_submitted!
+      return if provider_batch_id.present? && !submission_unresolved?
+
+      raise Raif::Errors::InvalidBatchError, "Batch ##{id} has no confirmed provider_batch_id"
+    end
+
     # Idempotency guard for batch submission. Raises Raif::Errors::InvalidBatchError
     # if the batch already has a provider_batch_id or has moved past `pending`,
     # so a duplicate batch.submit! / llm.submit_batch!(batch) call cannot create
@@ -193,8 +244,7 @@ module Raif
 
       raise Raif::Errors::InvalidBatchError,
         "Raif::ModelCompletionBatch ##{id} is not submittable: status=#{status}, " \
-          "provider_batch_id=#{provider_batch_id.inspect}. submit! / submit_batch! " \
-          "is single-shot; use #cancel! and create a new batch if you need to retry."
+          "provider_batch_id=#{provider_batch_id.inspect}."
     end
 
     # Resolves and invokes the batch's completion handler, if one is configured.
@@ -336,7 +386,10 @@ module Raif
     def force_fail!(reason:)
       reason_str = reason.to_s.truncate(255)
 
-      transaction do
+      known_provider_id = provider_batch_id
+      with_lock do
+        return if submission_unresolved? || provider_batch_id != known_provider_id
+
         unless terminal?
           update!(status: "failed", failed_at: Time.current, failure_reason: reason_str)
         end
@@ -390,6 +443,22 @@ module Raif
         total_cost: total_sum,
         updated_at: Time.current
       )
+    end
+
+  private
+
+    def start_polling!
+      if terminal?
+        Raif::PollModelCompletionBatchJob.perform_later(id)
+      else
+        enqueue_first_poll!
+      end
+    end
+
+    def verify_submission_key!(key)
+      return if submission_unresolved? && provider_batch_id.blank? && key.present? && key == submission_key
+
+      raise Raif::Errors::InvalidBatchError, "Batch ##{id} has no matching unresolved submission"
     end
   end
 end

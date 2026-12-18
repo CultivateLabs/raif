@@ -34,79 +34,9 @@ module Raif::Concerns::Llms::Google::BatchInference
     Raif::ModelCompletionBatches::Google
   end
 
-  # Submits all child Raif::ModelCompletion records of the batch as a single
-  # Gemini batch via :batchGenerateContent (inline mode). Each entry's `request`
-  # body is identical to what the synchronous /generateContent endpoint would
-  # receive, with the per-request `metadata.key` carrying batch_custom_id so we
-  # can match results back on completion.
-  #
-  # The batch + child writes happen in a transaction so a partial failure
-  # (e.g. the network call succeeds but the child started_at update raises)
-  # leaves no submitted-but-unstamped state behind.
-  def submit_batch!(batch)
-    completions = submittable_batch_completions(batch)
-
-    inline_requests = completions.map do |mc|
-      if mc.batch_custom_id.blank?
-        raise Raif::Errors::InvalidBatchError, "Raif::ModelCompletion ##{mc.id} has blank batch_custom_id"
-      end
-
-      { request: build_request_parameters(mc), metadata: { key: mc.batch_custom_id } }
-    end
-
-    body = {
-      batch: {
-        display_name: "raif-batch-#{batch.id}",
-        input_config: {
-          requests: { requests: inline_requests }
-        }
-      }
-    }
-
-    encoded = body.to_json
-    if encoded.bytesize > INLINE_BATCH_MAX_BYTES
-      raise Raif::Errors::InvalidBatchError,
-        "Batch ##{batch.id} exceeds Gemini's #{INLINE_BATCH_MAX_BYTES} byte inline batch limit " \
-          "(serialized: #{encoded.bytesize} bytes). File-based submission isn't implemented yet; " \
-          "split the batch or open multiple batches."
-    end
-
-    response = with_batch_transient_retry(:submit, batch_id: batch.id) do
-      batch_connection.post("models/#{batch.model_api_name}:batchGenerateContent") do |req|
-        req.body = body
-      end
-    end
-
-    response_body = response.body
-    operation_name = response_body["name"].to_s
-    new_status = map_job_state(extract_state(response_body)) || "submitted"
-    submitted_at = Time.current
-
-    Raif::ModelCompletionBatch.transaction do
-      batch.update!(
-        provider_batch_id: extract_provider_batch_id(operation_name),
-        status: new_status,
-        submitted_at: submitted_at,
-        started_at: submitted_at,
-        provider_response: (batch.provider_response || {}).merge(
-          "operation_name" => operation_name,
-          "state" => extract_state(response_body),
-          "done" => response_body["done"]
-        ),
-        request_counts: extract_request_counts(response_body)
-      )
-
-      # Single UPDATE for all children that don't already have a started_at,
-      # filtered in SQL so we can't stomp a started_at that was set by another
-      # process between when we loaded `completions` and now.
-      batch.raif_model_completions.where(started_at: nil).update_all(started_at: submitted_at)
-      persist_batch_completion_settings!(completions)
-    end
-
-    batch
-  end
-
   def fetch_batch_status!(batch)
+    batch.assert_submitted!
+
     response = with_batch_transient_retry(:fetch_status, batch_id: batch.id) do
       batch_connection.get(batch.operation_name)
     end
@@ -167,6 +97,8 @@ module Raif::Concerns::Llms::Google::BatchInference
   end
 
   def fetch_batch_results!(batch)
+    batch.assert_submitted!
+
     completions_by_id = batch.raif_model_completions.index_by(&:batch_custom_id)
 
     payload = batch.latest_response_payload
@@ -252,6 +184,47 @@ module Raif::Concerns::Llms::Google::BatchInference
 
 private
 
+  def build_batch_submission(batch, completions)
+    inline_requests = completions.map do |mc|
+      if mc.batch_custom_id.blank?
+        raise Raif::Errors::InvalidBatchError, "Raif::ModelCompletion ##{mc.id} has blank batch_custom_id"
+      end
+
+      { request: build_request_parameters(mc), metadata: { key: mc.batch_custom_id } }
+    end
+
+    body = {
+      batch: {
+        display_name: "raif-batch-#{batch.id}",
+        input_config: {
+          requests: { requests: inline_requests }
+        }
+      }
+    }
+
+    encoded = body.to_json
+    if encoded.bytesize > INLINE_BATCH_MAX_BYTES
+      raise Raif::Errors::InvalidBatchError,
+        "Batch ##{batch.id} exceeds Gemini's #{INLINE_BATCH_MAX_BYTES} byte inline batch limit " \
+          "(serialized: #{encoded.bytesize} bytes). File-based submission isn't implemented yet; " \
+          "split the batch or open multiple batches."
+    end
+
+    ["models/#{batch.model_api_name}:batchGenerateContent", body]
+  end
+
+  def batch_submission_attributes(body)
+    operation_name = body["name"]
+    {
+      provider_batch_id: extract_provider_batch_id(operation_name),
+      status: map_job_state(extract_state(body)) || "submitted",
+      provider_response: {
+        "operation_name" => operation_name, "state" => extract_state(body), "done" => body["done"], "response" => body["response"]
+      }.compact,
+      request_counts: extract_request_counts(body)
+    }
+  end
+
   def batch_connection
     @batch_connection ||= Faraday.new(url: Raif::Llms::Google::API_BASE_URL, request: Raif.default_request_options) do |f|
       f.headers["x-goog-api-key"] = Raif.config.google_api_key
@@ -265,9 +238,9 @@ private
   # provider_batch_id index matches the convention used by the other providers
   # (Anthropic stores "msgbatch_..." bare; OpenAI stores "batch_..." bare).
   def extract_provider_batch_id(operation_name)
-    return if operation_name.blank?
+    return unless operation_name.is_a?(String) && operation_name.start_with?("batches/")
 
-    operation_name.to_s.sub(%r{\Abatches/}, "")
+    operation_name.delete_prefix("batches/")
   end
 
   # Pulls the LRO state from either the LRO metadata wrapper or a top-level

@@ -1,0 +1,252 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+RSpec.describe "Batch submission", type: :model do
+  let(:headers) { { "Content-Type" => "application/json" } }
+  let(:create_url) { %r{/(batches|[^/]+:batchGenerateContent)\z} }
+  let(:cost_events) { Raif::InferenceCostEvent.where(raif_model_completion_batch_id: batch.id) }
+
+  before do
+    allow(Raif.config).to receive(:llm_api_requests_enabled).and_return(true)
+    allow(Raif.config).to receive(:llm_request_max_retries).and_return(2)
+    stub_request(:post, %r{/files\z}).to_return(headers: headers, body: { id: "file_input" }.to_json)
+  end
+
+  def stub_completion(provider)
+    chat = { choices: [{ message: { role: "assistant", content: "ok" } }], usage: { prompt_tokens: 2, completion_tokens: 3 } }
+    message = { content: [{ type: "text", text: "ok" }], usage: { input_tokens: 2, output_tokens: 3 } }
+
+    status = case provider
+    when :anthropic
+      url = "https://api.anthropic.com/v1/messages/batches/accepted/results"
+      result = { type: "succeeded", message: message }
+      stub_request(:get, url).to_return(body: { custom_id: "one", result: result }.to_json)
+      { processing_status: "ended", results_url: url }
+    when :google
+      response = {
+        candidates: [{ content: { role: "model", parts: [{ text: "ok" }] }, finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 2, candidatesTokenCount: 3, totalTokenCount: 5 }
+      }
+      { state: "JOB_STATE_SUCCEEDED", response: { inlinedResponses: [{ metadata: { key: "one" }, response: response }] } }
+    when :x_ai
+      result = { batch_request_id: "one", batch_result: { response: { chat_get_completion: chat } } }
+      stub_request(:get, %r{/batches/accepted/results\z}).to_return(headers: headers, body: { results: [result] }.to_json)
+      { state: { num_requests: 1, num_pending: 0, num_success: 1 } }
+    else
+      output = [{ type: "message", content: [{ type: "output_text", text: "ok" }] }]
+      body = provider == :open_ai_responses ? { output: output, usage: message[:usage] } : chat
+      line = { custom_id: "one", response: { status_code: 200, body: body } }
+      stub_request(:get, %r{/files/file_output/content\z}).to_return(body: line.to_json)
+      { status: "completed", output_file_id: "file_output" }
+    end
+
+    stub_request(:get, %r{/batches/accepted\z}).to_return(
+      { status: 503 },
+      { headers: headers, body: status.to_json }
+    )
+  end
+
+  it "uses a terminal create response to finalize once without resubmitting" do
+    batch = FB.create(:raif_model_completion_batch_open_ai_responses)
+    task = Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "one", creator: FB.build(:raif_test_user))
+    create = stub_request(:post, create_url).to_return(
+      headers: headers, body: { id: "accepted", status: "completed", output_file_id: "file_output" }.to_json
+    )
+    poll = stub_completion(:open_ai_responses)
+
+    expect { batch.submit! }.to have_enqueued_job(Raif::PollModelCompletionBatchJob).once
+    Raif::PollModelCompletionBatchJob.perform_now(batch.id)
+    expect(task.raif_model_completion.reload).to be_completed
+    expect(create).to have_been_requested.once
+    expect(poll).not_to have_been_requested
+  end
+
+  context "with independent database connections" do
+    self.use_transactional_tests = false
+
+    let(:batch) { FB.create(:raif_model_completion_batch_anthropic) }
+
+    after do
+      batch.raif_model_completions.delete_all
+      batch.destroy!
+    end
+
+    it "commits the claim before sending and lets a second worker join without waiting for the response" do
+      batch.llm.build_pending_model_completion(
+        messages: [{ "role" => "user", "content" => "Hello" }], raif_model_completion_batch: batch, batch_custom_id: "one"
+      )
+      stale = batch.class.find(batch.id)
+      create = stub_request(:post, create_url).to_return do
+        expect(ActiveRecord::Base.connection).not_to be_transaction_open
+        joined = Thread.new do
+          ActiveRecord::Base.connection_pool.with_connection { stale.submit! }
+        end
+        expect(joined.join(5)).to be_present
+        expect(joined.value.status).to eq("submitting")
+        expect(joined.value.submission_key).to eq(batch.submission_key)
+        { headers: headers, body: { id: "accepted", processing_status: "in_progress" }.to_json }
+      end
+
+      expect { batch.submit! }.to have_enqueued_job(Raif::PollModelCompletionBatchJob).once
+      expect(batch.reload.provider_batch_id).to eq("accepted")
+      expect(create).to have_been_requested.once
+    end
+  end
+
+  {
+    anthropic: { id: "accepted", processing_status: "in_progress" },
+    google: { name: "batches/accepted", state: "JOB_STATE_PENDING" },
+    open_ai_responses: { id: "accepted", status: "validating" },
+    open_ai_completions: { id: "accepted", status: "validating" },
+    x_ai: { batch_id: "accepted" }
+  }.each do |provider, accepted|
+    context "with #{provider}" do
+      let(:batch) { FB.create(:"raif_model_completion_batch_#{provider}") }
+      let!(:task) do
+        Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "one", creator: FB.build(:raif_test_user))
+      end
+
+      it "does not issue a second create after a lost response" do
+        create = stub_request(:post, create_url).to_timeout.then.to_return(headers: headers, body: accepted.to_json)
+        batch.submit!
+        expect(create).to have_been_requested.once
+        expect(batch.reload.status).to eq("submission_unknown")
+        expect(batch.provider_batch_id).to be_nil
+      end
+
+      it "checks the database before a stale submit or failure after acceptance" do
+        stale = batch.class.find(batch.id)
+        stale_failure = batch.class.find(batch.id)
+        create = stub_request(:post, create_url).to_return(headers: headers, body: accepted.to_json)
+        batch.submit!
+        stale_failure.force_fail!(reason: "Stale worker")
+        expect(batch.reload).not_to be_terminal
+        expect { stale.submit! }.to raise_error(Raif::Errors::InvalidBatchError)
+        expect(create).to have_been_requested.once
+      end
+
+      it "refuses to send while the claim would still be inside a transaction" do
+        create = stub_request(:post, create_url).to_return(headers: headers, body: accepted.to_json)
+        batch.class.transaction(requires_new: true) do
+          expect { batch.submit! }.to raise_error(Raif::Errors::InvalidBatchError, /transaction/)
+        end
+        expect(create).not_to have_been_requested
+        expect(batch.reload.status).to eq("pending")
+      end
+
+      it "joins the in-flight submission, recovers a lost response and charges one completion after retried polling" do
+        stale = batch.class.find(batch.id)
+        accepted_keys = []
+        create = stub_request(:post, create_url).to_return do
+          persisted = batch.class.find(batch.id)
+          expect(persisted.status).to eq("submitting")
+          expect(persisted.submission_key).to be_present
+          expect(batch.class.current_transaction).not_to be_open
+          accepted_keys << persisted.submission_key
+          expect(stale.submit!).to be_submission_unresolved
+          raise Faraday::TimeoutError
+        end
+
+        expect { batch.submit! }.not_to have_enqueued_job(Raif::PollModelCompletionBatchJob)
+        expect(batch.reload.status).to eq("submission_unknown")
+        expect(batch.llm.submit_batch!(stale)).to be_submission_unresolved
+        expect(accepted_keys).to eq([batch.submission_key])
+        expect(create).to have_been_requested.once
+        expect(batch.submitted_at).to be_nil
+        expect(batch.next_poll_at).to be_nil
+        expect(task.raif_model_completion.reload.started_at).to be_nil
+        expect(cost_events).to be_empty
+
+        expect do
+          batch.confirm_submission!(submission_key: batch.submission_key, provider_batch_id: "accepted")
+        end.to have_enqueued_job(Raif::PollModelCompletionBatchJob).with(batch.id)
+        expect(batch.reload.provider_batch_id).to eq("accepted")
+        expect(task.raif_model_completion.reload.started_at).to be_present
+        poll = stub_completion(provider)
+        2.times { Raif::PollModelCompletionBatchJob.perform_now(batch.id) }
+        expect(poll).to have_been_requested.twice
+        expect(task.raif_model_completion.reload).to be_completed
+        expect(cost_events.reload.count).to eq(1)
+        expect(create).to have_been_requested.once
+      end
+
+      it "retains the work across worker death, stale failure, expiry and stray polling" do
+        stale = batch.class.find(batch.id)
+        create = stub_request(:post, create_url).to_raise(Interrupt)
+        expect { batch.submit! }.to raise_error(Interrupt)
+        expect(Raif::ModelCompletionBatch.submission_unresolved).to include(batch)
+        expect(batch.reload.status).to eq("submitting")
+        expect { batch.assert_submittable! }.to raise_error(Raif::Errors::InvalidBatchError)
+        expect(batch.submitted_at).to be_nil
+        expect(batch.next_poll_at).to be_nil
+        stale.force_fail!(reason: "No response")
+        batch.expire!(reason: "Timed out")
+        Raif::PollModelCompletionBatchJob.perform_now(batch.id)
+        expect(batch.reload.submit!).to be_submission_unresolved
+        expect(batch.results_fetched_at).to be_nil
+        expect(task.raif_model_completion.reload).not_to be_failed
+        expect(create).to have_been_requested.once
+      end
+
+      it "keeps the provider id for reconciliation when recording acceptance fails" do
+        create = stub_request(:post, create_url).to_return(headers: headers, body: accepted.to_json)
+        allow(batch).to receive(:update!).and_wrap_original do |original, attributes|
+          raise ActiveRecord::StatementInvalid, "local write failed" if attributes[:provider_batch_id]
+
+          original.call(attributes)
+        end
+
+        expect { batch.submit! }.not_to have_enqueued_job(Raif::PollModelCompletionBatchJob)
+        expect(batch.reload.status).to eq("submission_unknown")
+        expect(batch.provider_response["reported_batch_id"]).to eq("accepted")
+        expect(batch.provider_batch_id).to be_nil
+        expect(batch.submit!).to be_submission_unresolved
+        expect(create).to have_been_requested.once
+      end
+
+      it "does not poll or fetch results for a submission without an answer" do
+        stub_request(:post, create_url).to_raise(Faraday::ConnectionFailed)
+        batch.submit!
+        expect(batch.reload).to be_submission_unresolved
+        expect { batch.fetch_status! }.to raise_error(Raif::Errors::InvalidBatchError)
+        expect { batch.fetch_results! }.to raise_error(Raif::Errors::InvalidBatchError)
+        expect(task.raif_model_completion.reload).not_to be_failed
+        expect(cost_events).to be_empty
+      end
+
+      it "allows another attempt after a definite rejection" do
+        create = stub_request(:post, create_url).to_return(
+          { status: 429, headers: headers, body: "{}" },
+          { headers: headers, body: accepted.to_json }
+        )
+        expect { batch.submit! }.to raise_error(Faraday::TooManyRequestsError)
+        expect(batch.reload.status).to eq("pending")
+        expect(create).to have_been_requested.once
+        batch.submit!
+        expect(batch.reload.provider_batch_id).to eq("accepted")
+        expect(create).to have_been_requested.twice
+      end
+
+      it "requires confirmation for a server error and fences off the previous attempt" do
+        create = stub_request(:post, create_url).to_return({ status: 503 }, { headers: headers, body: "{}" })
+        batch.submit!
+        previous = batch.reload.submission_key
+        expect(previous).to be_present
+        expect(batch).to be_submission_unresolved
+        expect(create).to have_been_requested.once
+        batch.confirm_nonacceptance!(submission_key: previous)
+        expect(batch.reload.status).to eq("pending")
+        batch.submit!
+        expect(batch.reload.submission_key).not_to eq(previous)
+        expect(batch.status).to eq("submission_unknown")
+        expect { batch.confirm_nonacceptance!(submission_key: previous) }.to raise_error(Raif::Errors::InvalidBatchError)
+        expect do
+          batch.confirm_submission!(submission_key: previous, provider_batch_id: "stale")
+        end.to raise_error(Raif::Errors::InvalidBatchError)
+        expect(batch.reload.provider_batch_id).to be_nil
+        expect(create).to have_been_requested.twice
+      end
+    end
+  end
+end

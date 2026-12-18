@@ -52,14 +52,32 @@ module Raif::Concerns::Llms::SupportsBatchInference
     )
   end
 
-  # Submits a Raif::ModelCompletionBatch (with its child Raif::ModelCompletion records already
-  # built and persisted) to the provider's Batch API. Should populate provider_batch_id,
-  # provider_response, status, and submitted_at on the batch.
-  #
-  # @param batch [Raif::ModelCompletionBatch]
-  # @return [Raif::ModelCompletionBatch] the same batch, persisted with provider state
+  # A lost response cannot establish that a batch was rejected. The durable
+  # claim also covers a process that exits before it can handle an exception.
   def submit_batch!(batch)
-    raise NotImplementedError, "#{self.class.name} must implement #submit_batch!"
+    if batch.class.current_transaction.open?
+      raise Raif::Errors::InvalidBatchError, "Submit batch ##{batch.id} outside the current transaction so its claim can commit"
+    end
+
+    completions = batch.with_lock do
+      next if batch.submission_unresolved?
+
+      records = submittable_batch_completions(batch)
+      batch.update!(
+        status: "submitting",
+        provider_response: batch.provider_response.merge(
+          "submission_key" => SecureRandom.uuid, "submission_started_at" => Time.current.iso8601(6)
+        )
+      )
+      records
+    end
+    return batch unless completions
+
+    key = batch.submission_key
+    request = prepare_batch_submission!(batch, key, completions)
+    return batch unless request
+
+    create_remote_batch!(batch, key, *request)
   end
 
   # Polls the provider for the batch's current status. Should update batch.status,
@@ -112,15 +130,68 @@ module Raif::Concerns::Llms::SupportsBatchInference
 
 protected
 
+  def prepare_batch_submission!(batch, key, completions)
+    path, body = build_batch_submission(batch, completions)
+    batch.with_lock do
+      next unless batch.status == "submitting" && batch.submission_key == key && batch.provider_batch_id.blank?
+
+      persist_batch_completion_settings!(completions)
+      if body[:input_file_id]
+        batch.update!(provider_response: batch.provider_response.merge("input_file_id" => body[:input_file_id]))
+      end
+      [path, body]
+    end
+  rescue StandardError
+    # Even a failed file upload occurs before the batch create request.
+    batch.reload.confirm_nonacceptance!(submission_key: key)
+    raise
+  end
+
+  # Only a direct rejection of the create request permits another send. A
+  # timeout, server error, malformed response or failed local write can all
+  # follow a successful create. Never wrap this POST in TransientRetry.
+  def create_remote_batch!(batch, key, path, body)
+    response = batch_connection.post(path, body)
+    unless response.success? && response.body.is_a?(Hash)
+      raise Raif::Errors::InvalidBatchError, "Unexpected response to batch ##{batch.id} creation"
+    end
+
+    attributes = batch_submission_attributes(response.body)
+    batch.confirm_submission!(submission_key: key, enqueue_poll: false, **attributes)
+  rescue StandardError => error
+    if response.nil? && error.is_a?(Faraday::ClientError) && [400, 401, 403, 404, 413, 415, 422, 429].include?(error.response_status)
+      batch.confirm_nonacceptance!(submission_key: key)
+      raise
+    end
+
+    batch.reload.with_lock do
+      next unless batch.submission_unresolved? && batch.submission_key == key && batch.provider_batch_id.blank?
+
+      details = { "submission_error" => error.class.name, "reported_batch_id" => attributes&.dig(:provider_batch_id) }.compact
+      batch.update!(status: "submission_unknown", provider_response: batch.provider_response.merge(details))
+    end
+    Raif.logger.error("Batch ##{batch.id} submission #{key} needs reconciliation after #{error.class}") if batch.submission_unresolved?
+    batch
+  end
+
+  # An upload alone cannot start inference. The batch create operation above
+  # is separate even when the provider requires an input file.
+  def upload_batch_input(batch, completions)
+    jsonl = build_batch_jsonl(completions)
+    with_batch_transient_retry(:submit_upload_input, batch_id: batch.id) do
+      upload_batch_input_file!(jsonl)
+    end
+  end
+
   # Wraps a single batch-API HTTP call in Raif's standard transient-error
   # retry (Raif.config.llm_request_max_retries on
   # Raif.config.llm_request_retriable_exceptions). Adapters call this around
-  # individual Faraday calls inside submit_batch! / fetch_batch_status! /
+  # individual Faraday calls inside upload_batch_input / fetch_batch_status! /
   # fetch_batch_results! / cancel_batch! so a single upstream 5xx / network
   # blip self-heals before bubbling up to the host app.
   #
   # @param operation [Symbol, String] short operation label appended to the
-  #   provider name in log lines (e.g. :submit, :fetch_status, :upload_input).
+  #   provider name in log lines (e.g. :fetch_status, :submit_upload_input).
   # @param batch_id [Integer, nil] surfaced in the log line for traceability.
   def with_batch_transient_retry(operation, batch_id: nil, &block)
     label = +"#{self.class.name} #{operation}"
@@ -147,8 +218,8 @@ protected
   # default can exceed it. The temperature is also matched to the model's
   # current setting, which can change between build and submission: cleared if
   # the model does not accept one, else defaulted if missing.
-  # Both changes are made in memory only; the adapter saves them with
-  # #persist_batch_completion_settings! once the provider accepts the batch.
+  # Save these settings after local validation and before sending so they
+  # survive a lost response and later reconciliation.
   def submittable_batch_completions(batch)
     batch.assert_submittable!
 
@@ -167,9 +238,6 @@ protected
     completions
   end
 
-  # Called inside the adapter's post-submission transaction, so a submission that
-  # fails a local check or the provider call leaves each stored value unchanged,
-  # and the stored values are always the ones that were sent.
   def persist_batch_completion_settings!(completions)
     completions.each do |mc|
       changed = mc.changed & %w[max_completion_tokens temperature]
