@@ -116,6 +116,13 @@ RSpec.describe Raif::Llms::Mistral, "batch inference" do
   end
 
   describe "#cancel_batch!" do
+    it "refuses a batch that was never submitted or has finished" do
+      expect { llm.cancel_batch!(batch) }.to raise_error(Raif::Errors::InvalidBatchError, /no provider_batch_id/)
+
+      batch.update!(provider_batch_id: "job_abc", status: "ended")
+      expect { llm.cancel_batch!(batch) }.to raise_error(Raif::Errors::InvalidBatchError, /already terminal/)
+    end
+
     it "requests cancellation and records the transitional status" do
       batch.update!(provider_batch_id: "job_abc", status: "in_progress")
       cancel_stub = stub_request(:post, "#{base_url}/batch/jobs/job_abc/cancel")
