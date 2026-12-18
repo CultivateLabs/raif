@@ -548,10 +548,12 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 9, 28),
       retirement_date: Date.new(2026, 10, 28),
-      replacement_key: :open_router_gemini_3_5_flash_lite
+      replacement_key: :open_router_gemini_3_5_flash_lite,
+      migration_note: "Google shut down gemini-3.1-flash-lite-preview on 2026-05-25. OpenRouter still listed it on 2026-12-18, " \
+        "with an expiration date of 2026-12-28."
     }
   )
 
