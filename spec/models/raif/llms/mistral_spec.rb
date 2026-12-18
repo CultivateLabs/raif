@@ -27,9 +27,9 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
     end
   end
 
-  it "has no batch support" do
-    expect(llm.supports_batch_inference?).to eq(false)
-    expect(llm).not_to respond_to(:submit_batch!)
+  it "supports batch inference" do
+    expect(llm.supports_batch_inference?).to eq(true)
+    expect(llm).to respond_to(:submit_batch!)
   end
 
   describe "#chat" do

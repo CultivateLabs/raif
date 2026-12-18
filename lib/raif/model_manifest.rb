@@ -107,8 +107,8 @@ module Raif
       "Raif::Llms::XAi" => { "temperature" => true, "structured_outputs" => true, "batch_inference" => true },
       # Native JSON schema support; includes Google::BatchInference
       "Raif::Llms::Google" => { "temperature" => true, "structured_outputs" => true, "batch_inference" => true },
-      # Responses API with native JSON schemas; Mistral's batch API does not accept /v1/responses
-      "Raif::Llms::Mistral" => { "temperature" => true, "structured_outputs" => true, "batch_inference" => false }
+      # Conversations API with native JSON schemas; includes Mistral::BatchInference
+      "Raif::Llms::Mistral" => { "temperature" => true, "structured_outputs" => true, "batch_inference" => true }
     }.freeze
 
     Entry = Struct.new(

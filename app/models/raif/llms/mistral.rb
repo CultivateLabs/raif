@@ -7,6 +7,7 @@ class Raif::Llms::Mistral < Raif::Llm
   include Raif::Concerns::Llms::Mistral::ToolFormatting
   include Raif::Concerns::Llms::Mistral::ResponseParsing
   include Raif::Concerns::Llms::OpenAi::JsonSchemaValidation
+  include Raif::Concerns::Llms::Mistral::BatchInference
 
   def self.supports_reasoning_effort?
     true

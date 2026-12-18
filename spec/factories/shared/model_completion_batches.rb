@@ -30,4 +30,10 @@ FactoryBot.define do
     model_api_name { "grok-4.3" }
     status { "pending" }
   end
+
+  factory :raif_model_completion_batch_mistral, class: "Raif::ModelCompletionBatches::Mistral" do
+    llm_model_key { "mistral_large_4" }
+    model_api_name { "mistral-large-4-0" }
+    status { "pending" }
+  end
 end

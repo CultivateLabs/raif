@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-# Mistral's own API, through its OpenAI-format Responses endpoint (Raif::Llms::Mistral).
-# Mistral's batch API does not accept /v1/responses, so no model declares batch_inference.
+# Mistral's own API, through its Conversations endpoint (Raif::Llms::Mistral).
 provider :mistral do |p|
   p.references(
     models_doc: "https://docs.mistral.ai/models",
@@ -25,7 +24,7 @@ provider :mistral do |p|
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
-      batch_inference: false,
+      batch_inference: true,
       images: true,
       pdfs: true,
       provider_managed_tools: %i[web_search],
@@ -48,10 +47,10 @@ provider :mistral do |p|
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
-      batch_inference: false,
+      batch_inference: true,
       images: true,
       pdfs: true,
-      provider_managed_tools: [],
+      provider_managed_tools: %i[web_search],
       # Per https://docs.mistral.ai/models/mistral-small-4-0-26-03, checked 2026-12-08.
       reasoning_effort_levels: %i[none high]
     },
@@ -71,7 +70,7 @@ provider :mistral do |p|
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
-      batch_inference: false,
+      batch_inference: true,
       images: true,
       pdfs: true,
       provider_managed_tools: []
@@ -92,7 +91,7 @@ provider :mistral do |p|
       structured_outputs: true,
       native_tool_use: true,
       streaming: true,
-      batch_inference: false,
+      batch_inference: true,
       images: true,
       pdfs: true,
       provider_managed_tools: []
