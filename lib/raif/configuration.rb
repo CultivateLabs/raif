@@ -83,6 +83,7 @@ module Raif
       :request_write_timeout,
       :streaming_unsupported_model_keys,
       :streaming_update_chunk_size_threshold,
+      :streaming_update_save_interval,
       :task_creator_optional,
       :task_retention_period,
       :prompt_studio_runs_enabled,
@@ -343,6 +344,9 @@ module Raif
       # truncated tool_use deltas. Set to [] to disable the workaround.
       @streaming_unsupported_model_keys = Raif.default_streaming_unsupported_model_keys.dup
       @streaming_update_chunk_size_threshold = 25
+      # Minimum seconds between mid-stream database writes of the ModelCompletion.
+      # Terminal events, stream end, and errors always persist the final state.
+      @streaming_update_save_interval = 1.0
       @task_creator_optional = true
       # How long Raif::Task rows are retained before Raif::ArchiveTasksJob
       # archives and deletes them (e.g. 12.months). nil (the default)
@@ -367,6 +371,14 @@ module Raif
 
     # A deadline that is not a positive duration would end every tool call the
     # moment it is dispatched.
+    def validate_streaming_config!
+      interval = streaming_update_save_interval
+      return if interval.is_a?(Numeric) && interval >= 0
+
+      raise Raif::Errors::InvalidConfigError,
+        "Raif.config.streaming_update_save_interval must be a non-negative number of seconds (got #{interval.inspect})"
+    end
+
     def validate_durable_run_config!
       [:model_tool_invocation_deadline, :deferred_model_tool_invocation_deadline].each do |setting|
         value = public_send(setting)
@@ -438,6 +450,7 @@ module Raif
       end
 
       validate_durable_run_config!
+      validate_streaming_config!
 
       if authorize_controller_action.respond_to?(:call)
         authorize_controller_action.freeze

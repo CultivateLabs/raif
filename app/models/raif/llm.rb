@@ -651,21 +651,29 @@ module Raif
       streaming_response = build_streaming_response(model_completion)
       event_parser = EventStreamParser::Parser.new
       accumulated_delta = ""
+      save_state = StreamingSaveState.new
+      llm = self
 
-      proc do |chunk, _size, _env|
+      handler = proc do |chunk, _size, _env|
         event_parser.feed(chunk) do |event_type, data, _id, _reconnect_time|
           if data.blank? || data == "[DONE]"
-            update_model_completion(model_completion, streaming_response.current_response_json)
+            persist_streaming_completion(model_completion, streaming_response.current_response_json, save_state, terminal: true)
             next
           end
 
+          save_state.pending!
           event_data = JSON.parse(data)
           delta, finish_reason = streaming_response.process_streaming_event(event_type, event_data)
 
           accumulated_delta += delta if delta.present?
 
           if accumulated_delta.length >= Raif.config.streaming_update_chunk_size_threshold || finish_reason.present?
-            update_model_completion(model_completion, streaming_response.current_response_json)
+            persist_streaming_completion(
+              model_completion,
+              streaming_response.current_response_json,
+              save_state,
+              terminal: finish_reason.present?
+            )
 
             if accumulated_delta.present?
               block.call(model_completion, accumulated_delta, event_data)
@@ -673,6 +681,105 @@ module Raif
             end
           end
         end
+      rescue StandardError
+        persist_streaming_completion_safely(model_completion, streaming_response.current_response_json, save_state)
+        raise
+      end
+
+      handler.define_singleton_method(:finish) do
+        llm.send(
+          :persist_streaming_completion,
+          model_completion,
+          streaming_response.current_response_json,
+          save_state,
+          terminal: true
+        )
+      end
+      handler
+    end
+
+    # Applies the latest streamed response to the in-memory ModelCompletion.
+    # Providers write immediately when persist is true; mid-stream updates are
+    # throttled to at most one write per streaming_update_save_interval, while
+    # terminal events always persist the complete response.
+    def persist_streaming_completion(model_completion, response_json, save_state, terminal: false)
+      return unless save_state.pending?
+
+      persist = terminal || save_state.save_due?
+      update_model_completion(model_completion, response_json, persist: persist)
+      save_state.saved! if persist
+    end
+
+    def persist_streaming_completion_safely(model_completion, response_json, save_state)
+      persist_streaming_completion(model_completion, response_json, save_state, terminal: true)
+    rescue StandardError => e
+      Raif.logger.warn(
+        "Raif::Llm - could not persist final streaming state for model completion #{model_completion.id}: " \
+          "#{e.class}: #{e.message}"
+      )
+    end
+
+    # Wraps a streamed request so the handler's last in-memory state is applied
+    # and persisted when the stream ends or errors, without masking the request
+    # error when final persistence fails.
+    def with_streaming_chunk_handler(model_completion, streaming_block)
+      handler = streaming_chunk_handler(model_completion, &streaming_block)
+      return yield(handler) unless handler
+
+      failed = false
+      begin
+        yield handler
+      rescue StandardError
+        failed = true
+        raise
+      ensure
+        if failed
+          begin
+            handler.finish
+          rescue StandardError => e
+            Raif.logger.warn(
+              "Raif::Llm - could not persist final streaming state for model completion #{model_completion.id}: " \
+                "#{e.class}: #{e.message}"
+            )
+          end
+        else
+          handler.finish
+        end
+      end
+    end
+
+    class StreamingSaveState
+      def initialize
+        @pending = false
+        @last_saved_at = nil
+      end
+
+      def pending!
+        @pending = true
+      end
+
+      def pending?
+        @pending
+      end
+
+      def save_due?
+        return true if @last_saved_at.nil?
+
+        interval = Raif.config.streaming_update_save_interval
+        return true if interval.nil?
+
+        clock - @last_saved_at >= interval
+      end
+
+      def saved!
+        @pending = false
+        @last_saved_at = clock
+      end
+
+    private
+
+      def clock
+        Process.clock_gettime(Process::CLOCK_MONOTONIC)
       end
     end
 

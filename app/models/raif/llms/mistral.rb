@@ -12,9 +12,11 @@ class Raif::Llms::Mistral < Raif::Llm
 
   def perform_model_completion!(model_completion, &block)
     parameters = build_request_parameters(model_completion)
-    response = connection.post("responses") do |req|
-      req.body = parameters
-      req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
+    response = with_streaming_chunk_handler(model_completion, block) do |handler|
+      connection.post("responses") do |req|
+        req.body = parameters
+        req.options.on_data = handler if handler
+      end
     end
 
     unless model_completion.stream_response?

@@ -89,6 +89,17 @@ module Raif
       llm
     end
 
+    # Counts SQL writes to raif_model_completions while the block runs, so specs
+    # can assert streaming persistence is throttled rather than per-event.
+    def count_model_completion_writes(&block)
+      writes = 0
+      callback = lambda do |_name, _started, _finished, _unique_id, payload|
+        writes += 1 if payload[:sql].to_s.match?(/\A(?:UPDATE|INSERT) "raif_model_completions"/)
+      end
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &block)
+      writes
+    end
+
   end
 end
 
