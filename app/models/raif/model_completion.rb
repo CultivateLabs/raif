@@ -89,7 +89,7 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   #   open_router_data_collection  Raif::Llms::OpenRouter `provider.data_collection`
   #   open_router_zdr              Raif::Llms::OpenRouter `provider.zdr`
   #   reasoning_effort             Raif::Llms::Google `generationConfig.thinkingConfig.thinkingLevel`,
-  #                                Raif::Llms::Mistral `reasoning.effort`
+  #                                Raif::Llms::Mistral `completion_args.reasoning_effort`
   #   stop_sequences               Raif::Llms::Anthropic `stop_sequences`, Raif::Llms::Google `stopSequences`
   #   long_decode                  Raif::Llms::Google: continue the response across hops (opt-in)
   #

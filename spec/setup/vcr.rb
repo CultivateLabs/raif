@@ -115,11 +115,14 @@ VCR.configure do |config|
       next unless body
 
       # For anything with an underscore (e.g. resp_abc123), replace the value with a placeholder
-      ["resp", "msg", "fc", "call", "ws", "toolu", "fp", "tooluse"].each do |prefix|
+      ["resp", "msg", "fc", "call", "ws", "toolu", "fp", "tooluse", "conv", "tool_exec"].each do |prefix|
         body.gsub!(/#{prefix}_[\w\d]+/) do |match|
           match.end_with?("_id") ? match : "#{prefix}_abc123"
         end
       end
+
+      # Mistral tool call ids carry no prefix, so they are matched by their JSON key.
+      body.gsub!(/"tool_call_id":\s*"[^"]+"/, '"tool_call_id":"tc_abc123"')
 
       # For anything with a dash (e.g. chatcmpl-abc123), replace the value with a placeholder
       body.gsub!(/chatcmpl-[\w\d]+/, "chatcmpl-abc123")

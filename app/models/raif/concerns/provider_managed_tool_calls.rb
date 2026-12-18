@@ -178,7 +178,7 @@ private
 
         {
           "title" => content_block["title"],
-          "url" => normalize_provider_managed_source_url(content_block["url"]),
+          "url" => Raif::Utils::HtmlFragmentProcessor.normalize_source_url(content_block["url"]),
           "page_age" => content_block["page_age"]
         }.compact
       end
@@ -191,7 +191,7 @@ private
 
       {
         "title" => source["title"],
-        "url" => normalize_provider_managed_source_url(source["url"]),
+        "url" => Raif::Utils::HtmlFragmentProcessor.normalize_source_url(source["url"]),
         "page_age" => source["page_age"]
       }.compact.presence
     end.uniq { |source| source["url"].presence || source["title"] }
@@ -212,14 +212,5 @@ private
     return false if tool_name.blank?
 
     available_model_tools_map[tool_name]&.provider_managed?
-  end
-
-  def normalize_provider_managed_source_url(url)
-    return if url.blank?
-
-    url = Raif::Utils::HtmlFragmentProcessor.strip_tracking_parameters(url)
-    return unless url.match?(%r{\Ahttps?://}i)
-
-    url
   end
 end

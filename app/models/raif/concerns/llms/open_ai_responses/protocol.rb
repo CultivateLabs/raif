@@ -1,12 +1,11 @@
 # frozen_string_literal: true
 
-# The parts of the OpenAI Responses protocol that every adapter speaking it must
-# build identically: tool parameters, response format, reasoning effort, and the
-# mapping from a response body onto a Raif::ModelCompletion. Adapters compose these
-# from their own build_request_parameters, which keeps the provider-specific base
-# parameters (model, store, instructions, temperature, max_output_tokens) visible in
-# the adapter while the shared pieces cannot drift between OpenAiResponses and Mistral.
-# Raif::Concerns::Llms::OpenAiCompletions::Protocol does the same for Chat Completions.
+# The parts of the OpenAI Responses protocol an adapter composes from its own
+# build_request_parameters: tool parameters, response format, reasoning effort, and
+# the mapping from a response body onto a Raif::ModelCompletion. The provider-specific
+# base parameters (model, store, instructions, temperature, max_output_tokens) stay
+# visible in the adapter. Raif::Concerns::Llms::OpenAiCompletions::Protocol does the
+# same for Chat Completions.
 module Raif::Concerns::Llms::OpenAiResponses::Protocol
   extend ActiveSupport::Concern
 
