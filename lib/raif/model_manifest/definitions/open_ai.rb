@@ -1311,7 +1311,7 @@ provider :open_ai do |p|
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
       replacement_key: :open_ai_responses_gpt_6_2_sol,
-      migration_note: "Use gpt-6.2-sol on the Responses API with reasoning.mode set to pro."
+      migration_note: "OpenAI suggests gpt-6.2-sol on the Responses API with reasoning.mode set to pro, a mode raif does not send."
     },
     endpoints: {
       responses: {
@@ -1340,7 +1340,7 @@ provider :open_ai do |p|
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
       replacement_key: :open_ai_responses_gpt_6_2_sol,
-      migration_note: "Use gpt-6.2-sol on the Responses API with reasoning.mode set to pro."
+      migration_note: "OpenAI suggests gpt-6.2-sol on the Responses API with reasoning.mode set to pro, a mode raif does not send."
     },
     endpoints: {
       responses: {
