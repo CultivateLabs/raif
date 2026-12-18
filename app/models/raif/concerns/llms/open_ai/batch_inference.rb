@@ -276,7 +276,6 @@ private
     end
   end
 
-  # Each JSONL line is the synchronous endpoint's request body, verbatim.
   def batch_jsonl_line(mc, request_body)
     { custom_id: mc.batch_custom_id, method: "POST", url: batch_endpoint_path, body: request_body }
   end

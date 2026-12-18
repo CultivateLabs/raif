@@ -1,11 +1,8 @@
 # frozen_string_literal: true
 
-# Mistral Batch API support for Raif::Llms::Mistral, on /v1/batch/jobs with the
-# /v1/conversations endpoint. Each JSONL input line is { custom_id, body }, the body
-# being the synchronous request without `model` (named once on the job) or `stream`.
-# Results come back as an output file and, for entries Mistral rejected, an error
-# file, both with OpenAI's { custom_id, response: { status_code, body }, error }
-# envelope.
+# Mistral names the model once on the batch job, so JSONL bodies leave it out. Results
+# come back as an output file and, for entries Mistral rejected, an error file, both
+# with OpenAI's { custom_id, response: { status_code, body }, error } envelope.
 module Raif::Concerns::Llms::Mistral::BatchInference
   extend ActiveSupport::Concern
 
@@ -154,7 +151,6 @@ private
     }.compact
   end
 
-  # Mistral batch job status -> Raif::ModelCompletionBatch::STATUSES.
   def map_batch_status(provider_status)
     case provider_status
     when "QUEUED", "RUNNING", "CANCELLATION_REQUESTED" then "in_progress"

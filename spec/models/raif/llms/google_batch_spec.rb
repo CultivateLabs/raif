@@ -605,8 +605,7 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       expect(task_failure.raif_model_completion.reload.failed?).to be(true)
     end
 
-    # A batch entry gets the #chat path's checks but cannot be retried, so a blocked or
-    # aborted entry fails on its own while the rest of the batch still applies.
+    # A batch entry cannot be retried, so it fails where #chat would raise.
     it "fails a blocked or aborted entry without raising and still applies the rest" do
       payload = {
         "inlinedResponses" => [

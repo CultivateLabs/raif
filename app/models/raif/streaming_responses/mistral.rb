@@ -68,8 +68,8 @@ class Raif::StreamingResponses::Mistral
 
 private
 
-  # Text arrives as a plain string; reasoning arrives as a `thinking` chunk. Only text
-  # is yielded to the caller.
+  # Text arrives as a string or a `text` chunk, reasoning as a `thinking` chunk; only text
+  # is yielded.
   def append_message_delta(event)
     entry = @outputs[event["output_index"]] ||= {
       "type" => "message.output",

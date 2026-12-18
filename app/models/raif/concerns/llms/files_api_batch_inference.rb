@@ -3,12 +3,8 @@
 require "faraday/multipart"
 require "stringio"
 
-# The JSONL file mechanics that the OpenAI, xAI and Mistral batch APIs share: the
-# input file built from the synchronous request builder and uploaded to /v1/files,
-# and, for providers that return results as files, reading an output or error file
-# line by line into #apply_batch_result. The including adapter supplies
-# #batch_jsonl_line, #batch_files_upload_connection, #batch_files_download_connection
-# and #batch_provider_label.
+# The including adapter supplies #batch_jsonl_line, #batch_files_upload_connection,
+# #batch_files_download_connection and #batch_provider_label.
 module Raif::Concerns::Llms::FilesApiBatchInference
   extend ActiveSupport::Concern
 
@@ -47,7 +43,7 @@ private
     file_id
   end
 
-  # Form fields sent with the file. xAI takes only the file.
+  # xAI takes only the file.
   def batch_file_upload_fields
     { purpose: "batch" }
   end

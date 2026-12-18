@@ -279,12 +279,10 @@ private
     end
   end
 
-  # xAI batch input is a JSONL file. Each line:
-  #   { custom_id, method: "POST", url: "/v1/chat/completions", body: <build_request_parameters> }
-  # The body matches what the synchronous endpoint would receive verbatim, so
-  # tools, response_format, and other chat-completions fields all work without
-  # any batch-specific conversion. xAI maps the JSONL `custom_id` to
-  # `batch_request_id` in /results, which is what fetch_batch_results! reads.
+  # The body is the synchronous request without its streaming keys, so tools,
+  # response_format, and other chat-completions fields need no batch-specific
+  # conversion. xAI maps the JSONL `custom_id` to `batch_request_id` in /results,
+  # which is what fetch_batch_results! reads.
   def batch_jsonl_line(mc, request_body)
     { custom_id: mc.batch_custom_id, method: "POST", url: "/v1/chat/completions", body: request_body.except(:stream, :stream_options) }
   end

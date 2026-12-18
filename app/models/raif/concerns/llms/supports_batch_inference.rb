@@ -123,10 +123,7 @@ protected
     Raif::Errors::InvalidJsonResponseError
   ].freeze
 
-  # Applies a successful batch entry's response body and completes the entry, after the
-  # same check the synchronous path runs (Raif::Llm#ensure_model_completion_present!), so a
-  # blank, refused, aborted or truncated entry fails instead of completing. Every
-  # adapter's #apply_batch_result calls this for an entry the provider reports as successful.
+  # Every adapter's #apply_batch_result calls this for an entry the provider reports as successful.
   def complete_batch_entry!(model_completion, response_body)
     update_model_completion(model_completion, response_body)
     ensure_model_completion_present!(model_completion)

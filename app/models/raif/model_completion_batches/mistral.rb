@@ -42,9 +42,8 @@
 #
 module Raif
   module ModelCompletionBatches
-    # Mistral batch job persistence. `provider_response` holds the uploaded
-    # "input_file_id", and once the job reports them, "output_file_id",
-    # "error_file_id" and Mistral's job-level "errors".
+    # `provider_response` holds the uploaded "input_file_id", and once the job
+    # reports them, "output_file_id", "error_file_id" and Mistral's job-level "errors".
     class Mistral < Raif::ModelCompletionBatch
       def input_file_id
         provider_response&.dig("input_file_id")
