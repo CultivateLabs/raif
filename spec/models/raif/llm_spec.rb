@@ -109,6 +109,21 @@ RSpec.describe Raif::Llm, type: :model do
     end
   end
 
+  describe "OpenAI reasoning effort levels" do
+    it "declares OpenAI reasoning effort levels per endpoint" do
+      expect(Raif.llm(:open_ai_gpt_6_sol).reasoning_effort_levels).to eq(%i[none low medium high xhigh max])
+      expect(Raif.llm(:open_ai_responses_gpt_6_astra).reasoning_effort_levels).to eq(%i[low medium high xhigh max])
+      expect(Raif.llm(:open_ai_responses_gpt_5_5_pro).reasoning_effort_levels).to eq(%i[medium high xhigh])
+      expect(Raif.llm(:open_ai_gpt_4o).reasoning_effort_levels).to eq([])
+    end
+
+    it "raises for a level the OpenAI model does not accept" do
+      expect { Raif.llm(:open_ai_gpt_5_5).chat(message: "hi", reasoning_effort: :low) }.to raise_error(ArgumentError, /does not accept/)
+      expect { Raif.llm(:open_ai_responses_gpt_5_5).chat(message: "hi", reasoning_effort: :max) }.to raise_error(ArgumentError, /does not accept/)
+      expect { Raif.llm(:open_ai_gpt_6_astra).chat(message: "hi", reasoning_effort: :none) }.to raise_error(ArgumentError)
+    end
+  end
+
   describe ".llm" do
     it "accepts a String key as well as a Symbol" do
       expect(Raif.llm("raif_test_llm").key).to eq(:raif_test_llm)

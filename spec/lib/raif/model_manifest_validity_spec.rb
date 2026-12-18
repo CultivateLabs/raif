@@ -16,6 +16,10 @@ RSpec.describe "model manifest definitions validity" do
   # built by iterating these three collections at load time, so an empty manifest directory (or
   # a loader regression that returns no entries) would otherwise produce zero per-entry examples
   # and this spec would still report success.
+  it "has no Chat Completions key for a Pro model" do
+    expect(all_keys.grep(/\Aopen_ai_gpt_5_\d_pro\z/)).to be_empty
+  end
+
   it "loaded a nonempty set of llm entries" do
     expect(entries).not_to be_empty
   end
