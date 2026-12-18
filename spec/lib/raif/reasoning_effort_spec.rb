@@ -5,7 +5,14 @@ require "rails_helper"
 RSpec.describe Raif::ReasoningEffort do
   describe "LEVELS" do
     it "lists the shared levels from lowest to highest" do
-      expect(described_class::LEVELS).to eq(%i[none minimal low medium high xhigh])
+      expect(described_class::LEVELS).to eq(%i[none minimal low medium high xhigh max])
+    end
+  end
+
+  describe "max" do
+    it "accepts max as the highest level" do
+      expect(described_class::LEVELS.last).to eq(:max)
+      expect(described_class.normalize("MAX")).to eq(:max)
     end
   end
 

@@ -1083,6 +1083,13 @@ RSpec.describe Raif::ModelCompletion, type: :model do
       expect(model_completion.request_settings).to eq({})
     end
 
+    it "accepts max as a reasoning_effort" do
+      model_completion.request_settings = { "reasoning_effort" => "max" }
+      model_completion.valid?
+
+      expect(model_completion.errors[:request_settings]).to be_empty
+    end
+
     it "rejects a reasoning_effort outside the shared levels" do
       model_completion.request_settings = { "reasoning_effort" => "extreme" }
 

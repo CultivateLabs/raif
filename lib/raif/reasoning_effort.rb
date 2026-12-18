@@ -6,7 +6,7 @@ module Raif
   # maps a level to its own request field. nil means "no level from this source" and
   # is distinct from :none, which asks the provider to turn reasoning off.
   module ReasoningEffort
-    LEVELS = [:none, :minimal, :low, :medium, :high, :xhigh].freeze
+    LEVELS = [:none, :minimal, :low, :medium, :high, :xhigh, :max].freeze
 
     def self.normalize(value)
       return if value.nil?
