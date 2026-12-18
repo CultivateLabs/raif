@@ -23,5 +23,6 @@ private
     apply_chat_completions_tool_parameters!(parameters, model_completion)
     apply_chat_completions_streaming_parameters!(parameters, model_completion)
     apply_chat_completions_response_format!(parameters, model_completion)
+    apply_chat_completions_reasoning!(parameters, model_completion)
   end
 end

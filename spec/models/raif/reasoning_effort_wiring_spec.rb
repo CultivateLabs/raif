@@ -6,6 +6,10 @@ class Raif::TestMinimalEffortTask < Raif::TestTask
   llm_reasoning_effort :minimal
 end
 
+class Raif::TestLowEffortTask < Raif::TestTask
+  llm_reasoning_effort :low
+end
+
 class Raif::TestNamedEffortTask < Raif::TestTask
   llm_reasoning_effort :low, google_gemini_4_hydrogen: :xhigh
 end
@@ -146,6 +150,65 @@ RSpec.describe "Reasoning effort wiring" do
 
       expect(task).to be_completed
       expect(sent.dig("generationConfig", "thinkingConfig")).to eq("thinkingLevel" => "LOW")
+    end
+  end
+
+  describe "the OpenAI request, end to end" do
+    let(:base_url) { Raif.config.open_ai_base_url }
+
+    before do
+      allow(Raif.config).to receive(:llm_api_requests_enabled).and_return(true)
+      Raif.register_llm(Raif::Llms::OpenAiCompletions, key: :effort_wiring_completions, api_name: "wiring-model",
+        capabilities: { reasoning_effort_levels: %i[low high] })
+      Raif.register_llm(Raif::Llms::OpenAiResponses, key: :effort_wiring_responses, api_name: "wiring-model",
+        capabilities: { reasoning_effort_levels: %i[low high] })
+    end
+
+    after do
+      Raif.llm_registry.delete(:effort_wiring_completions)
+      Raif.llm_registry.delete(:effort_wiring_responses)
+    end
+
+    it "sends reasoning_effort on Chat Completions" do
+      sent = nil
+      stub_request(:post, "#{base_url}/chat/completions").to_return do |request|
+        sent = JSON.parse(request.body)
+        {
+          status: 200,
+          headers: { "Content-Type" => "application/json" },
+          body: {
+            choices: [{ message: { role: "assistant", content: "A joke" }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 }
+          }.to_json
+        }
+      end
+
+      task = Raif::TestLowEffortTask.run(creator: creator, llm_model_key: "effort_wiring_completions")
+
+      expect(task).to be_completed
+      expect(task.raif_model_completion.request_settings["reasoning_effort"]).to eq("low")
+      expect(sent["reasoning_effort"]).to eq("low")
+    end
+
+    it "sends reasoning.effort on Responses" do
+      sent = nil
+      stub_request(:post, "#{base_url}/responses").to_return do |request|
+        sent = JSON.parse(request.body)
+        {
+          status: 200,
+          headers: { "Content-Type" => "application/json" },
+          body: {
+            output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "A joke" }] }],
+            usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 }
+          }.to_json
+        }
+      end
+
+      task = Raif::TestLowEffortTask.run(creator: creator, llm_model_key: "effort_wiring_responses")
+
+      expect(task).to be_completed
+      expect(task.raif_model_completion.request_settings["reasoning_effort"]).to eq("low")
+      expect(sent["reasoning"]).to eq({ "effort" => "low" })
     end
   end
 

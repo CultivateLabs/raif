@@ -443,6 +443,44 @@ RSpec.describe Raif::Llms::OpenAiCompletions, type: :model do
     end
   end
 
+  describe "reasoning effort" do
+    def completion_for(**attrs)
+      Raif::ModelCompletion.new(
+        messages: [{ role: "user", content: "Hello" }],
+        llm_model_key: "open_ai_gpt_4o",
+        model_api_name: "gpt-4o",
+        response_format: "text",
+        **attrs
+      )
+    end
+
+    it "is supported by the Chat Completions adapter but not by XAi or BedrockMantle" do
+      expect(described_class.supports_reasoning_effort?).to be(true)
+      expect(Raif::Llms::XAi.supports_reasoning_effort?).to be(false)
+      expect(Raif::Llms::BedrockMantle.supports_reasoning_effort?).to be(false)
+    end
+
+    it "sends reasoning_effort as a top-level parameter" do
+      model_completion = completion_for
+      model_completion.reasoning_effort = "low"
+
+      expect(llm.send(:build_request_parameters, model_completion)[:reasoning_effort]).to eq("low")
+    end
+
+    it "sends it on a streaming request" do
+      model_completion = completion_for(stream_response: true)
+      model_completion.reasoning_effort = "high"
+      parameters = llm.send(:build_request_parameters, model_completion)
+
+      expect(parameters[:stream]).to be(true)
+      expect(parameters[:reasoning_effort]).to eq("high")
+    end
+
+    it "omits reasoning_effort when no level is set" do
+      expect(llm.send(:build_request_parameters, completion_for)).not_to have_key(:reasoning_effort)
+    end
+  end
+
   describe "#build_request_parameters" do
     let(:parameters) { llm.send(:build_request_parameters, model_completion) }
 

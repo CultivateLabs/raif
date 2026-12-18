@@ -496,6 +496,29 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
     end
   end
 
+  describe "reasoning effort in the JSONL body" do
+    def jsonl_body(llm_key, api_name, factory)
+      llm = Raif.llm(llm_key)
+      batch = FB.create(factory, llm_model_key: llm_key.to_s, model_api_name: api_name)
+      task = Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "effort_a", creator: creator, llm_model_key: llm_key.to_s)
+      completion = task.raif_model_completion
+      completion.reasoning_effort = "high"
+      JSON.parse(llm.send(:build_batch_jsonl, [completion]).lines.first)["body"]
+    end
+
+    it "sends reasoning_effort for a Chat Completions LLM" do
+      body = jsonl_body(:open_ai_gpt_4o, "gpt-4o", :raif_model_completion_batch_open_ai_completions)
+
+      expect(body["reasoning_effort"]).to eq("high")
+    end
+
+    it "sends reasoning.effort for a Responses LLM" do
+      body = jsonl_body(:open_ai_responses_gpt_4o, "gpt-4o", :raif_model_completion_batch_open_ai_responses)
+
+      expect(body["reasoning"]).to eq({ "effort" => "high" })
+    end
+  end
+
   describe "JSONL body shape (Completions)" do
     let(:llm) { Raif.llm(:open_ai_gpt_4o) }
     let(:batch) do
