@@ -230,13 +230,14 @@ class Raif::ModelToolInvocation < Raif::ApplicationRecord
   end
 
   # Returns tool call in the format expected by LLM message formatting
+  # @param arguments [Hash] Arguments to include in the message
   # @param assistant_message [String, nil] Optional assistant message accompanying the tool call
   # @return [Hash] Hash representation for JSONB storage and LLM APIs
-  def as_tool_call_message(assistant_message: nil)
+  def as_tool_call_message(assistant_message: nil, arguments: tool_arguments)
     Raif::Messages::ToolCall.new(
       provider_tool_call_id: provider_tool_call_id,
       name: tool_name,
-      arguments: tool_arguments,
+      arguments: arguments,
       assistant_message: assistant_message
     ).to_h
   end

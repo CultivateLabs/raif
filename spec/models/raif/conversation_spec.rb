@@ -153,7 +153,7 @@ RSpec.describe Raif::Conversation, type: :model do
         }
       ]
 
-      expect(conversation.llm_messages).to eq(messages)
+      expect(conversation.llm_messages.to_json).to eq(messages.to_json)
     end
 
     it "uses format_result_for_llm to build the tool-call-result message when the tool overrides it" do
@@ -198,6 +198,86 @@ RSpec.describe Raif::Conversation, type: :model do
         conversation.entries.oldest_first.map { |entry| "Context for #{entry.id}\n\n#{entry.user_message}" }
       )
       expect(conversation.entries.oldest_first.map(&:user_message)).to all(be_present)
+    end
+
+    context "when replaying an assistant reply and multiple tool calls" do
+      let(:conversation) { FB.create(:raif_conversation, creator: creator) }
+      let!(:reply) { FB.create(:raif_conversation_entry, :completed, raif_conversation: conversation) }
+      let!(:entry) { FB.create(:raif_conversation_entry, :completed, raif_conversation: conversation) }
+      let!(:second) do
+        FB.create(:raif_model_tool_invocation, :with_result, source: entry, position: 1, provider_tool_call_id: "second",
+          tool_arguments: { "items" => [{ "title" => "Note", "description" => "Private text" }] })
+      end
+      let!(:first) do
+        FB.create(:raif_model_tool_invocation, :with_result, source: entry, position: 0, provider_tool_call_id: "first")
+      end
+
+      it "preserves the default serialized request in call order" do
+        expected = [
+          { "role" => "user", "content" => reply.user_message },
+          { "role" => "assistant", "content" => reply.model_response_message },
+          { "role" => "user", "content" => entry.user_message },
+          first.as_tool_call_message(assistant_message: entry.model_response_message),
+          first.as_tool_call_result_message(result: first.format_result_for_llm),
+          second.as_tool_call_message,
+          second.as_tool_call_result_message(result: second.format_result_for_llm)
+        ]
+
+        expect(conversation.llm_messages.to_json).to eq(expected.to_json)
+      end
+
+      it "projects the reply, the preface and every argument before serialization and formats results separately" do
+        conversation.define_singleton_method(:llm_assistant_message_content) { |record| "Reply #{record.id}" }
+        conversation.define_singleton_method(:llm_tool_call_arguments) { |invocation| { "ref" => invocation.id } }
+
+        messages = conversation.llm_messages
+        expect(messages[1]).to eq({ "role" => "assistant", "content" => "Reply #{reply.id}" })
+        expect(messages.last(4)).to eq([
+          first.as_tool_call_message.merge("arguments" => { "ref" => first.id }, "assistant_message" => "Reply #{entry.id}"),
+          first.as_tool_call_result_message(result: first.format_result_for_llm),
+          second.as_tool_call_message.merge("arguments" => { "ref" => second.id }),
+          second.as_tool_call_result_message(result: second.format_result_for_llm)
+        ])
+        expect(messages.to_json).not_to include("Private text")
+        expect(second.reload.tool_arguments.dig("items", 0, "description")).to eq("Private text")
+        expect(entry.reload.model_response_message).not_to start_with("Reply")
+        expect(reply.reload.model_response_message).not_to start_with("Reply")
+      end
+
+      it "omits blank replies and prefaces but keeps an empty argument object" do
+        regular_entry = reply
+        conversation.define_singleton_method(:llm_assistant_message_content) { |record| record == regular_entry ? nil : "" }
+        conversation.define_singleton_method(:llm_tool_call_arguments) { |_invocation| {} }
+
+        messages = conversation.llm_messages
+        expect(messages.pluck("role").compact).to eq(["user", "user"])
+        expect(messages.pluck("assistant_message").compact).to be_empty
+        expect(messages.pluck("arguments").compact).to eq([{}, {}])
+      end
+
+      it "withholds a call, its preface and its result together, without dropping the next pair" do
+        conversation.define_singleton_method(:llm_tool_call_arguments) do |invocation|
+          invocation.tool_arguments unless invocation.provider_tool_call_id == "first"
+        end
+
+        expect(conversation.llm_messages.drop(3)).to eq([
+          { "role" => "assistant", "content" => "Tool exchange withheld." },
+          second.as_tool_call_message,
+          second.as_tool_call_result_message(result: second.format_result_for_llm)
+        ])
+      end
+
+      it "also withholds an unsafe later call and its result" do
+        conversation.define_singleton_method(:llm_tool_call_arguments) do |invocation|
+          invocation.tool_arguments unless invocation.tool_arguments.to_json.include?("Private text")
+        end
+
+        expect(conversation.llm_messages.drop(3)).to eq([
+          first.as_tool_call_message(assistant_message: entry.model_response_message),
+          first.as_tool_call_result_message(result: first.format_result_for_llm),
+          { "role" => "assistant", "content" => "Tool exchange withheld." }
+        ])
+      end
     end
 
     describe "llm_messages_max_length" do
