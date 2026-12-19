@@ -1,8 +1,5 @@
 # frozen_string_literal: true
 
-require "faraday/multipart"
-require "stringio"
-
 # OpenAI Batches API support for Raif::Llms::OpenAiBase.
 # Implements the Raif::Concerns::Llms::SupportsBatchInference contract on top
 # of /v1/batches and the JSONL input/output file flow.
@@ -15,7 +12,7 @@ require "stringio"
 module Raif::Concerns::Llms::OpenAi::BatchInference
   extend ActiveSupport::Concern
 
-  include Raif::Concerns::Llms::SupportsBatchInference
+  include Raif::Concerns::Llms::FilesApiBatchInference
 
   def batch_class
     Raif::ModelCompletionBatches::OpenAi
@@ -151,38 +148,6 @@ module Raif::Concerns::Llms::OpenAi::BatchInference
     new_status
   end
 
-  def fetch_batch_results!(batch)
-    completions_by_id = batch.raif_model_completions.index_by(&:batch_custom_id)
-
-    if batch.output_file_id.present?
-      apply_batch_jsonl(batch, batch.output_file_id, completions_by_id)
-    end
-
-    # The error_file_id contains entries that errored before the model produced
-    # a response (validation failures, request shape errors, etc.). These have
-    # the same `{ id, custom_id, response, error }` envelope as the output file.
-    if batch.error_file_id.present?
-      apply_batch_jsonl(batch, batch.error_file_id, completions_by_id)
-    end
-
-    # Anything that was never reported in either file (rare; possible if the
-    # batch expired mid-flight or was canceled) is left as a failed completion
-    # so the workflow can advance.
-    completions_by_id.each_value do |mc|
-      mc.reload
-      next if mc.completed? || mc.failed?
-
-      mc.started_at ||= batch.started_at
-      mc.failure_error = "OpenAI batch entry missing"
-      mc.failure_reason = "Result not present in output_file or error_file (batch ##{batch.id})"
-      mc.failed!
-    end
-
-    preload_inference_cost_events(completions_by_id.values)
-    batch.recalculate_costs!
-    batch
-  end
-
   # Applies one per-entry batch result envelope to a Raif::ModelCompletion.
   # OpenAI's batch envelope is { id, custom_id, response: { status_code,
   # request_id, body }, error }. The success path delegates to the host class's
@@ -199,8 +164,7 @@ module Raif::Concerns::Llms::OpenAi::BatchInference
     mc.started_at ||= mc.raif_model_completion_batch&.started_at || Time.current
 
     if response_envelope.is_a?(Hash) && (response_envelope["status_code"] || 200).to_i.between?(200, 299)
-      update_model_completion(mc, response_envelope["body"])
-      mc.completed!
+      complete_batch_entry!(mc, response_envelope["body"])
     else
       err_message = if error_envelope.is_a?(Hash)
         error_envelope["message"]
@@ -208,9 +172,7 @@ module Raif::Concerns::Llms::OpenAi::BatchInference
         response_envelope.dig("body", "error", "message")
       end
 
-      mc.failure_error = "OpenAI batch entry failed (status: #{response_envelope&.dig("status_code") || "unknown"})"
-      mc.failure_reason = (err_message.presence || "unknown OpenAI batch failure").to_s.truncate(255)
-      mc.failed!
+      fail_batch_entry!(mc, err_message, code: response_envelope&.dig("status_code"))
     end
 
     mc
@@ -280,38 +242,12 @@ private
     end
   end
 
-  # OpenAI batch input is a JSONL file. Each line:
-  #   { custom_id, method: "POST", url: <batch_endpoint_path>, body: <build_request_parameters> }
-  # The body matches what the synchronous endpoint would receive verbatim.
-  def build_batch_jsonl(completions)
-    completions.map do |mc|
-      if mc.batch_custom_id.blank?
-        raise Raif::Errors::InvalidBatchError, "Raif::ModelCompletion ##{mc.id} has blank batch_custom_id"
-      end
-
-      {
-        custom_id: mc.batch_custom_id,
-        method: "POST",
-        url: batch_endpoint_path,
-        body: build_request_parameters(mc)
-      }.to_json
-    end.join("\n")
+  def batch_jsonl_line(mc, request_body)
+    { custom_id: mc.batch_custom_id, method: "POST", url: batch_endpoint_path, body: request_body }
   end
 
-  # Uploads a JSONL string to /v1/files with purpose=batch and returns the
-  # resulting file id.
-  def upload_batch_input_file!(jsonl_string)
-    file_part = Faraday::Multipart::FilePart.new(
-      StringIO.new(jsonl_string),
-      "application/jsonl",
-      "batch.jsonl"
-    )
-
-    response = batch_files_upload_connection.post("files") do |req|
-      req.body = { purpose: "batch", file: file_part }
-    end
-
-    response.body.fetch("id")
+  def batch_provider_label
+    "OpenAI"
   end
 
   # OpenAI batch.status -> Raif::ModelCompletionBatch::STATUSES.
@@ -330,42 +266,6 @@ private
           "status that Raif doesn't yet recognize."
       )
       "in_progress"
-    end
-  end
-
-  def apply_batch_jsonl(batch, file_id, completions_by_id)
-    response = with_batch_transient_retry(:fetch_results_file, batch_id: batch.id) do
-      batch_files_download_connection.get("files/#{file_id}/content")
-    end
-    body = response.body.to_s
-
-    body.each_line do |line|
-      line = line.strip
-      next if line.blank?
-
-      begin
-        raw = JSON.parse(line)
-      rescue JSON::ParserError => e
-        # One bad line shouldn't poison the rest of the batch. Skip it; any
-        # child completion that never gets matched falls through to the
-        # missing-entry sweep in fetch_batch_results! and is force-failed there.
-        Raif.logger.error(
-          "OpenAI batch ##{batch.id} results: skipping malformed JSONL line " \
-            "(#{e.class}: #{e.message}): #{line.inspect}"
-        )
-        next
-      end
-
-      custom_id = raw["custom_id"]
-      mc = completions_by_id[custom_id]
-      if mc.nil?
-        Raif.logger.warn(
-          "OpenAI batch results: custom_id #{custom_id.inspect} did not match any child completion in batch ##{batch.id}"
-        )
-        next
-      end
-
-      apply_batch_result(mc, raw)
     end
   end
 end

@@ -2,16 +2,16 @@
 http_interactions:
 - request:
     method: post
-    uri: https://api.mistral.ai/v1/responses
+    uri: https://api.mistral.ai/v1/conversations
     body:
       encoding: UTF-8
-      string: '{"model":"mistral-large-4-0","input":[{"role":"user","content":[{"type":"input_text","text":"Write
-        a 500 word essay about the ocean."}]}],"store":false,"temperature":0.7,"max_output_tokens":20,"reasoning":{"effort":"low"}}'
+      string: '{"model":"mistral-large-4-0","inputs":[{"role":"user","content":[{"type":"text","text":"Write
+        a 500 word essay about the ocean."}]}],"store":false,"completion_args":{"temperature":0.7,"max_tokens":20,"reasoning_effort":"low"}}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.15.1
+      - Faraday v2.16.0
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -24,7 +24,7 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Tue, 08 Dec 2026 23:28:22 GMT
+      - Fri, 18 Dec 2026 21:08:12 GMT
       Content-Type:
       - application/json
       Transfer-Encoding:
@@ -32,29 +32,23 @@ http_interactions:
       Connection:
       - keep-alive
       Mistral-Correlation-Id:
-      - "<MISTRAL_CORRELATION_ID>"
+      - "<KONG_REQUEST_ID>"
       X-Kong-Request-Id:
       - "<KONG_REQUEST_ID>"
       X-Ratelimit-Limit-Tokens-Minute:
       - '15000000'
       X-Ratelimit-Remaining-Tokens-Minute:
-      - '14999541'
-      X-Ratelimit-Tokens-Query-Cost:
-      - '45'
-      X-Ratelimit-Limit-Req-Minute:
-      - '1000'
-      X-Ratelimit-Remaining-Req-Minute:
-      - '998'
+      - '14999955'
       X-Envoy-Upstream-Service-Time:
-      - '2813'
+      - '470'
       Server:
       - cloudflare
       Access-Control-Allow-Origin:
       - "*"
       X-Kong-Upstream-Latency:
-      - '2816'
+      - '477'
       X-Kong-Proxy-Latency:
-      - '19'
+      - '10'
       X-Content-Type-Options:
       - nosniff
       Cf-Cache-Status:
@@ -62,12 +56,13 @@ http_interactions:
       Strict-Transport-Security:
       - max-age=15552000; includeSubDomains; preload
       Cf-Ray:
-      - a66f8bb9af4f55b4-CVG
+      - a6c124372e1d5c14-CVG
       Alt-Svc:
       - h3=":443"; ma=86400
     body:
       encoding: ASCII-8BIT
-      string: '{"id":"resp_abc123","access_programs":null,"created_at":1796772499.0,"error":null,"incomplete_details":{"reason":"max_output_tokens"},"instructions":null,"metadata":{},"model":"mistral-large-4-0","object":"response","output":[{"id":"rs_6bc12a68ecab44079e1c8cfaa22c22da","summary":[],"type":"reasoning","content":[{"text":"The
-        user wants a 500-word essay about the ocean. I need to write something engaging,","type":"reasoning_text"}],"encrypted_content":null,"status":"incomplete"}],"parallel_tool_calls":true,"temperature":0.7,"tool_choice":"auto","tools":[],"top_p":null,"background":false,"completed_at":null,"conversation":null,"max_output_tokens":20,"max_tool_calls":null,"moderation":null,"previous_response_id":null,"prompt":null,"prompt_cache_diagnostics":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"reasoning":{"context":null,"effort":"low","generate_summary":null,"mode":null,"summary":null},"safety_identifier":null,"service_tier":null,"status":"incomplete","text":{"format":{"type":"text"},"verbosity":null},"tool_usage":null,"top_logprobs":null,"truncation":"disabled","usage":{"input_tokens":25,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":20,"output_tokens_details":{"reasoning_tokens":19},"total_tokens":45},"user":null,"store":false}'
-  recorded_at: Tue, 08 Dec 2026 23:28:22 GMT
+      string: '{"object":"conversation.response","conversation_id":"conv_abc123","outputs":[{"object":"entry","type":"message.output","created_at":"2026-12-18T21:08:12.486362Z","completed_at":"2026-12-18T21:08:12.558226Z","model":"mistral-large-4-0","id":"msg_abc123","role":"assistant","content":[{"type":"thinking","thinking":[{"type":"text","text":"The
+        user wants a 500-word essay about the ocean. This is a straightforward creative
+        writing request"}],"closed":true}]}],"usage":{"prompt_tokens":25,"completion_tokens":20,"total_tokens":45},"guardrails":null}'
+  recorded_at: Fri, 18 Dec 2026 21:08:12 GMT
 recorded_with: VCR 6.4.1

@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-# Mistral's own API, through its OpenAI-format Responses endpoint (Raif::Llms::Mistral).
-# Mistral's batch API does not accept /v1/responses, so no model declares batch_inference.
+# Mistral's own API, through its Conversations endpoint (Raif::Llms::Mistral).
 provider :mistral do |p|
   p.references(
     models_doc: "https://docs.mistral.ai/models",
@@ -24,11 +23,12 @@ provider :mistral do |p|
       temperature: true,
       structured_outputs: true,
       native_tool_use: true,
+      forced_tool_choice: false,
       streaming: true,
-      batch_inference: false,
+      batch_inference: true,
       images: true,
       pdfs: true,
-      provider_managed_tools: [],
+      provider_managed_tools: %i[web_search],
       # Per https://docs.mistral.ai/models/mistral-large-4-0, checked 2026-12-08.
       reasoning_effort_levels: %i[low medium high]
     },
@@ -47,11 +47,12 @@ provider :mistral do |p|
       temperature: true,
       structured_outputs: true,
       native_tool_use: true,
+      forced_tool_choice: false,
       streaming: true,
-      batch_inference: false,
+      batch_inference: true,
       images: true,
       pdfs: true,
-      provider_managed_tools: [],
+      provider_managed_tools: %i[web_search],
       # Per https://docs.mistral.ai/models/mistral-small-4-0-26-03, checked 2026-12-08.
       reasoning_effort_levels: %i[none high]
     },
@@ -70,8 +71,9 @@ provider :mistral do |p|
       temperature: true,
       structured_outputs: true,
       native_tool_use: true,
+      forced_tool_choice: false,
       streaming: true,
-      batch_inference: false,
+      batch_inference: true,
       images: true,
       pdfs: true,
       provider_managed_tools: []
@@ -91,8 +93,12 @@ provider :mistral do |p|
       temperature: true,
       structured_outputs: true,
       native_tool_use: true,
+      forced_tool_choice: false,
       streaming: true,
-      batch_inference: false,
+      # No batch record in model_smoke_results: the batch job completes every entry,
+      # but on Conversations this model answers the smoke probe's exact-text prompt with
+      # "Understood.", which the probe counts as a failure, as it does for sync calls.
+      batch_inference: true,
       images: true,
       pdfs: true,
       provider_managed_tools: []

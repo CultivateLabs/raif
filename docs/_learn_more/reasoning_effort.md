@@ -33,7 +33,7 @@ The native Mistral models declare levels from Mistral's model pages, checked 202
 | `mistral_large_4` | `:low`, `:medium`, `:high` | high |
 | `mistral_small_4` | `:none`, `:high` | not stated |
 
-Raif sends the level as `reasoning.effort`.
+Raif sends the level as `completion_args.reasoning_effort`.
 
 Other models, including the OpenRouter Gemini and Mistral keys, declare no levels and accept none. `Raif::Llm#reasoning_effort_levels` and `#accepts_reasoning_effort?(level)` tell you what a model accepts.
 

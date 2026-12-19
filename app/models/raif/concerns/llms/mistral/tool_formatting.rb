@@ -1,0 +1,47 @@
+# frozen_string_literal: true
+
+module Raif::Concerns::Llms::Mistral::ToolFormatting
+  extend ActiveSupport::Concern
+
+  def build_tools_parameter(model_completion)
+    model_completion.available_model_tools_map.map do |_tool_name, tool|
+      if tool.provider_managed?
+        format_provider_managed_tool(tool)
+      else
+        schema = tool.tool_arguments_schema_for_source(model_completion.source)
+        validate_json_schema!(schema)
+
+        {
+          type: "function",
+          function: {
+            name: tool.tool_name,
+            description: tool.tool_description,
+            parameters: schema
+          }
+        }
+      end
+    end
+  end
+
+  def format_provider_managed_tool(tool)
+    validate_provider_managed_tool_support!(tool)
+
+    case tool.name
+    when "Raif::ModelTools::ProviderManaged::WebSearch"
+      { type: "web_search" }
+    else
+      raise Raif::Errors::UnsupportedFeatureError,
+        "Invalid provider-managed tool: #{tool.name} for #{key}"
+    end
+  end
+
+  def build_forced_tool_choice(_tool_name)
+    validate_tool_choice_support!(:forced)
+  end
+
+  def build_required_tool_choice
+    validate_tool_choice_support!(:required)
+
+    "required"
+  end
+end

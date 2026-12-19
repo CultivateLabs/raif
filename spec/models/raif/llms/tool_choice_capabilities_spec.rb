@@ -2,11 +2,13 @@
 
 require "rails_helper"
 
+# Raif::Llms::Mistral is not listed: Mistral's Conversations API cannot force a specific
+# tool for any model, so its adapter reports no forced tool choice (mistral_spec.rb).
 RSpec.describe "Adapter tool choice capabilities" do
   [
     Raif::Llms::Anthropic, Raif::Llms::Bedrock, Raif::Llms::BedrockMantle,
     Raif::Llms::OpenAiCompletions, Raif::Llms::OpenAiResponses,
-    Raif::Llms::OpenRouter, Raif::Llms::XAi, Raif::Llms::Google, Raif::Llms::Mistral
+    Raif::Llms::OpenRouter, Raif::Llms::XAi, Raif::Llms::Google
   ].each do |adapter|
     context adapter.name do
       let(:llm){ adapter.new(key: :custom, api_name: "custom-model") }

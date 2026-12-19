@@ -172,22 +172,7 @@ module Raif::Concerns::Llms::Anthropic::BatchInference
       apply_batch_result(mc, raw)
     end
 
-    # Anything that was never reported in the results stream (rare; possible if
-    # the batch expired mid-flight or was canceled) is force-failed so the
-    # workflow can advance.
-    completions_by_id.each_value do |mc|
-      mc.reload
-      next if mc.completed? || mc.failed?
-
-      mc.started_at ||= batch.started_at
-      mc.failure_error = "Anthropic batch entry missing"
-      mc.failure_reason = "Result not present in results stream (batch ##{batch.id})"
-      mc.failed!
-    end
-
-    preload_inference_cost_events(completions_by_id.values)
-    batch.recalculate_costs!
-    batch
+    finish_batch_results!(batch, completions_by_id.values)
   end
 
   # Applies one per-entry batch result to a Raif::ModelCompletion. The success
@@ -205,18 +190,10 @@ module Raif::Concerns::Llms::Anthropic::BatchInference
 
     case result["type"]
     when "succeeded"
-      begin
-        update_model_completion(mc, result["message"])
-        mc.completed!
-      rescue Raif::Errors::InvalidJsonResponseError, Raif::Errors::TruncatedResponseError => e
-        mc.record_failure!(e)
-      end
+      complete_batch_entry!(mc, result["message"])
     else
-      type = result["type"].to_s
       error = result["error"] || {}
-      mc.failure_error = "Anthropic batch entry #{type.presence || "failed"}"
-      mc.failure_reason = (error["message"].presence || type.presence || "unknown failure").to_s.truncate(255)
-      mc.failed!
+      fail_batch_entry!(mc, error["message"], code: result["type"])
     end
 
     mc

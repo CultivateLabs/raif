@@ -90,6 +90,13 @@ module Raif
       false
     end
 
+    # True on adapters whose API refuses tool_choice "required" when a provider-managed
+    # tool is in the request. Such a request sends no tool_choice instead, and only an
+    # agent checks that the reply calls a tool.
+    def self.rejects_required_tool_choice_with_provider_managed_tools?
+      false
+    end
+
     def reasoning_effort_levels
       @reasoning_effort_levels ||= Array(capabilities&.dig(:reasoning_effort_levels)).map { |level| level.to_s.downcase.to_sym }
     end
@@ -479,6 +486,14 @@ module Raif
       provider_settings.fetch(:supports_strict_structured_outputs, false)
     end
 
+    def log_required_tool_choice_fallback(model_completion)
+      Raif.logger.warn(
+        "#{self.class.name.demodulize} cannot faithfully enforce tool_choice: :required when provider-managed tools are present. " \
+          "Sending no tool_choice for #{model_completion.model_api_name} " \
+          "(tools: #{model_completion.available_model_tools_map.keys.join(", ")})"
+      )
+    end
+
     def validate_tool_choice_support!(choice)
       supported = choice == :required ? supports_required_tool_choice? : supports_forced_tool_choice?
       return if supported
@@ -490,7 +505,13 @@ module Raif
     # the given tool set. Override in subclasses when a provider can only
     # enforce required tool use for some tool types.
     def supports_faithful_required_tool_choice?(available_model_tools)
-      supports_required_tool_choice? && available_model_tools.present?
+      return false unless supports_required_tool_choice? && available_model_tools.present?
+      return true unless self.class.rejects_required_tool_choice_with_provider_managed_tools?
+
+      Array(available_model_tools).none? do |tool|
+        tool_class = tool.is_a?(String) ? tool.constantize : tool
+        tool_class.provider_managed?
+      end
     end
 
     # Whether this model can handle being asked to make multiple tool calls in a

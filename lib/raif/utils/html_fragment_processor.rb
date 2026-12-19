@@ -166,5 +166,16 @@ class Raif::Utils::HtmlFragmentProcessor
         url
       end
     end
+
+    # A source URL as raif stores and compares it: tracking parameters stripped,
+    # and nil unless it is http(s).
+    def normalize_source_url(url)
+      return if url.blank?
+
+      url = strip_tracking_parameters(url)
+      return unless url.match?(%r{\Ahttps?://}i)
+
+      url
+    end
   end
 end

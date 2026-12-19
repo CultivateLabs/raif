@@ -2,18 +2,18 @@
 http_interactions:
 - request:
     method: post
-    uri: https://api.mistral.ai/v1/responses
+    uri: https://api.mistral.ai/v1/conversations
     body:
       encoding: UTF-8
-      string: '{"model":"mistral-large-4-0","input":[{"role":"user","content":[{"type":"input_text","text":"What''s
-        on the homepage of https://www.wsj.com today?"}]}],"store":false,"temperature":0.7,"tools":[{"type":"function","name":"fetch_url","description":"Fetch
+      string: '{"model":"mistral-large-4-0","inputs":[{"role":"user","content":[{"type":"text","text":"What''s
+        on the homepage of https://www.wsj.com today?"}]}],"store":false,"tools":[{"type":"function","function":{"name":"fetch_url","description":"Fetch
         a URL and return the page content as markdown","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The
-        URL to fetch content from"}},"required":["url"]}}]}'
+        URL to fetch content from"}},"required":["url"]}}}],"completion_args":{"temperature":0.7}}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.15.1
+      - Faraday v2.16.0
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -26,7 +26,7 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Tue, 08 Dec 2026 23:28:19 GMT
+      - Fri, 18 Dec 2026 21:08:19 GMT
       Content-Type:
       - application/json
       Transfer-Encoding:
@@ -34,29 +34,23 @@ http_interactions:
       Connection:
       - keep-alive
       Mistral-Correlation-Id:
-      - "<MISTRAL_CORRELATION_ID>"
+      - "<KONG_REQUEST_ID>"
       X-Kong-Request-Id:
       - "<KONG_REQUEST_ID>"
       X-Ratelimit-Limit-Tokens-Minute:
       - '15000000'
       X-Ratelimit-Remaining-Tokens-Minute:
-      - '14999574'
-      X-Ratelimit-Tokens-Query-Cost:
-      - '175'
-      X-Ratelimit-Limit-Req-Minute:
-      - '1000'
-      X-Ratelimit-Remaining-Req-Minute:
-      - '999'
+      - '14999062'
       X-Envoy-Upstream-Service-Time:
-      - '1831'
+      - '913'
       Server:
       - cloudflare
       Access-Control-Allow-Origin:
       - "*"
       X-Kong-Upstream-Latency:
-      - '1832'
+      - '918'
       X-Kong-Proxy-Latency:
-      - '18'
+      - '14'
       X-Content-Type-Options:
       - nosniff
       Cf-Cache-Status:
@@ -64,17 +58,15 @@ http_interactions:
       Strict-Transport-Security:
       - max-age=15552000; includeSubDomains; preload
       Cf-Ray:
-      - a66f8bac8ef2fc79-CVG
+      - a6c1245ef8c8f6e4-CVG
       Alt-Svc:
       - h3=":443"; ma=86400
     body:
       encoding: ASCII-8BIT
-      string: '{"id":"resp_abc123","access_programs":null,"created_at":1796772497.0,"error":null,"incomplete_details":null,"instructions":null,"metadata":{},"model":"mistral-large-4-0","object":"response","output":[{"id":"rs_40a4328cd2144ec99ed77951ee845eee","summary":[],"type":"reasoning","content":[{"text":"The
-        user wants to know what''s on the homepage of wsj.com today. I should fetch
-        the URL and report back. WSJ may have a paywall, but the homepage often has
-        headlines visible. Let me fetch it.","type":"reasoning_text"}],"encrypted_content":null,"status":"completed"},{"arguments":"{\"url\":
-        \"https://www.wsj.com\"}","call_id":"FQUVyx8B1","name":"fetch_url","type":"function_call","id":"fc_abc123","status":"completed"}],"parallel_tool_calls":true,"temperature":0.7,"tool_choice":"auto","tools":[{"name":"fetch_url","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The
-        URL to fetch content from"}},"required":["url"]},"strict":null,"type":"function","allowed_callers":null,"defer_loading":null,"description":"Fetch
-        a URL and return the page content as markdown","output_schema":null}],"top_p":null,"background":false,"completed_at":1796772499.0,"conversation":null,"max_output_tokens":null,"max_tool_calls":null,"moderation":null,"previous_response_id":null,"prompt":null,"prompt_cache_diagnostics":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"reasoning":{"context":null,"effort":null,"generate_summary":null,"mode":null,"summary":null},"safety_identifier":null,"service_tier":null,"status":"completed","text":{"format":{"type":"text"},"verbosity":null},"tool_usage":null,"top_logprobs":null,"truncation":"disabled","usage":{"input_tokens":110,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":65,"output_tokens_details":{"reasoning_tokens":47},"total_tokens":175},"user":null,"store":false}'
-  recorded_at: Tue, 08 Dec 2026 23:28:19 GMT
+      string: '{"object":"conversation.response","conversation_id":"conv_abc123","outputs":[{"object":"entry","type":"message.output","created_at":"2026-12-18T21:08:18.917302Z","completed_at":"2026-12-18T21:08:19.291552Z","model":"mistral-large-4-0","id":"msg_abc123","role":"assistant","content":[{"type":"thinking","thinking":[{"type":"text","text":"The
+        user wants to know what''s on the homepage of the Wall Street Journal (wsj.com)
+        today. I should fetch the URL to see the current content. Let me use the fetch_url
+        function to get the homepage content."}],"closed":true}]},{"object":"entry","type":"function.call","created_at":"2026-12-18T21:08:19.334062Z","completed_at":null,"model":"mistral-large-4-0","id":"fc_abc123","tool_call_id":"tc_abc123","name":"fetch_url","arguments":"{\"url\":
+        \"https://www.wsj.com\"}","confirmation_status":null}],"usage":{"prompt_tokens":99,"completion_tokens":64,"total_tokens":163},"guardrails":null}'
+  recorded_at: Fri, 18 Dec 2026 21:08:19 GMT
 recorded_with: VCR 6.4.1

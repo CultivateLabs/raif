@@ -178,7 +178,7 @@ The xAI models Raif ships are defined in [`x_ai.rb`](https://github.com/Cultivat
 
 ## Mistral
 
-The Mistral adapter calls Mistral's own API through its OpenAI-format [Responses API](https://docs.mistral.ai/studio/conversations/responses){:target="_blank"}. Setting `MISTRAL_API_KEY` enables it. If Mistral is your only provider, also set `default_llm_model_key` (or `RAIF_DEFAULT_LLM_MODEL_KEY`) to a Mistral key, as in the example.
+The Mistral adapter calls Mistral's own API through its [Conversations API](https://docs.mistral.ai/api/endpoint/beta/conversations){:target="_blank"} (`POST /v1/conversations`). Mistral lists that API as beta. Setting `MISTRAL_API_KEY` enables it. If Mistral is your only provider, also set `default_llm_model_key` (or `RAIF_DEFAULT_LLM_MODEL_KEY`) to a Mistral key, as in the example.
 
 ```ruby
 Raif.configure do |config|
@@ -188,9 +188,17 @@ Raif.configure do |config|
 end
 ```
 
-The adapter supports streaming, developer-managed tools (including forced and required `tool_choice`), JSON responses with a schema, image inputs, PDF inputs given as file content, and [reasoning effort](../learn_more/reasoning_effort). It does not support [batch inference](../learn_more/task_batching), [provider-managed tools](../key_raif_concepts/model_tools#provider-managed-tools), or files given by URL. A file given by URL raises `Raif::Errors::UnsupportedFeatureError`.
+The adapter supports streaming, developer-managed tools, JSON responses with a schema, image inputs, PDF inputs given as file content, [reasoning effort](../learn_more/reasoning_effort), [batch inference](../learn_more/task_batching) at half price, and [web search](../key_raif_concepts/model_tools#provider-managed-tools) on `mistral_large_4` and `mistral_small_4`; Mistral rejects web search for the Ministral models. Files given by URL raise `Raif::Errors::UnsupportedFeatureError`.
 
-Every request sends `store: false`, so Mistral is never asked to keep a response. The endpoint keeps no state, so Raif sends the conversation's messages with each request, within the [history limit](../key_raif_concepts/conversations#limiting-conversation-history) you set.
+Mistral's API differs from the other providers in ways that change what Raif records:
+
+- **Tool choice.** Mistral accepts only `auto`, `none` and `required`, so its models declare no forced tool choice and `supports_forced_tool_choice?` is false. An agent that names a tool through `required_tool_for_iteration` sends `required` and checks that the reply calls that tool. A specific tool class as `tool_choice`, whether passed to `chat` or returned from an agent's own `tool_choice_for_iteration`, raises `Raif::Errors::UnsupportedFeatureError`. Mistral rejects `required` alongside web search, so Raif then leaves `tool_choice` out and logs a warning. An agent still checks the reply for a tool call; a direct `chat` call does not, so check the completion's tool calls yourself. Mistral has no setting for parallel tool calls.
+- **Truncation.** Mistral reports no finish reason. Raif records a response as `length` (truncated) when its completion tokens reach `max_completion_tokens`, and as `completed` otherwise.
+- **Web search tokens.** Mistral bills the search results it reads into the model (`connector_tokens`) as input tokens, so Raif adds them to `prompt_tokens`. Mistral also charges a fee per search call, which Raif does not record in `total_cost`.
+- **Citations.** Mistral returns search results but no citations of its own. `citations` lists the search results the answer links to, as a markdown link or a bare URL, in the order it links them. An answer that contains no search-result URL has no citations; a JSON answer has one only when a value holds such a URL. `web_search_source_urls` lists every page a search returned, cited or not.
+- **Timeouts.** A request that searches can return nothing for longer than Net::HTTP's 60-second read timeout. Raise `request_read_timeout` before using web search without streaming.
+
+Every request sends `store: false`, so Mistral is never asked to keep the conversation. Raif sends the conversation's messages with each request, within the [history limit](../key_raif_concepts/conversations#limiting-conversation-history) you set.
 
 `mistral_base_url` defaults to `https://api.mistral.ai/v1`.
 
