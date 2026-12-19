@@ -95,6 +95,9 @@ provider :mistral do |p|
       native_tool_use: true,
       forced_tool_choice: false,
       streaming: true,
+      # No batch record in model_smoke_results: the batch job completes every entry,
+      # but on Conversations this model answers the smoke probe's exact-text prompt with
+      # "Understood.", which the probe counts as a failure, as it does for sync calls.
       batch_inference: true,
       images: true,
       pdfs: true,

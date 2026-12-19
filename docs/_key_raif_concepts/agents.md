@@ -62,6 +62,8 @@ You can force the model to call a tool on a given iteration by overriding `tool_
 - Return `:required` to require that the model call *some* tool (any one of the agent's `available_model_tools`).
 - Return `nil` (the default) to leave tool use up to the model.
 
+To require a specific tool on any model, name it in `required_tool_for_iteration`. On a model that cannot force one tool (`supports_forced_tool_choice?` is false, as for Mistral and some Anthropic models), the agent sends `required` instead and checks that the reply calls the named tool. A tool class returned from `tool_choice_for_iteration` is sent as is, and raises `Raif::Errors::UnsupportedFeatureError` on such a model.
+
 ```ruby
 class Raif::Agents::ResearchAgent < Raif::Agent
   def tool_choice_for_iteration
