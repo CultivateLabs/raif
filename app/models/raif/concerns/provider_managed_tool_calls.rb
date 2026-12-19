@@ -3,6 +3,11 @@
 module Raif::Concerns::ProviderManagedToolCalls
   extend ActiveSupport::Concern
 
+  # Marks a call whose sources are the full result list of that one search, so the
+  # completion-wide citations are not merged into it. Mistral's citations are drawn from
+  # those lists, and merging them would list a page under searches that did not return it.
+  SOURCES_COMPLETE_KEY = "sources_complete"
+
   # Provider-managed tool data is not normalized by the provider SDKs the same
   # way developer-managed tool calls are. This method smooths those differences
   # into one admin-friendly structure for the model completion page.
@@ -15,6 +20,7 @@ module Raif::Concerns::ProviderManagedToolCalls
     tool_calls += inferred_provider_managed_tool_calls if tool_calls.none? { |call| call["tool_name"] == "web_search" }
 
     tool_calls.map do |tool_call|
+      next tool_call.except(SOURCES_COMPLETE_KEY) if tool_call[SOURCES_COMPLETE_KEY]
       next tool_call unless tool_call["tool_name"] == "web_search"
 
       # Search sources can come from explicit provider result blocks
@@ -159,7 +165,8 @@ private
       "arguments" => arguments.presence,
       "sources" => tool_name == "web_search" ? Raif::Concerns::Llms::Mistral::ResponseParsing.search_results(block) : [],
       "raw_result" => block["info"].presence,
-      "inferred" => false
+      "inferred" => false,
+      SOURCES_COMPLETE_KEY => true
     }
   end
 

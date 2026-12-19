@@ -546,6 +546,17 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
       ])
     end
 
+    it "lists under each search only the pages that search returned, whatever the answer cites" do
+      update(body("See [analysis](https://example.org/analysis/).", first_search, second_search))
+
+      sources = model_completion.provider_managed_tool_calls.map { |call| call["sources"].map { |source| source["url"] } }
+      expect(sources).to eq([
+        %w[https://www.ecb.europa.eu/press/pr.html https://example.com/news],
+        %w[https://example.com/news https://example.org/analysis/]
+      ])
+      expect(model_completion.provider_managed_tool_calls).to all(satisfy { |call| !call.key?("sources_complete") })
+    end
+
     it "reads search results whose info arrived as a JSON string, as streamed entries carry it" do
       entry = first_search.merge("info" => JSON.generate(first_search["info"]))
 
