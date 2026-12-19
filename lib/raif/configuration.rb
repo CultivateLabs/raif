@@ -345,7 +345,9 @@ module Raif
       @streaming_unsupported_model_keys = Raif.default_streaming_unsupported_model_keys.dup
       @streaming_update_chunk_size_threshold = 25
       # Minimum seconds between mid-stream database writes of the ModelCompletion.
-      # Terminal events, stream end, and errors always persist the final state.
+      # Mid-stream saves also require the response to have grown by at least 50%
+      # since the last save; terminal events, stream end, and errors always
+      # persist the final state.
       @streaming_update_save_interval = 1.0
       @task_creator_optional = true
       # How long Raif::Task rows are retained before Raif::ArchiveTasksJob

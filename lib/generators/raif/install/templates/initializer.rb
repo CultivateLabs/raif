@@ -201,8 +201,9 @@ Raif.configure do |config|
   # config.streaming_update_chunk_size_threshold = 25
 
   # Minimum seconds between mid-stream database writes of the ModelCompletion.
-  # Terminal events, stream end, and errors always persist the final state.
-  # Defaults to 1.0.
+  # Mid-stream saves also require the response to have grown by at least 50%
+  # since the last save; terminal events, stream end, and errors always persist
+  # the final state. Defaults to 1.0.
   # config.streaming_update_save_interval = 1.0
 
   # Raif model keys whose streaming path is unreliable. When a caller passes

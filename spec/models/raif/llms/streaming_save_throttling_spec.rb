@@ -98,7 +98,7 @@ RSpec.describe "Streaming model completion save throttling" do
       expect(model_completion).to be_completed
     end
 
-    it "bounds saves by elapsed time rather than event count" do
+    it "bounds saves by elapsed time and response growth rather than event count" do
       chunks_for = ->(count){ Array.new(count) { |i| format("%010d", i) } }
 
       writes_for_many_events = run_interval_stream(10, chunks: chunks_for.call(1_000), step: 0.1)
@@ -109,6 +109,40 @@ RSpec.describe "Streaming model completion save throttling" do
       expect(writes_for_many_events).to be < 40
       expect(writes_for_long_interval).to be < writes_for_many_events
       expect(writes_for_long_interval).to be < 10
+    end
+
+    it "keeps saves bounded when the time interval has elapsed on every event" do
+      chunks = Array.new(1_000) { |i| format("%010d", i) }
+      stream_clock[0] = 0.0
+      allow(Raif.config).to receive(:streaming_update_save_interval).and_return(1)
+      stub_open_router_stream(
+        open_router_events(chunks),
+        advance: -> { stream_clock[0] += 10.0 }
+      )
+
+      writes = count_model_completion_writes do
+        llm.chat(messages: [{ role: "user", content: "Hello" }]) { |_mc, _delta, _event| nil }
+      end
+
+      expect(writes).to be < 30
+      expect(writes).to be < 1_000 / 20
+    end
+
+    it "requires proportional growth since the last save alongside the time interval" do
+      state = Raif::Llm::StreamingSaveState.new
+      stream_clock[0] = 100.0
+      allow(Raif.config).to receive(:streaming_update_save_interval).and_return(1)
+
+      state.pending!
+      expect(state.save_due?(1_000)).to be(true)
+      state.saved!(1_000)
+
+      stream_clock[0] = 100.5
+      expect(state.save_due?(5_000)).to be(false)
+
+      stream_clock[0] = 101.0
+      expect(state.save_due?(1_499)).to be(false)
+      expect(state.save_due?(1_500)).to be(true)
     end
 
     it "persists the final open_router streaming state on a blank/[DONE] event even below the chunk threshold" do

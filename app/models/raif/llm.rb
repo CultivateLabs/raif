@@ -699,15 +699,28 @@ module Raif
     end
 
     # Applies the latest streamed response to the in-memory ModelCompletion.
-    # Providers write immediately when persist is true; mid-stream updates are
-    # throttled to at most one write per streaming_update_save_interval, while
-    # terminal events always persist the complete response.
+    # Providers write immediately when persist is true; mid-stream saves are
+    # throttled by both streaming_update_save_interval and a proportional-growth
+    # floor, while terminal events always persist the complete response.
     def persist_streaming_completion(model_completion, response_json, save_state, terminal: false)
       return unless save_state.pending?
 
-      persist = terminal || save_state.save_due?
-      update_model_completion(model_completion, response_json, persist: persist)
-      save_state.saved! if persist
+      # Apply in memory first so the growth check and the streaming block see the
+      # latest response. Only write when the time floor and growth floor both pass.
+      update_model_completion(model_completion, response_json, persist: false)
+      response_size = streaming_response_size(model_completion)
+      return unless terminal || save_state.save_due?(response_size)
+
+      update_model_completion(model_completion, response_json, persist: true)
+      save_state.saved!(response_size)
+    end
+
+    def streaming_response_size(model_completion)
+      raw_response = model_completion.raw_response
+      size = raw_response.present? ? raw_response.bytesize : 0
+      tool_calls = model_completion.response_tool_calls
+      size += tool_calls.to_json.bytesize if tool_calls.present?
+      size
     end
 
     def persist_streaming_completion_safely(model_completion, response_json, save_state)
@@ -749,9 +762,15 @@ module Raif
     end
 
     class StreamingSaveState
+      # Mid-stream writes happen only after the response has grown by at least
+      # 50% since the last save as well as the time floor, so each rewrite of the
+      # full response is larger than the last and total bytes stay near linear.
+      RESPONSE_GROWTH_FACTOR = 1.5
+
       def initialize
         @pending = false
         @last_saved_at = nil
+        @last_saved_size = nil
       end
 
       def pending!
@@ -762,7 +781,22 @@ module Raif
         @pending
       end
 
-      def save_due?
+      def save_due?(response_size)
+        return false unless time_due?
+        return true if @last_saved_size.nil?
+
+        response_size >= (@last_saved_size * RESPONSE_GROWTH_FACTOR)
+      end
+
+      def saved!(response_size)
+        @pending = false
+        @last_saved_at = clock
+        @last_saved_size = response_size
+      end
+
+    private
+
+      def time_due?
         return true if @last_saved_at.nil?
 
         interval = Raif.config.streaming_update_save_interval
@@ -770,13 +804,6 @@ module Raif
 
         clock - @last_saved_at >= interval
       end
-
-      def saved!
-        @pending = false
-        @last_saved_at = clock
-      end
-
-    private
 
       def clock
         Process.clock_gettime(Process::CLOCK_MONOTONIC)

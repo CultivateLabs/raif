@@ -45,18 +45,30 @@ end
 
 The task's `raw_response` is kept in sync on each streaming update, so you can render it directly from the task record.
 
-## Streaming Chunk Size Configuration
+## Streaming Chunk Size and Database Write Configuration
 
-By default, Raif will update the `Raif::ModelCompletion` and call the block after 25 characters have been accumulated from the streaming response. If you want this to happen more or less frequently, you can change the `streaming_update_chunk_size_threshold` configuration option in your initializer:
+By default, Raif will call the streaming block and update the in-memory `Raif::ModelCompletion` after 25 characters have been accumulated from the streaming response. If you want this to happen more or less frequently, you can change the `streaming_update_chunk_size_threshold` configuration option in your initializer:
 
 ```ruby
 Raif.configure do |config|
-  # Control how often the model completion is updated & the block is called when streaming.
-  # Lower values = more frequent updates but more database writes.
-  # Higher values = less frequent updates but fewer database writes.
+  # Control how often the streaming block is called and the in-memory model completion is updated.
+  # Lower values = more frequent block calls and in-memory updates.
+  # Higher values = less frequent block calls and in-memory updates.
   config.streaming_update_chunk_size_threshold = 50 # default is 25
 end
 ```
+
+Database writes have their own throttling and are not controlled by the chunk threshold alone. Raif persists the `Raif::ModelCompletion` mid-stream only after both the time floor (`streaming_update_save_interval`, default 1.0 second) has elapsed since the last save and the response has grown by at least 50% since the last save. The time floor limits how often a burst writes, while the growth requirement keeps the total bytes written close to linear in the response length instead of rewriting the full response on every interval. Terminal events — blank data/`[DONE]`, a finish reason, stream end, refusals, and errors — always persist the complete final state.
+
+```ruby
+Raif.configure do |config|
+  # Minimum seconds between mid-stream database writes of the ModelCompletion.
+  # Defaults to 1.0.
+  config.streaming_update_save_interval = 1.0
+end
+```
+
+Because mid-stream saves are throttled, a reader that reloads the `Raif::ModelCompletion` from the database mid-stream may see text up to one save interval old, and longer when the response has not yet grown by the required proportion since the last save. Use the `model_completion` passed to your streaming block when you need the latest text without re-querying.
 
 ## Unreliable Streaming Endpoints {#streaming-unsupported-model-keys}
 

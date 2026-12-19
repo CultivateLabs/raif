@@ -306,16 +306,17 @@ The example replaces the entry with your `support/_reply.html.erb` partial and l
 
 The hook receives completed and failed entries, including failures in a separate tool job. A failed tool can trigger the hook twice, so make the update safe to repeat. If the hook raises, Raif reports a warning to `Rails.error` and leaves the saved entry's status unchanged. Streaming updates still replace the entry as the response arrives. Keep work that requires a successful response in `on_entry_finalized`.
 
-## Streaming Chunk Size Configuration
+## Streaming Chunk Size and Database Write Configuration
 
-By default, Raif will update the conversation entry's associated `Raif::ModelCompletion` and call `broadcast_replace_to(conversation)` after 25 characters have been accumulated from the streaming response. If you want this to happen more or less frequently,
-you can change the `streaming_update_chunk_size_threshold` configuration option in your initializer:
+By default, Raif will update the conversation entry's in-memory `Raif::ModelCompletion` and call `broadcast_replace_to(conversation)` after 25 characters have been accumulated from the streaming response. If you want this to happen more or less frequently, you can change the `streaming_update_chunk_size_threshold` configuration option in your initializer:
 
 ```ruby
 Raif.configure do |config|
   config.streaming_update_chunk_size_threshold = 100 # default is 25
 end
 ```
+
+Database writes of the `Raif::ModelCompletion` are throttled separately from the chunk threshold. Mid-stream, Raif saves only after `streaming_update_save_interval` seconds (default 1.0) have elapsed and the response has grown by at least 50% since the last save; terminal events, stream end, and errors always persist the final state. A reader that reloads the completion from the database mid-stream may see text up to one save interval old, and longer until the response has grown by the required proportion. Broadcasts use the in-memory completion so they keep the latest text.
 
 # Limiting Conversation History {#limiting-conversation-history}
 
