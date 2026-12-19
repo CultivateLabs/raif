@@ -132,6 +132,30 @@ protected
     model_completion.record_failure!(e)
   end
 
+  # For an entry the provider rejected or could not run. `code` is the provider's
+  # status, error code or result type, where it gives one.
+  def fail_batch_entry!(model_completion, message, code: nil)
+    reason = message.presence || "unknown failure"
+    reason = "#{reason} (code: #{code})" if code.present?
+    model_completion.record_failure!(Raif::Errors::BatchEntryRejectedError.new(reason))
+  end
+
+  # Fails every completion the results never mentioned (possible when a batch expired
+  # or was canceled mid-flight), so the workflow can advance, then totals the batch's costs.
+  def finish_batch_results!(batch, completions)
+    completions.each do |mc|
+      mc.reload
+      next if mc.completed? || mc.failed?
+
+      mc.started_at ||= batch.started_at
+      mc.record_failure!(Raif::Errors::BatchEntryMissingError.new("Result not present in the batch results (batch ##{batch.id})"))
+    end
+
+    preload_inference_cost_events(completions)
+    batch.recalculate_costs!
+    batch
+  end
+
   # Wraps a single batch-API HTTP call in Raif's standard transient-error
   # retry (Raif.config.llm_request_max_retries on
   # Raif.config.llm_request_retriable_exceptions). Adapters call this around
@@ -149,7 +173,7 @@ protected
   end
 
   # Loads each completion's cost event in one query, for the cost event sync
-  # that runs when each completion's save commits. Adapters call this after the
+  # that runs when each completion's save commits. It runs after the
   # missing-entry sweep: the sweep's reload clears association caches, and under
   # Raif::ModelCompletionBatch#finalize!'s lock the syncs run only after it.
   def preload_inference_cost_events(completions)

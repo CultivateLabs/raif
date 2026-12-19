@@ -501,8 +501,8 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
 
       lose_mc = task_failure.raif_model_completion.reload
       expect(lose_mc.failed?).to be(true)
-      expect(lose_mc.failure_error).to include("code: 400")
-      expect(lose_mc.failure_reason).to include("Sample failure")
+      expect(lose_mc.failure_error).to eq("Raif::Errors::BatchEntryRejectedError")
+      expect(lose_mc.failure_reason).to eq("Sample failure for batch test (code: 400)")
 
       batch.reload
       expect(batch.total_cost.to_f).to be_within(1e-9).of(win_mc.total_cost.to_f)
@@ -552,8 +552,8 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       [task_success, task_failure].each do |t|
         mc = t.raif_model_completion.reload
         expect(mc.failed?).to be(true)
-        expect(mc.failure_error).to include("missing")
-        expect(mc.failure_reason).to include("not present in inlinedResponses")
+        expect(mc.failure_error).to eq("Raif::Errors::BatchEntryMissingError")
+        expect(mc.failure_reason).to include("not present in the batch results")
       end
     end
 
@@ -577,8 +577,8 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
 
       lose_mc = task_failure.raif_model_completion.reload
       expect(lose_mc.failed?).to be(true)
-      expect(lose_mc.failure_error).to include("missing")
-      expect(lose_mc.failure_reason).to include("not present in inlinedResponses")
+      expect(lose_mc.failure_error).to eq("Raif::Errors::BatchEntryMissingError")
+      expect(lose_mc.failure_reason).to include("not present in the batch results")
     end
 
     it "tolerates a flat (un-doubled) inlinedResponses array shape" do

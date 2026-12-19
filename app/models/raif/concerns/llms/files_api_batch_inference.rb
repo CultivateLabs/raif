@@ -10,6 +10,17 @@ module Raif::Concerns::Llms::FilesApiBatchInference
 
   include Raif::Concerns::Llms::SupportsBatchInference
 
+  # The error file holds the entries the provider rejected before running them, in the
+  # output file's envelope.
+  def fetch_batch_results!(batch)
+    completions_by_id = batch.raif_model_completions.index_by(&:batch_custom_id)
+
+    apply_batch_result_file!(batch, batch.output_file_id, completions_by_id) if batch.output_file_id.present?
+    apply_batch_result_file!(batch, batch.error_file_id, completions_by_id) if batch.error_file_id.present?
+
+    finish_batch_results!(batch, completions_by_id.values)
+  end
+
 private
 
   def build_batch_jsonl(completions)

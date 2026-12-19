@@ -196,16 +196,17 @@ RSpec.describe Raif::Llms::Mistral, "batch inference" do
 
       http_error = task_http_error.raif_model_completion.reload
       expect(http_error).to be_failed
-      expect(http_error.failure_error).to eq("Mistral batch entry failed (status: 400)")
-      expect(http_error.failure_reason).to eq("Invalid model input")
+      expect(http_error.failure_error).to eq("Raif::Errors::BatchEntryRejectedError")
+      expect(http_error.failure_reason).to eq("Invalid model input (code: 400)")
 
       rejected = task_rejected.raif_model_completion.reload
       expect(rejected).to be_failed
-      expect(rejected.failure_reason).to eq("Request could not be parsed")
+      expect(rejected.failure_error).to eq("Raif::Errors::BatchEntryRejectedError")
+      expect(rejected.failure_reason).to start_with("Request could not be parsed")
 
       missing = task_missing.raif_model_completion.reload
       expect(missing).to be_failed
-      expect(missing.failure_error).to eq("Mistral batch entry missing")
+      expect(missing.failure_error).to eq("Raif::Errors::BatchEntryMissingError")
 
       expect(Raif.logger).to have_received(:error).with(a_string_matching(/skipping malformed JSONL/))
     end

@@ -408,6 +408,7 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
 
       bad = task_failure.raif_model_completion.reload
       expect(bad.failed?).to be(true)
+      expect(bad.failure_error).to eq("Raif::Errors::BatchEntryRejectedError")
       expect(bad.failure_reason).to include("Sample 400")
     end
 
@@ -421,7 +422,7 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
 
       missing = task_failure.raif_model_completion.reload
       expect(missing.failed?).to be(true)
-      expect(missing.failure_error).to include("missing")
+      expect(missing.failure_error).to eq("Raif::Errors::BatchEntryMissingError")
     end
 
     it "logs and skips an unknown custom_id without raising" do

@@ -201,22 +201,7 @@ module Raif::Concerns::Llms::Google::BatchInference
       apply_batch_result(mc, entry)
     end
 
-    # Anything that was never reported in the inline results (rare; possible
-    # if the batch expired mid-flight or was canceled) is force-failed so the
-    # workflow can advance.
-    completions_by_id.each_value do |mc|
-      mc.reload
-      next if mc.completed? || mc.failed?
-
-      mc.started_at ||= batch.started_at
-      mc.failure_error = "Google batch entry missing"
-      mc.failure_reason = "Result not present in inlinedResponses (batch ##{batch.id})"
-      mc.failed!
-    end
-
-    preload_inference_cost_events(completions_by_id.values)
-    batch.recalculate_costs!
-    batch
+    finish_batch_results!(batch, completions_by_id.values)
   end
 
   # Applies one per-entry batch result to a Raif::ModelCompletion. The success
@@ -241,9 +226,7 @@ module Raif::Concerns::Llms::Google::BatchInference
       err_message = err.is_a?(Hash) ? err["message"] : nil
       err_code = err.is_a?(Hash) ? (err["code"] || err["status"]) : nil
 
-      mc.failure_error = "Google batch entry failed#{err_code ? " (code: #{err_code})" : ""}"
-      mc.failure_reason = (err_message.presence || "unknown Google batch failure").to_s.truncate(255)
-      mc.failed!
+      fail_batch_entry!(mc, err_message, code: err_code)
     end
 
     mc

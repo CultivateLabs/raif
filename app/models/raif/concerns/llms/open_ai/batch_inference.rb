@@ -148,38 +148,6 @@ module Raif::Concerns::Llms::OpenAi::BatchInference
     new_status
   end
 
-  def fetch_batch_results!(batch)
-    completions_by_id = batch.raif_model_completions.index_by(&:batch_custom_id)
-
-    if batch.output_file_id.present?
-      apply_batch_result_file!(batch, batch.output_file_id, completions_by_id)
-    end
-
-    # The error_file_id contains entries that errored before the model produced
-    # a response (validation failures, request shape errors, etc.). These have
-    # the same `{ id, custom_id, response, error }` envelope as the output file.
-    if batch.error_file_id.present?
-      apply_batch_result_file!(batch, batch.error_file_id, completions_by_id)
-    end
-
-    # Anything that was never reported in either file (rare; possible if the
-    # batch expired mid-flight or was canceled) is left as a failed completion
-    # so the workflow can advance.
-    completions_by_id.each_value do |mc|
-      mc.reload
-      next if mc.completed? || mc.failed?
-
-      mc.started_at ||= batch.started_at
-      mc.failure_error = "OpenAI batch entry missing"
-      mc.failure_reason = "Result not present in output_file or error_file (batch ##{batch.id})"
-      mc.failed!
-    end
-
-    preload_inference_cost_events(completions_by_id.values)
-    batch.recalculate_costs!
-    batch
-  end
-
   # Applies one per-entry batch result envelope to a Raif::ModelCompletion.
   # OpenAI's batch envelope is { id, custom_id, response: { status_code,
   # request_id, body }, error }. The success path delegates to the host class's
@@ -204,9 +172,7 @@ module Raif::Concerns::Llms::OpenAi::BatchInference
         response_envelope.dig("body", "error", "message")
       end
 
-      mc.failure_error = "OpenAI batch entry failed (status: #{response_envelope&.dig("status_code") || "unknown"})"
-      mc.failure_reason = (err_message.presence || "unknown OpenAI batch failure").to_s.truncate(255)
-      mc.failed!
+      fail_batch_entry!(mc, err_message, code: response_envelope&.dig("status_code"))
     end
 
     mc

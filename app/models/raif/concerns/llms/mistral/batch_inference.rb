@@ -69,27 +69,6 @@ module Raif::Concerns::Llms::Mistral::BatchInference
     apply_batch_job!(batch, response.body)
   end
 
-  def fetch_batch_results!(batch)
-    completions_by_id = batch.raif_model_completions.index_by(&:batch_custom_id)
-
-    apply_batch_result_file!(batch, batch.output_file_id, completions_by_id) if batch.output_file_id.present?
-    apply_batch_result_file!(batch, batch.error_file_id, completions_by_id) if batch.error_file_id.present?
-
-    completions_by_id.each_value do |mc|
-      mc.reload
-      next if mc.completed? || mc.failed?
-
-      mc.started_at ||= batch.started_at
-      mc.failure_error = "Mistral batch entry missing"
-      mc.failure_reason = "Result not present in output_file or error_file (batch ##{batch.id})"
-      mc.failed!
-    end
-
-    preload_inference_cost_events(completions_by_id.values)
-    batch.recalculate_costs!
-    batch
-  end
-
   def apply_batch_result(mc, raw_result)
     response_envelope = raw_result["response"]
     error_envelope = raw_result["error"]
@@ -107,9 +86,7 @@ module Raif::Concerns::Llms::Mistral::BatchInference
         response_envelope.dig("body", "message") || response_envelope.dig("body", "detail").to_s.presence
       end
 
-      mc.failure_error = "Mistral batch entry failed (status: #{response_envelope&.dig("status_code") || "unknown"})"
-      mc.failure_reason = (err_message.presence || "unknown Mistral batch failure").to_s.truncate(255)
-      mc.failed!
+      fail_batch_entry!(mc, err_message, code: response_envelope&.dig("status_code"))
     end
 
     mc

@@ -167,19 +167,7 @@ module Raif::Concerns::Llms::XAi::BatchInference
       break if pagination_token.nil?
     end
 
-    completions_by_id.each_value do |mc|
-      mc.reload
-      next if mc.completed? || mc.failed?
-
-      mc.started_at ||= batch.started_at
-      mc.failure_error = "xAI batch entry missing"
-      mc.failure_reason = "Result not present in /results stream (batch ##{batch.id})"
-      mc.failed!
-    end
-
-    preload_inference_cost_events(completions_by_id.values)
-    batch.recalculate_costs!
-    batch
+    finish_batch_results!(batch, completions_by_id.values)
   end
 
   # Applies one per-entry xAI batch result envelope to a Raif::ModelCompletion.
@@ -206,9 +194,7 @@ module Raif::Concerns::Llms::XAi::BatchInference
         error_envelope
       end
 
-      mc.failure_error = "xAI batch entry failed"
-      mc.failure_reason = (err_message.presence || "unknown xAI batch failure").to_s.truncate(255)
-      mc.failed!
+      fail_batch_entry!(mc, err_message.to_s)
     end
 
     mc

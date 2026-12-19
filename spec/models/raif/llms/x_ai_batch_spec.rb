@@ -504,6 +504,7 @@ RSpec.describe Raif::Llms::XAi, "batch inference" do
 
       bad = task_failure.raif_model_completion.reload
       expect(bad.failed?).to be(true)
+      expect(bad.failure_error).to eq("Raif::Errors::BatchEntryRejectedError")
       expect(bad.failure_reason).to include("Synthetic xAI batch failure")
     end
 
@@ -580,7 +581,7 @@ RSpec.describe Raif::Llms::XAi, "batch inference" do
 
       missing = task_failure.raif_model_completion.reload
       expect(missing.failed?).to be(true)
-      expect(missing.failure_error).to include("missing")
+      expect(missing.failure_error).to eq("Raif::Errors::BatchEntryMissingError")
     end
 
     it "logs a warning and skips an unknown batch_request_id without raising" do
