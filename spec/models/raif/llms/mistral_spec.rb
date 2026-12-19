@@ -355,6 +355,14 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
       expect { llm.build_forced_tool_choice("search") }.to raise_error(Raif::Errors::UnsupportedFeatureError)
     end
 
+    it "declares no forced tool choice for every Mistral model" do
+      %i[mistral_large_4 mistral_small_4 mistral_ministral_3_14b mistral_ministral_3_8b].each do |key|
+        mistral = Raif.llm(key)
+        expect(mistral.capabilities[:forced_tool_choice]).to eq(false), key.to_s
+        expect(mistral.supports_forced_tool_choice?).to eq(false), key.to_s
+      end
+    end
+
     it "keeps parallel tool calls, which Mistral always allows" do
       expect(llm.supports_parallel_tool_calls?).to eq(true)
     end

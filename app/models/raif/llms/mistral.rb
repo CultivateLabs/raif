@@ -13,18 +13,8 @@ class Raif::Llms::Mistral < Raif::Llm
     true
   end
 
-  # Conversations accepts only tool_choice auto, none and required, for every model.
-  def supports_forced_tool_choice?
-    false
-  end
-
-  # Mistral rejects tool_choice "required" when a built-in connector such as
-  # web_search is among the tools.
-  def supports_faithful_required_tool_choice?(available_model_tools)
-    super && Array(available_model_tools).none? do |tool|
-      tool_class = tool.is_a?(String) ? tool.constantize : tool
-      tool_class.provider_managed?
-    end
+  def self.rejects_required_tool_choice_with_provider_managed_tools?
+    true
   end
 
   def perform_model_completion!(model_completion, &block)
@@ -127,11 +117,7 @@ private
     return build_forced_tool_choice(model_completion.tool_choice.constantize.tool_name) unless model_completion.tool_choice == "required"
     return build_required_tool_choice if supports_faithful_required_tool_choice?(model_completion.available_model_tools)
 
-    Raif.logger.warn(
-      "Mistral rejects tool_choice: :required when provider-managed tools are present. " \
-        "Sending no tool_choice for #{model_completion.model_api_name} " \
-        "(tools: #{model_completion.available_model_tools_map.keys.join(", ")})"
-    )
+    log_required_tool_choice_fallback(model_completion)
     nil
   end
 end

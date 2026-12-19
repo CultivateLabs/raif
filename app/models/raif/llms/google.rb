@@ -35,11 +35,8 @@ class Raif::Llms::Google < Raif::Llm
     model_completion
   end
 
-  def supports_faithful_required_tool_choice?(available_model_tools)
-    super && Array(available_model_tools).none? do |tool|
-      tool_class = tool.is_a?(String) ? tool.constantize : tool
-      tool_class.provider_managed?
-    end
+  def self.rejects_required_tool_choice_with_provider_managed_tools?
+    true
   end
 
 private
@@ -280,14 +277,6 @@ private
     end
 
     params
-  end
-
-  def log_required_tool_choice_fallback(model_completion)
-    Raif.logger.warn(
-      "Google AI cannot faithfully enforce tool_choice: :required when provider-managed tools are present. " \
-        "Falling back to runtime validation for #{model_completion.model_api_name} " \
-        "(tools: #{model_completion.available_model_tools_map.keys.join(", ")})"
-    )
   end
 
   def build_generation_config(model_completion)
