@@ -891,7 +891,12 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :active
+      status: :deprecated,
+      deprecated_on: Date.new(2026, 10, 31),
+      retirement_date: Date.new(2027, 4, 30),
+      migration_note: "Mistral deprecated mistral-large-2512 on 2026-10-31 and retires it on 2027-04-30, naming " \
+        "Mistral Large 4 as the replacement. Raif has Mistral Large 4 on the Mistral API as mistral_large_4 and " \
+        "has no OpenRouter key for it."
     }
   )
 
@@ -914,9 +919,10 @@ provider :open_router do |p|
       status: :deprecated,
       added_on: Date.new(2026, 9, 1),
       deprecated_on: Date.new(2026, 11, 23),
-      retirement_date: Date.new(2027, 1, 31),
-      migration_note: "OpenRouter lists an expiration date of 2027-01-31 for mistralai/mistral-medium-3-5 and names no " \
-        "direct successor."
+      retirement_date: Date.new(2027, 4, 30),
+      migration_note: "Mistral deprecated mistral-medium-3-5 on 2026-10-31 and retires it on 2027-04-30, naming " \
+        "Mistral Large 4 as the replacement. Raif has Mistral Large 4 on the Mistral API as mistral_large_4 and " \
+        "has no OpenRouter key for it. OpenRouter listed no expiration date for mistralai/mistral-medium-3-5 on 2026-12-21."
     }
   )
 
