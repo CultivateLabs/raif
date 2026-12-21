@@ -3,6 +3,10 @@
 class Raif::Llms::OpenAiCompletions < Raif::Llms::OpenAiBase
   include Raif::Concerns::Llms::OpenAiCompletions::Protocol
 
+  def self.supports_reasoning_effort?
+    true
+  end
+
   def batch_endpoint_path
     "/v1/chat/completions"
   end

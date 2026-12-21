@@ -190,7 +190,9 @@ protected
   # here. A completion with no limit at all gets the cap too, since the provider
   # default can exceed it. The temperature is also matched to the model's
   # current setting, which can change between build and submission: cleared if
-  # the model does not accept one, else defaulted if missing.
+  # the model does not accept one, else defaulted if missing. A saved reasoning
+  # effort the model no longer declares raises instead, since there is no level
+  # to substitute and the provider would reject that entry.
   # Both changes are made in memory only; the adapter saves them with
   # #persist_batch_completion_settings! once the provider accepts the batch.
   def submittable_batch_completions(batch)
@@ -198,6 +200,14 @@ protected
 
     completions = batch.raif_model_completions.to_a
     raise Raif::Errors::InvalidBatchError, "Batch ##{batch.id} has no child completions" if completions.empty?
+
+    unaccepted = completions.select { |mc| mc.reasoning_effort.present? && !accepts_reasoning_effort?(mc.reasoning_effort) }
+    if unaccepted.any?
+      ids = unaccepted.map { |mc| "##{mc.id} (#{mc.reasoning_effort})" }.join(", ")
+      accepted = reasoning_effort_levels.any? ? reasoning_effort_levels.join(", ") : "none declared"
+      raise Raif::Errors::InvalidBatchError,
+        "Batch ##{batch.id}: #{key} does not accept the reasoning effort saved on completion #{ids}; it accepts: #{accepted}"
+    end
 
     if batch_max_completion_tokens
       completions.each do |mc|

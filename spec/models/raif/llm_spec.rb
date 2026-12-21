@@ -805,6 +805,16 @@ RSpec.describe Raif::Llm, type: :model do
       expect(described_class.supports_reasoning_effort?).to be(false)
       expect(Raif::Llms::Anthropic.supports_reasoning_effort?).to be(false)
       expect(Raif::Llms::Google.supports_reasoning_effort?).to be(true)
+      expect(Raif::Llms::OpenAiCompletions.supports_reasoning_effort?).to be(true)
+      expect(Raif::Llms::OpenAiResponses.supports_reasoning_effort?).to be(true)
+      expect(Raif::Llms::OpenAiBase.supports_reasoning_effort?).to be(false)
+    end
+
+    it "is invalid on a host subclass of Raif::Llms::OpenAiBase, which inherits no request builder that sends a level" do
+      stub_const("HostOpenAiAdapter", Class.new(Raif::Llms::OpenAiBase))
+      llm = HostOpenAiAdapter.new(key: :custom, api_name: "custom-model", capabilities: { reasoning_effort_levels: [:low] })
+      expect(llm).not_to be_valid
+      expect(llm.errors.full_messages.join).to include("does not send a reasoning effort")
     end
 
     it "is invalid when an adapter that would drop the level declares one" do

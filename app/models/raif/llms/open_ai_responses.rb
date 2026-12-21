@@ -3,6 +3,10 @@
 class Raif::Llms::OpenAiResponses < Raif::Llms::OpenAiBase
   include Raif::Concerns::Llms::OpenAiResponses::Protocol
 
+  def self.supports_reasoning_effort?
+    true
+  end
+
   def batch_endpoint_path
     "/v1/responses"
   end

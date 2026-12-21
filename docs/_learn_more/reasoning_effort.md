@@ -135,6 +135,8 @@ A level the model does not accept, from a `chat` argument, a named entry, a lamb
 
 A batched task's level is resolved when the completion is prepared and saved on it as `request_settings["reasoning_effort"]`. Submitting the batch later sends that saved level, so a host default added after preparation does not change it. `Raif::Task#refresh_pending_model_completion!` resolves the level again, including any host default added since preparation, so call it before `submit_batch!` if the task's level or the host default changed.
 
+If a saved level is no longer one the model declares when the batch is submitted (for example, after a model's levels were narrowed), `submit_batch!` raises `Raif::Errors::InvalidBatchError` before anything is uploaded, naming each such completion and the levels the model accepts. Refresh or rebuild those tasks, then submit again.
+
 ## Latency
 
 A lower level is not a reliable way to speed up a search-heavy request. In one run on 2026-11-16, on Gemini 4 Carbon at `:low` with Google Search enabled, the request took 1,081 seconds and ended with `TOO_MANY_TOOL_CALLS`.

@@ -207,6 +207,31 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
     end
   end
 
+  describe "#submit_batch! with a saved reasoning effort the model does not accept" do
+    let(:llm) { Raif.llm(:open_ai_gpt_6_sol) }
+    let(:batch) do
+      FB.create(:raif_model_completion_batch_open_ai_completions, llm_model_key: "open_ai_gpt_6_sol", model_api_name: llm.api_name)
+    end
+    let!(:task) do
+      Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "task_a", creator: creator, llm_model_key: "open_ai_gpt_6_sol")
+    end
+
+    it "raises before uploading, naming the completion, its level and the accepted levels" do
+      completion = task.raif_model_completion
+      completion.update_column(:request_settings, completion.request_settings.merge("reasoning_effort" => "max"))
+      file_stub = stub_request(:post, "#{base_url}/files")
+      batch_stub = stub_request(:post, "#{base_url}/batches")
+
+      expect { llm.submit_batch!(batch) }.to raise_error(Raif::Errors::InvalidBatchError) { |error|
+        expect(error.message).to include("open_ai_gpt_6_sol does not accept the reasoning effort saved on completion ##{completion.id} (max)")
+        expect(error.message).to include("it accepts: none, low, medium, high, xhigh")
+      }
+      expect(file_stub).not_to have_been_requested
+      expect(batch_stub).not_to have_been_requested
+    end
+  end
+
+
   describe "#fetch_batch_status!" do
     let(:llm) { Raif.llm(:open_ai_responses_gpt_4o) }
     let!(:batch) do
