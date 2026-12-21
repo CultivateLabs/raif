@@ -9,7 +9,7 @@ description: "Set how much a model reasons before it answers, per model, per cla
 
 # Reasoning Effort
 
-Some models let a request say how much to reason before answering. Raif exposes this as a provider-neutral level: `:none`, `:minimal`, `:low`, `:medium`, `:high`, or `:xhigh`. Each model accepts only some of these levels, and Raif never rounds a level to the nearest one the model accepts.
+Some models let a request say how much to reason before answering. Raif exposes this as a provider-neutral level: `:none`, `:minimal`, `:low`, `:medium`, `:high`, `:xhigh`, or `:max`. Each model accepts only some of these levels, and Raif never rounds a level to the nearest one the model accepts.
 
 When nothing sets a level, Raif sends no reasoning field, so the provider's default applies. Requests are unchanged until you set one.
 
@@ -35,9 +35,27 @@ The native Mistral models declare levels from Mistral's model pages, checked 202
 
 Raif sends the level as `completion_args.reasoning_effort`.
 
-Other models, including the OpenRouter Gemini and Mistral keys, declare no levels and accept none. `Raif::Llm#reasoning_effort_levels` and `#accepts_reasoning_effort?(level)` tell you what a model accepts.
+The OpenAI models below declare levels per API, so a model's Responses key and its Chat Completions key can accept different levels. The levels come from [OpenAI's model pages](https://developers.openai.com/api/docs/models) and, for GPT-6.2 Astra and Sol, OpenAI's [deployment checklist](https://developers.openai.com/api/docs/guides/deployment-checklist), both checked 2026-12-18, and from live requests on 2026-12-18 where noted below. A model's Responses key is `open_ai_responses_<model>` and its Chat Completions key is `open_ai_<model>`, for example `open_ai_responses_gpt_6_1_terra` and `open_ai_gpt_6_1_terra`:
 
-A model registered with `Raif.register_llm` can declare levels in `capabilities: { reasoning_effort_levels: [...] }`, but only on an adapter that sends them (`Raif::Llms::Google` or `Raif::Llms::Mistral`). Registration raises otherwise, so a completion never records a level its request did not carry.
+| Model | Responses key levels | Chat Completions key levels |
+|-------|----------------------|-----------------------------|
+| `gpt_6_1_terra`, `gpt_6_sol`, `gpt_6_luna`, `gpt_5_6_sol`, `gpt_5_6_terra`, `gpt_5_6_luna` | `:none`, `:low`, `:medium`, `:high`, `:xhigh`, `:max` | `:none`, `:low`, `:medium`, `:high`, `:xhigh`, `:max` |
+| `gpt_6_astra`, `gpt_6_1_sol` | `:low`, `:medium`, `:high`, `:xhigh`, `:max` | `:low`, `:medium`, `:high`, `:xhigh`, `:max` |
+| `gpt_6_2_astra`, `gpt_6_2_sol` | `:low`, `:medium`, `:high`, `:xhigh`, `:max` | `:low`, `:medium`, `:high`, `:xhigh` |
+| `gpt_5_5`, `gpt_5_4`, `gpt_5_4_mini` | `:none`, `:low`, `:medium`, `:high`, `:xhigh` | `:none` |
+| `gpt_5_2` | `:none`, `:low`, `:medium`, `:high`, `:xhigh` | `:none`, `:low`, `:medium`, `:high`, `:xhigh` |
+| `gpt_5_5_pro`, `gpt_5_4_pro`, `gpt_5_2_pro` | `:medium`, `:high`, `:xhigh` | no Chat Completions key |
+
+Raif sends the level as `reasoning_effort` on a Chat Completions request and as `reasoning.effort` on a Responses request, in streaming and batch requests as well. When Raif sends no level, OpenAI applies its own default, which varies by model.
+
+Two rows differ between the APIs because of what Chat Completions accepted in live requests on 2026-12-18:
+
+- **GPT-6.2 Astra and Sol.** Chat Completions accepted `low` through `xhigh` and rejected `none` and `max`, so `open_ai_gpt_6_2_astra` and `open_ai_gpt_6_2_sol` do not declare `:max`.
+- **GPT-5.5, GPT-5.4, and GPT-5.4 mini.** With function tools in the request, Chat Completions accepted no level or `none`, and returned HTTP 400 for `low` through `xhigh`, saying that function tools with a reasoning effort are not supported there and to use `/v1/responses`. A task, conversation, or agent with model tools sends them as function tools, so `open_ai_gpt_5_5`, `open_ai_gpt_5_4`, and `open_ai_gpt_5_4_mini` declare only `:none`. For another level on these models, use the Responses key (`open_ai_responses_gpt_5_5`, `open_ai_responses_gpt_5_4`, or `open_ai_responses_gpt_5_4_mini`).
+
+Every other model declares no levels, including the Anthropic, AWS Bedrock, OpenRouter, and xAI keys and the deprecated OpenAI keys. `Raif::Llm#reasoning_effort_levels` and `#accepts_reasoning_effort?(level)` tell you what a model accepts.
+
+A model registered with `Raif.register_llm` can declare levels in `capabilities: { reasoning_effort_levels: [...] }`, but only on an adapter that sends them (`Raif::Llms::Google`, `Raif::Llms::Mistral`, `Raif::Llms::OpenAiCompletions`, or `Raif::Llms::OpenAiResponses`). Registration raises otherwise, so a completion never records a level its request did not carry.
 
 ## Setting a level
 
@@ -124,4 +142,4 @@ A lower level is not a reliable way to speed up a search-heavy request. In one r
 
 ## Smoke checks
 
-`bin/smoke <selectors> --only reasoning_effort` sends one request per declared level and shows each level's verdict. Models without levels report SKIP. It is opt-in and never recorded, because an accepted request shows the provider took the level, not that it honored it.
+`bin/smoke <selectors> --only reasoning_effort` sends one request per declared level and shows each level's verdict. Models without levels report SKIP. `--levels medium,high` sends only the listed levels that each model declares. It is opt-in and never recorded, because an accepted request shows the provider took the level, not that it honored it.

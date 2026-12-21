@@ -73,7 +73,7 @@ Raif.configure do |config|
 end
 ```
 
-Completions API keys use the `open_ai_` prefix and are defined in the same [`open_ai.rb`](https://github.com/CultivateLabs/raif/blob/main/lib/raif/model_manifest/definitions/open_ai.rb).
+Completions API keys use the `open_ai_` prefix and are defined in the same [`open_ai.rb`](https://github.com/CultivateLabs/raif/blob/main/lib/raif/model_manifest/definitions/open_ai.rb). Some models accept fewer [reasoning effort](../learn_more/reasoning_effort#supported-models) levels through this API than through the Responses API.
 
 ## Anthropic
 
