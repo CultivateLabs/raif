@@ -323,14 +323,15 @@ The hook receives completed and failed entries, including failures in a separate
 
 ## Streaming Chunk Size Configuration
 
-By default, Raif will update the conversation entry's associated `Raif::ModelCompletion` and call `broadcast_replace_to(conversation)` after 25 characters have been accumulated from the streaming response. If you want this to happen more or less frequently,
-you can change the `streaming_update_chunk_size_threshold` configuration option in your initializer:
+Raif updates the conversation entry and calls `broadcast_replace_to(conversation)` each time at least 25 characters have accumulated from the streaming response. To do this more or less often, set `streaming_update_chunk_size_threshold` in your initializer:
 
 ```ruby
 Raif.configure do |config|
   config.streaming_update_chunk_size_threshold = 100 # default is 25
 end
 ```
+
+The entry's `Raif::ModelCompletion` row is saved less often while the response streams. See [When the Model Completion Is Saved](../learn_more/streaming#streaming-database-writes).
 
 # Limiting Conversation History {#limiting-conversation-history}
 

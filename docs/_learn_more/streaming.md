@@ -47,14 +47,32 @@ The task's `raw_response` is kept in sync on each streaming update, so you can r
 
 ## Streaming Chunk Size Configuration
 
-By default, Raif will update the `Raif::ModelCompletion` and call the block after 25 characters have been accumulated from the streaming response. If you want this to happen more or less frequently, you can change the `streaming_update_chunk_size_threshold` configuration option in your initializer:
+Raif calls the block each time at least 25 characters have accumulated from the streaming response. To call it more or less often, set `streaming_update_chunk_size_threshold` in your initializer:
 
 ```ruby
 Raif.configure do |config|
-  # Control how often the model completion is updated & the block is called when streaming.
-  # Lower values = more frequent updates but more database writes.
-  # Higher values = less frequent updates but fewer database writes.
   config.streaming_update_chunk_size_threshold = 50 # default is 25
+end
+```
+
+## When the Model Completion Is Saved {#streaming-database-writes}
+
+The `model_completion` passed to the block holds the full response so far. The `Raif::ModelCompletion` row in the database is written less often, because each write saves the whole response so far. While the response streams, Raif writes the row only when both of these hold:
+
+- At least `streaming_update_save_interval` seconds have passed since the last write (default `1.0`).
+- The response text has grown by `streaming_update_save_growth_ratio` since the last write (default `0.5`, which is 50%).
+
+At the defaults, the writes during one stream add up to no more than about 4 times the length of the final response. When the stream ends, including when it fails, Raif writes the final state.
+
+Code that reloads the completion from the database while it streams sees the text as of the last write. At the defaults, that text can be a third shorter than the text streamed so far, or shorter still until the interval has passed. To keep the saved row closer to the stream, lower the ratio. Each write saves the whole response, so a lower ratio writes more data:
+
+```ruby
+Raif.configure do |config|
+  # Write on the interval alone, about once a second.
+  config.streaming_update_save_growth_ratio = 0 # default is 0.5
+
+  # With both set to 0, the row is written each time the block is called.
+  config.streaming_update_save_interval = 0 # default is 1.0
 end
 ```
 
