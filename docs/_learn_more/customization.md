@@ -216,7 +216,7 @@ The manifest capability `encrypted_reasoning` becomes `model_provider_settings[:
 
 The manifest capability `strict_structured_outputs` becomes `model_provider_settings[:supports_strict_structured_outputs]`. When it is set, `Raif::Llms::Bedrock` sends `additional_model_request_fields: { text: { format: { strict: true } } }` with a native structured output request, which the Bedrock model cards for OpenAI GPT models call for. A custom registration of one of those models on `Raif::Llms::Bedrock` can pass `supports_strict_structured_outputs: true`. The setting defaults to `false`, and no other adapter reads it.
 
-The manifest capability `long_decode` becomes `model_provider_settings[:supports_long_decode]`. Only `Raif::Llms::Google` reads it, to continue a Gemini 4 response across hops when a caller opts in (see [Long decode](#long-decode)). The setting defaults to `false`.
+The manifest capability `long_decode` becomes `model_provider_settings[:supports_long_decode]`. Only `Raif::Llms::Google` reads it, to continue a Gemini 4 or Gemini Helium response across hops when a caller opts in (see [Long decode](#long-decode)). The setting defaults to `false`.
 
 Use `llm.supports_forced_tool_choice?` and `llm.supports_required_tool_choice?` to inspect these settings. Agents also consult `supports_faithful_required_tool_choice?(tools)` for provider restrictions tied to the available tool types. Unsupported explicit choices raise `Raif::Errors::UnsupportedFeatureError` before a request is sent. Agents use automatic selection when neither constraint is supported and still validate that the expected tool was called.
 

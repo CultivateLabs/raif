@@ -16,7 +16,7 @@
 # sequence completes normally. With llm_fail_on_truncation, a completion that
 # ends at the output cap fails the task instead of completing it with a
 # partial response. With llm_long_decode, a model that supports it (Gemini 4
-# on Google's API) continues its response across hops up to the output cap;
+# and Gemini Helium on Google's API) continues its response across hops up to the output cap;
 # other models and batch requests ignore it.
 module Raif::Concerns::LlmOutputLimits
   extend ActiveSupport::Concern

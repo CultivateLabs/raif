@@ -918,7 +918,7 @@ provider :open_router do |p|
     lifecycle: {
       status: :deprecated,
       added_on: Date.new(2026, 9, 1),
-      deprecated_on: Date.new(2026, 11, 23),
+      deprecated_on: Date.new(2026, 10, 31),
       retirement_date: Date.new(2027, 4, 30),
       migration_note: "Mistral deprecated mistral-medium-3-5 on 2026-10-31 and retires it on 2027-04-30, naming " \
         "Mistral Large 4 as the replacement. Raif has Mistral Large 4 on the Mistral API as mistral_large_4 and " \
