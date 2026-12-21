@@ -641,6 +641,17 @@ RSpec.describe Raif::Task, type: :model do
 
       expect(task.parsed_response).to eq("Partial and the rest")
     end
+
+    it "does not return an earlier parse after the current raw_response fails to parse" do
+      task = Raif::TestJsonTask.create!(creator: FB.create(:raif_test_user), llm_model_key: "raif_test_llm",
+        raw_response: '{"joke": "first"}')
+      expect(task.parsed_response).to eq("joke" => "first")
+
+      task.update_columns(raw_response: '{"joke": ')
+
+      expect { task.parsed_response }.to raise_error(JSON::ParserError)
+      expect { task.parsed_response }.to raise_error(JSON::ParserError)
+    end
   end
 
   describe "#process_completion!" do

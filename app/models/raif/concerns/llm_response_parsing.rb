@@ -44,7 +44,7 @@ module Raif::Concerns::LlmResponseParsing
     return if raw_response.blank?
     return @parsed_response if @parsed_response.present? && !force_reparse && @parsed_raw_response == raw_response
 
-    @parsed_raw_response = raw_response.dup
+    source = raw_response.dup
     @parsed_response = if response_format_json?
       parse_json_response
     elsif response_format_html?
@@ -52,6 +52,8 @@ module Raif::Concerns::LlmResponseParsing
     else
       raw_response.strip
     end
+    @parsed_raw_response = source
+    @parsed_response
   end
 
   def parse_json_response
