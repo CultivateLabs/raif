@@ -210,6 +210,28 @@ task = Raif::Tasks::DocumentSummarization.run(
 
 The current list of valid language keys can be found [here](https://github.com/CultivateLabs/raif/blob/main/lib/raif/languages.rb). A key can also carry a region, such as `en_gb`, `en-GB`, or `es-419`. Raif validates the language part and names the variant in the prompt, for example "British English". A region without its own name reads as the language plus the region, for example "English (NZ)".
 
+# Running a Task Again
+
+`re_run` sends a task's saved prompt and system prompt to its model again. It does not rebuild them, so the prompt template and `run_with` arguments are not read. Pass a block to stream the response, as with `run`.
+
+```ruby
+task = Raif::Tasks::DocumentSummarization.find(task_id)
+task.re_run
+task.parsed_response
+```
+
+When the re-run starts, Raif sets `started_at` and clears `completed_at`, `failed_at` and `raw_response`. While it runs, `status` is `:in_progress` and the task is in the `in_progress` scope. The task then records the re-run's outcome as it records a first run's: `completed_at` on success, `failed_at` on failure. A failed re-run's `raw_response` is whatever the re-run received, which can be nothing, and never the earlier run's response. When the re-run's model completion is recorded on the task, it becomes the task's `raif_model_completion`, and the earlier model completion is deleted.
+
+`Raif::Task.run` rescues the error that fails a run and returns the failed task. `re_run` raises it.
+
+`re_run` raises before it changes the task when the task cannot run again:
+
+| Task | Error |
+| --- | --- |
+| Redacted | `Raif::Errors::RedactedSourceError` |
+| Invalid, for example its `llm_model_key` is not registered | `ActiveRecord::RecordInvalid` |
+| Has a model completion in a [batch](../learn_more/task_batching) that is still running, whose results are not fetched yet, or whose completion handler has not run | `ArgumentError` |
+
 ---
 
 **Read next:** [Conversations](conversations)
