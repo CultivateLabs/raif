@@ -36,11 +36,15 @@ module Raif::Concerns::LlmResponseParsing
   # If the response format is JSON, it will be parsed using JSON.parse.
   # If the response format is HTML, it will be sanitized via ActionController::Base.helpers.sanitize.
   #
+  # The parse is cached until raw_response changes, as it does while streaming
+  # and on a re-run.
+  #
   # @return [Object] The parsed response.
   def parsed_response(force_reparse: false)
     return if raw_response.blank?
-    return @parsed_response if @parsed_response.present? && !force_reparse
+    return @parsed_response if @parsed_response.present? && !force_reparse && @parsed_raw_response == raw_response
 
+    @parsed_raw_response = raw_response.dup
     @parsed_response = if response_format_json?
       parse_json_response
     elsif response_format_html?

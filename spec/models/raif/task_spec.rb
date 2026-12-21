@@ -464,6 +464,17 @@ RSpec.describe Raif::Task, type: :model do
     end
   end
 
+  describe "#parsed_response" do
+    it "parses the current raw_response after it changes" do
+      task = FB.create(:raif_test_task, raw_response: "Partial", llm_model_key: "raif_test_llm")
+      expect(task.parsed_response).to eq("Partial")
+
+      task.update_columns(raw_response: "Partial and the rest")
+
+      expect(task.parsed_response).to eq("Partial and the rest")
+    end
+  end
+
   describe "#process_completion!" do
     let(:task) { FB.create(:raif_test_task, started_at: Time.current) }
     let(:completion_attributes) { { llm_model_key: "raif_test_llm", model_api_name: "raif-test-llm", source: task } }
