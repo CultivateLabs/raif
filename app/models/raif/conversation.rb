@@ -261,9 +261,10 @@ class Raif::Conversation < Raif::ApplicationRecord
 
 private
 
-  # Neither write validates, and each is tried on its own, so a conversation or
-  # entry that no longer passes validation cannot leave the entry pending, the
-  # flag set, or the original error unreported.
+  # The flag is written without validation, and the entry falls back to a write
+  # without validation when failed! cannot save it. Each write is tried on its own,
+  # so a conversation or entry that no longer passes validation cannot leave the
+  # entry pending, the flag set, or the original error unreported.
   def record_failed_entry_response(entry)
     self.generating_entry_response = false
 

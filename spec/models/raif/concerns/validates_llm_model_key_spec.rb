@@ -78,6 +78,18 @@ RSpec.describe "llm_model_key validation" do
     end
   end
 
+  describe "native tool use on a saved agent" do
+    it "still rejects a saved agent whose registered model no longer supports native tool use" do
+      agent = FB.create(:raif_native_tool_calling_agent, llm_model_key: "raif_test_llm")
+      allow_any_instance_of(Raif::Llms::TestLlm).to receive(:supports_native_tool_use?).and_return(false)
+
+      agent = Raif::Agent.find(agent.id)
+
+      expect(agent).not_to be_valid
+      expect(agent.errors[:base]).to include("Raif::Agent#llm_model_key must use an LLM that supports native tool use")
+    end
+  end
+
   describe "unknown keys" do
     it "keeps the inclusion message" do
       conversation = FB.build(:raif_conversation, creator: creator, llm_model_key: "raif_unknown_llm")

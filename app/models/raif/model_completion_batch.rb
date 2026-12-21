@@ -206,9 +206,7 @@ module Raif
     # Called from SupportsBatchInference#submittable_batch_completions before
     # #assert_submittable!, so overriding #assert_submittable! does not skip it.
     def assert_model_not_retired!
-      return unless Raif.retired_llm_key?(llm_model_key)
-
-      raise Raif::Errors::RetiredModelError.for(llm_model_key, Raif.llm_config(llm_model_key, allow_retired: true))
+      Raif.ensure_llm_key_not_retired!(llm_model_key)
     end
 
     # Resolves and invokes the batch's completion handler, if one is configured.

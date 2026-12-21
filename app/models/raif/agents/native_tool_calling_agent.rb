@@ -513,7 +513,7 @@ module Raif
 
       def ensure_llm_supports_native_tool_use
         # An unregistered key gets the llm_model_key error instead; llm would raise.
-        return unless llm_model_key_validation_needed? && Raif.available_llm_keys.map(&:to_s).include?(llm_model_key.to_s)
+        return unless Raif.registered_llm_key?(llm_model_key)
 
         unless llm.supports_native_tool_use?
           errors.add(:base, "Raif::Agent#llm_model_key must use an LLM that supports native tool use")

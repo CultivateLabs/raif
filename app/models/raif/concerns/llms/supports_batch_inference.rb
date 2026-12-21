@@ -206,6 +206,9 @@ protected
     completions = batch.raif_model_completions.to_a
     raise Raif::Errors::InvalidBatchError, "Batch ##{batch.id} has no child completions" if completions.empty?
 
+    # A completion attached through build_pending_model_completion can name its own key.
+    completions.map(&:llm_model_key).uniq.each { |key| Raif.ensure_llm_key_not_retired!(key) }
+
     if batch_max_completion_tokens
       completions.each do |mc|
         limit = mc.max_completion_tokens || default_max_completion_tokens

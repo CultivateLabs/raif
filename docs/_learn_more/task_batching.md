@@ -211,9 +211,9 @@ Refuses to cancel a batch that's already terminal or hasn't been submitted yet (
 
 # When a batch's model is retired
 
-A batch submitted before its model was retired keeps working after you upgrade Raif: it is polled, its results are fetched, and it can be canceled or expired. Its completions are costed at the retired model's recorded prices.
+A batch submitted before its model was retired keeps working after you upgrade Raif: it is polled, its results are fetched, and it can be canceled or expired. Its completions are costed at the retired model's recorded prices. If your app registers the retired key again itself, that registration is used instead, including its prices.
 
-A batch that has not been submitted cannot be submitted once its model is retired. `submit!` raises `Raif::Errors::RetiredModelError`, a subclass of `ArgumentError` whose message names the retirement date and the replacement model key. Raif makes no provider request, and the batch stays `pending`. `Raif::Task#refresh_pending_model_completion!` raises the same error for that batch's completions. To run the work, create a batch for the replacement model and build its tasks there:
+A batch that has not been submitted cannot be submitted once its model is retired. `submit!` raises `Raif::Errors::RetiredModelError`, a subclass of `ArgumentError` whose message names the replacement model key and, when Raif records one, the retirement date. The same check applies to each child completion's own key. Raif makes no provider request, and the batch stays `pending`. `Raif::Task#refresh_pending_model_completion!` raises the same error for that batch's completions. To run the work, create a batch for the replacement model and build its tasks there:
 
 ```ruby
 batch = Raif.llm(:replacement_model_key).create_batch(completion_handler_class_name: "MyApp::DocumentSummaryBatchHandler")

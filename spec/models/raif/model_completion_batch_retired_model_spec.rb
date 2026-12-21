@@ -178,6 +178,18 @@ RSpec.describe Raif::ModelCompletionBatch, "when its model is retired" do
       expect(batch.provider_batch_id).to be_nil
     end
 
+    it "refuses a batch with a child completion whose own key is retired" do
+      batch, _tasks = anthropic_batch_with_tasks
+      FB.create(:raif_model_completion, raif_model_completion_batch: batch, batch_custom_id: "other_model",
+        llm_model_key: "anthropic_claude_5_5_haiku", model_api_name: "claude-haiku-5-5")
+      retire_llm_key(:anthropic_claude_5_5_haiku)
+
+      expect { Raif.llm(anthropic_key).submit_batch!(batch) }.to raise_error(Raif::Errors::RetiredModelError) { |error|
+        expect(error.key).to eq(:anthropic_claude_5_5_haiku)
+      }
+      expect(batch.reload.status).to eq("pending")
+    end
+
     it "refuses to refresh a pending batch completion" do
       batch, (task, _other) = anthropic_batch_with_tasks
       completion = task.raif_model_completion

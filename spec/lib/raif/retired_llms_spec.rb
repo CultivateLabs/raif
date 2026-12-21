@@ -68,6 +68,18 @@ RSpec.describe "Retired LLM lookups" do
     end
   end
 
+  describe "Raif.registered_llm_key?" do
+    it "is true only for a key in the main registry" do
+      expect(Raif.registered_llm_key?(:raif_test_llm)).to be(true)
+      expect(Raif.registered_llm_key?("raif_test_llm")).to be(true)
+      expect(Raif.registered_llm_key?(:raif_unknown_llm)).to be(false)
+      expect(Raif.registered_llm_key?(nil)).to be(false)
+
+      retire_llm_key(retired_key)
+      expect(Raif.registered_llm_key?(retired_key)).to be(false)
+    end
+  end
+
   describe "Raif.retired_llm_key?" do
     it "is true only for a key that is retired and not registered" do
       retire_llm_key(retired_key)

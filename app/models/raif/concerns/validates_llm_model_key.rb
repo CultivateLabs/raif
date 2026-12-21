@@ -10,14 +10,14 @@ module Raif::Concerns::ValidatesLlmModelKey
     validate :llm_model_key_registered, if: :llm_model_key_validation_needed?
   end
 
+private
+
   def llm_model_key_validation_needed?
     new_record? || will_save_change_to_llm_model_key?
   end
 
-private
-
   def llm_model_key_registered
-    return if llm_model_key.blank? || Raif.available_llm_keys.map(&:to_s).include?(llm_model_key.to_s)
+    return if llm_model_key.blank? || Raif.registered_llm_key?(llm_model_key)
 
     if Raif.retired_llm_key?(llm_model_key)
       config = Raif.llm_config(llm_model_key, allow_retired: true)

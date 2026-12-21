@@ -80,9 +80,19 @@ module Raif
     llm
   end
 
+  def self.registered_llm_key?(model_key)
+    llm_registry.key?(model_key&.to_sym)
+  end
+
   def self.retired_llm_key?(model_key)
-    key = model_key&.to_sym
-    !llm_registry.key?(key) && retired_llm_registry.key?(key)
+    !registered_llm_key?(model_key) && retired_llm_registry.key?(model_key&.to_sym)
+  end
+
+  # @raise [Raif::Errors::RetiredModelError] when the key is retired
+  def self.ensure_llm_key_not_retired!(model_key)
+    return unless retired_llm_key?(model_key)
+
+    raise Raif::Errors::RetiredModelError.for(model_key, llm_config(model_key, allow_retired: true))
   end
 
   def self.warn_if_deprecated(llm)
