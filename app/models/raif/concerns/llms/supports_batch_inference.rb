@@ -52,6 +52,12 @@ module Raif::Concerns::Llms::SupportsBatchInference
     )
   end
 
+  # Whether this adapter can submit and collect the given batch.
+  # @param batch [Raif::ModelCompletionBatch]
+  def batch_compatible?(batch)
+    batch.is_a?(batch_class)
+  end
+
   # Submits a Raif::ModelCompletionBatch (with its child Raif::ModelCompletion records already
   # built and persisted) to the provider's Batch API. Should populate provider_batch_id,
   # provider_response, status, and submitted_at on the batch.
@@ -194,6 +200,7 @@ protected
   # Both changes are made in memory only; the adapter saves them with
   # #persist_batch_completion_settings! once the provider accepts the batch.
   def submittable_batch_completions(batch)
+    batch.assert_model_not_retired!
     batch.assert_submittable!
 
     completions = batch.raif_model_completions.to_a

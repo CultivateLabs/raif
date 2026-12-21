@@ -79,8 +79,14 @@ module Raif
       status == "ended"
     end
 
-    def llm
-      Raif.llm(llm_model_key.to_sym)
+    # @param allow_retired [Boolean] also resolve a retired key. Passed by the calls
+    #   that collect, cancel or expire a batch submitted before its model was retired.
+    # @raise [Raif::Errors::InvalidBatchError] when the key resolves to an adapter
+    #   that cannot submit or collect this batch
+    def llm(allow_retired: false)
+      llm = Raif.llm(llm_model_key.to_sym, allow_retired: allow_retired)
+      assert_compatible_llm!(llm)
+      llm
     end
 
     # Convenience accessor for batches whose children were produced via
@@ -167,11 +173,11 @@ module Raif
     end
 
     def fetch_status!
-      llm.fetch_batch_status!(self)
+      llm(allow_retired: true).fetch_batch_status!(self)
     end
 
     def fetch_results!
-      llm.fetch_batch_results!(self)
+      llm(allow_retired: true).fetch_batch_results!(self)
     end
 
     # Asks the provider to cancel the batch. Cancellation is asynchronous on
@@ -180,7 +186,7 @@ module Raif
     # job then routes the canceled batch through the same finalize/dispatch
     # path as any other terminal status, force-failing remaining children.
     def cancel!
-      llm.cancel_batch!(self)
+      llm(allow_retired: true).cancel_batch!(self)
     end
 
     # Idempotency guard for batch submission. Raises Raif::Errors::InvalidBatchError
@@ -195,6 +201,14 @@ module Raif
         "Raif::ModelCompletionBatch ##{id} is not submittable: status=#{status}, " \
           "provider_batch_id=#{provider_batch_id.inspect}. submit! / submit_batch! " \
           "is single-shot; use #cancel! and create a new batch if you need to retry."
+    end
+
+    # Every adapter's #submit_batch! calls this ahead of #assert_submittable!, so
+    # a host override of that method cannot skip it.
+    def assert_model_not_retired!
+      return unless Raif.retired_llm_key?(llm_model_key)
+
+      raise Raif::Errors::RetiredModelError.for(llm_model_key, Raif.llm_config(llm_model_key, allow_retired: true))
     end
 
     # Resolves and invokes the batch's completion handler, if one is configured.
@@ -308,7 +322,7 @@ module Raif
     def expire!(reason:)
       if !terminal? && provider_batch_id.present?
         begin
-          llm.cancel_batch!(self)
+          llm(allow_retired: true).cancel_batch!(self)
         rescue StandardError => e
           Raif.logger.warn(
             "Raif::ModelCompletionBatch ##{id} best-effort provider-side cancel failed " \
@@ -347,8 +361,10 @@ module Raif
 
           mc.failure_error = "Raif::ModelCompletionBatch ##{id} #{status}"
           mc.failure_reason = reason_str
-          mc.update_columns(started_at: started_at) if mc.started_at.nil? && started_at.present?
-          mc.failed!
+          mc.started_at = started_at if mc.started_at.nil? && started_at.present?
+          mc.failed_at = Time.current
+          # Skips validation so a child that no longer validates still fails.
+          mc.save!(validate: false)
         end
 
         update_column(:results_fetched_at, Time.current) if results_fetched_at.blank?
@@ -390,6 +406,16 @@ module Raif
         total_cost: total_sum,
         updated_at: Time.current
       )
+    end
+
+  private
+
+    def assert_compatible_llm!(llm)
+      return if llm.class.supports_batch_inference? && llm.batch_compatible?(self)
+
+      raise Raif::Errors::InvalidBatchError,
+        "#{self.class.name} ##{id} uses #{llm_model_key}, which resolves to #{llm.class.name}; " \
+          "that adapter cannot collect or submit this batch."
     end
   end
 end

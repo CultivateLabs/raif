@@ -18,6 +18,12 @@ module Raif::Concerns::Llms::OpenAi::BatchInference
     Raif::ModelCompletionBatches::OpenAi
   end
 
+  # Completions and Responses share a batch class, so the endpoint the batch was
+  # submitted to tells them apart. A batch not yet submitted has none.
+  def batch_compatible?(batch)
+    super && (batch.endpoint.blank? || batch.endpoint == batch_endpoint_path)
+  end
+
   # Subclasses override to declare which OpenAI endpoint they target. The same
   # value is used both as the JSONL line's `url` field (per-request endpoint)
   # and as the OpenAI Batches API `endpoint` parameter (whole-batch endpoint).
