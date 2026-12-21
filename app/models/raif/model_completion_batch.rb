@@ -70,6 +70,13 @@ module Raif
     scope :terminal, -> { where(status: TERMINAL_STATUSES) }
     scope :non_terminal, -> { where.not(status: TERMINAL_STATUSES) }
     scope :due_for_poll, ->(at: Time.current) { non_terminal.where(arel_table[:next_poll_at].lteq(at)) }
+    # Still running, terminal with results not yet applied, or with a completion
+    # handler that has not run.
+    scope :unsettled, -> {
+      non_terminal
+        .or(where(results_fetched_at: nil))
+        .or(where.not(completion_handler_class_name: [nil, ""]).where(handler_dispatched_at: nil))
+    }
 
     def terminal?
       TERMINAL_STATUSES.include?(status)

@@ -464,6 +464,174 @@ RSpec.describe Raif::Task, type: :model do
     end
   end
 
+  describe "#re_run" do
+    let(:user) { FB.create(:raif_test_user) }
+    let(:completed_task) { FB.create(:raif_test_task, :completed, creator: user, llm_model_key: "raif_test_llm") }
+    let(:failed_task) { FB.create(:raif_test_task, :failed, creator: user, llm_model_key: "raif_test_llm") }
+
+    def outcome_columns(task)
+      Raif::Task.where(id: task.id).pick(:started_at, :completed_at, :failed_at, :raw_response)
+    end
+
+    it "reports a completed task whose re-run fails as failed" do
+      stub_raif_task(completed_task) { raise StandardError, "provider down" }
+
+      expect { completed_task.re_run }.to raise_error(StandardError, "provider down")
+
+      completed_task.reload
+      expect(completed_task.status).to eq(:failed)
+      expect(completed_task.completed_at).to be_nil
+      expect(Raif::Task.failed).to include(completed_task)
+      expect(Raif::Task.completed).not_to include(completed_task)
+    end
+
+    it "reports a completed task as in progress while its re-run runs" do
+      observed = nil
+      stub_raif_task(completed_task) do
+        observed = [Raif::Task.find(completed_task.id).status, Raif::Task.in_progress.exists?(completed_task.id)]
+        "A new joke"
+      end
+
+      completed_task.re_run
+
+      expect(observed).to eq([:in_progress, true])
+      expect(completed_task.reload.status).to eq(:completed)
+    end
+
+    it "records the new failure time when a failed task fails again" do
+      earlier_failed_at = failed_task.failed_at
+      stub_raif_task(failed_task) { raise StandardError, "provider down" }
+
+      expect { failed_task.re_run }.to raise_error(StandardError)
+
+      expect(failed_task.reload.failed_at).to be > earlier_failed_at
+    end
+
+    it "moves a failed task whose re-run succeeds out of the failed scope" do
+      stub_raif_task(failed_task) { "A new joke" }
+
+      failed_task.re_run
+
+      failed_task.reload
+      expect(failed_task.failed_at).to be_nil
+      expect(Raif::Task.completed).to include(failed_task)
+      expect(Raif::Task.failed).not_to include(failed_task)
+    end
+
+    it "clears the earlier response when a re-run fails before any response" do
+      stub_raif_task(completed_task) { raise StandardError, "provider down" }
+
+      expect { completed_task.re_run }.to raise_error(StandardError)
+
+      expect(completed_task.reload.raw_response).to be_nil
+    end
+
+    it "bumps updated_at when the re-run starts" do
+      completed_task.update_columns(updated_at: 2.days.ago)
+      observed_updated_at = nil
+      stub_raif_task(completed_task) do
+        observed_updated_at = Raif::Task.where(id: completed_task.id).pick(:updated_at)
+        "A new joke"
+      end
+
+      completed_task.re_run
+
+      expect(observed_updated_at).to be > 1.minute.ago
+    end
+
+    it "parses the re-run's response, not a cached parse of the earlier one" do
+      stub_raif_task(completed_task) { "A new joke" }
+      expect(completed_task.parsed_response).not_to eq("A new joke")
+
+      completed_task.re_run
+
+      expect(completed_task.parsed_response).to eq("A new joke")
+    end
+
+    it "refuses a redacted task without writing to it" do
+      stub_raif_task(completed_task) { "This should never be reached" }
+      completed_task.update_columns(redacted_at: Time.current)
+      before = outcome_columns(completed_task)
+
+      expect { completed_task.re_run }.to raise_error(Raif::Errors::RedactedSourceError)
+
+      expect(outcome_columns(completed_task)).to eq(before)
+    end
+
+    it "refuses a task redacted after it was loaded without writing to it" do
+      stub_raif_task(completed_task) { "This should never be reached" }
+      Raif::Task.where(id: completed_task.id).update_all(redacted_at: Time.current)
+      before = outcome_columns(completed_task)
+
+      expect { completed_task.re_run }.to raise_error(Raif::Errors::RedactedSourceError)
+
+      expect(outcome_columns(completed_task)).to eq(before)
+    end
+
+    it "refuses a task whose model key is not registered without writing to it" do
+      completed_task.update_columns(llm_model_key: "no_such_model")
+      before = outcome_columns(completed_task)
+
+      expect { completed_task.re_run }.to raise_error(ActiveRecord::RecordInvalid)
+
+      expect(outcome_columns(completed_task)).to eq(before)
+    end
+
+    context "when the task's completion is in a batch" do
+      let(:batch) { FB.create(:raif_model_completion_batch_anthropic) }
+      let(:batched_task) do
+        Raif::TestTask.build_for_batch(batch: batch, creator: user, llm_model_key: "anthropic_claude_4_5_haiku")
+      end
+
+      before { stub_raif_task(Raif::TestTask) { "A new joke" } }
+
+      %w[pending submitted in_progress].each do |status|
+        it "refuses while the batch is #{status}" do
+          batch.update_columns(status: status)
+          batch_completion = batched_task.raif_model_completion
+          before = outcome_columns(batched_task)
+
+          expect { batched_task.re_run }.to raise_error(ArgumentError, /Raif::ModelCompletionBatch ##{batch.id}/)
+
+          expect(outcome_columns(batched_task)).to eq(before)
+          expect(Raif::ModelCompletion.exists?(batch_completion.id)).to eq(true)
+        end
+      end
+
+      %w[ended canceled expired failed].each do |status|
+        it "refuses while a #{status} batch's results have not been fetched" do
+          batch.update_columns(status: status, results_fetched_at: nil)
+
+          expect { batched_task.re_run }.to raise_error(ArgumentError)
+        end
+
+        it "refuses while a #{status} batch's completion handler has not run" do
+          batch.update_columns(status: status, results_fetched_at: Time.current,
+            completion_handler_class_name: "Raif::TaskBatchCompletionHandler", handler_dispatched_at: nil)
+
+          expect { batched_task.re_run }.to raise_error(ArgumentError)
+        end
+
+        it "allows a re-run once a #{status} batch's completion handler has run" do
+          batch.update_columns(status: status, results_fetched_at: Time.current,
+            completion_handler_class_name: "Raif::TaskBatchCompletionHandler", handler_dispatched_at: Time.current)
+
+          batched_task.re_run
+
+          expect(batched_task.reload).to be_completed
+        end
+
+        it "allows a re-run of a #{status} batch with results fetched and no completion handler" do
+          batch.update_columns(status: status, results_fetched_at: Time.current, completion_handler_class_name: nil)
+
+          batched_task.re_run
+
+          expect(batched_task.reload).to be_completed
+        end
+      end
+    end
+  end
+
   describe "#parsed_response" do
     it "parses the current raw_response after it changes" do
       task = FB.create(:raif_test_task, raw_response: "Partial", llm_model_key: "raif_test_llm")

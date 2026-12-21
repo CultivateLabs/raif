@@ -192,8 +192,31 @@ module Raif
       raise
     end
 
+    # Runs the task again with its saved prompts. completed_at, failed_at and
+    # raw_response are cleared first, so status, the scopes and the response
+    # describe this run.
+    #
+    # Raises before writing anything when the task is redacted, is invalid
+    # (ActiveRecord::RecordInvalid, including an unregistered llm_model_key), has
+    # a key Raif.llm cannot resolve, or has a completion in a batch Raif has not
+    # finished processing (ArgumentError).
     def re_run(&block)
-      update_columns(started_at: Time.current)
+      ensure_not_redacted!
+      validate!
+      llm
+      ensure_no_unsettled_batch!
+
+      now = Time.current
+      cleared = { started_at: now, completed_at: nil, failed_at: nil, raw_response: nil, updated_at: now }
+      # The row can be redacted after this object was loaded. Redaction is never
+      # undone, so no match means the row is gone (reload raises) or redacted.
+      if Raif::Task.where(id: id, redacted_at: nil).update_all(cleared).zero?
+        reload
+        ensure_not_redacted!
+      end
+      assign_attributes(cleared)
+      clear_attribute_changes(cleared.keys)
+
       run(skip_prompt_population: true, &block)
     end
 
@@ -482,6 +505,19 @@ module Raif
       raise Raif::Errors::RedactedSourceError, "Raif::Task #{id} was redacted and cannot run again" if redacted_at?
     end
 
+    # A re-run replaces the batch's completion, and until the batch is settled its
+    # result, or a retry of its completion handler, can land on the re-running task.
+    def ensure_no_unsettled_batch!
+      batch_ids = Raif::ModelCompletion.where(source: self).where.not(raif_model_completion_batch_id: nil)
+        .select(:raif_model_completion_batch_id)
+      batch = Raif::ModelCompletionBatch.unsettled.where(id: batch_ids).order(:id).first
+      return if batch.nil?
+
+      raise ArgumentError, "#{self.class.name} ##{id} has a completion in Raif::ModelCompletionBatch ##{batch.id}, " \
+        "which Raif has not finished processing (status=#{batch.status}). Re-run it after the batch's results " \
+        "are fetched and its completion handler has run."
+    end
+
     def ensure_batch_model_key!(batch)
       return if batch.nil? || llm_model_key == batch.llm_model_key
 
@@ -498,8 +534,12 @@ module Raif
     # A failed long decode completion rolls back to its last kept hop, so the task
     # shows that text rather than a discarded hop's partial stream, or nothing.
     # A re-run adds a completion, and the has_one is unordered, so take the newest.
+    # Only from this attempt: an attempt that fails before creating a completion
+    # would otherwise find the earlier run's.
     def sync_raw_response_from_long_decode_completion
-      completion = Raif::ModelCompletion.where(source: self).order(:id).last
+      completions = Raif::ModelCompletion.where(source: self)
+      completions = completions.where(created_at: started_at..) if started_at
+      completion = completions.order(:id).last
       self.raw_response = completion.raw_response if completion&.long_decode?
     end
 
