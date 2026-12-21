@@ -672,7 +672,7 @@ module Raif
       streaming_response = build_streaming_response(model_completion)
       event_parser = EventStreamParser::Parser.new
       accumulated_delta = ""
-      save_state = StreamingSaveState.new
+      save_state = build_streaming_save_state(model_completion)
       llm = self
 
       handler = proc do |chunk, _size, _env|
@@ -719,16 +719,29 @@ module Raif
       handler
     end
 
-    # Applies the latest streamed response to the in-memory ModelCompletion.
-    # Providers write immediately when persist is true; mid-stream updates are
-    # throttled to at most one write per streaming_update_save_interval, while
-    # terminal events always persist the complete response.
     def persist_streaming_completion(model_completion, response_json, save_state, terminal: false)
       return unless save_state.pending?
 
-      persist = terminal || save_state.save_due?
-      update_model_completion(model_completion, response_json, persist: persist)
-      save_state.saved! if persist
+      if terminal
+        update_model_completion(model_completion, response_json)
+      else
+        update_model_completion(model_completion, response_json, persist: false)
+        return unless save_state.save_due?(model_completion.raw_response.to_s.length)
+
+        model_completion.save!
+      end
+
+      save_state.saved!(model_completion.raw_response.to_s.length)
+    end
+
+    def build_streaming_save_state(model_completion)
+      StreamingSaveState.new(baseline_length: streaming_save_baseline_length(model_completion))
+    end
+
+    # The raw_response length a handler counts growth from. 0, because a retry
+    # reuses the record with the failed attempt's text still on it.
+    def streaming_save_baseline_length(_model_completion)
+      0
     end
 
     def persist_streaming_completion_safely(model_completion, response_json, save_state)
@@ -769,10 +782,14 @@ module Raif
       end
     end
 
+    # Each mid-stream write rewrites the whole response so far. Requiring growth
+    # by a ratio, not just elapsed time, keeps the total written linear in the
+    # response length. The clock starts at creation, so the first write waits too.
     class StreamingSaveState
-      def initialize
+      def initialize(baseline_length: 0)
         @pending = false
-        @last_saved_at = nil
+        @last_saved_at = clock
+        @saved_length = baseline_length
       end
 
       def pending!
@@ -783,18 +800,19 @@ module Raif
         @pending
       end
 
-      def save_due?
-        return true if @last_saved_at.nil?
+      def save_due?(current_length)
+        return false if clock - @last_saved_at < Raif.config.streaming_update_save_interval
 
-        interval = Raif.config.streaming_update_save_interval
-        return true if interval.nil?
+        ratio = Raif.config.streaming_update_save_growth_ratio
+        return true if ratio.zero?
 
-        clock - @last_saved_at >= interval
+        current_length > @saved_length && current_length >= @saved_length * (1 + ratio)
       end
 
-      def saved!
+      def saved!(length)
         @pending = false
         @last_saved_at = clock
+        @saved_length = length
       end
 
     private

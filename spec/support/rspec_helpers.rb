@@ -100,6 +100,21 @@ module Raif
       writes
     end
 
+    # The raw_response length sent by each UPDATE of raif_model_completions that
+    # writes raw_response while the block runs, read from the statement's binds.
+    # The INSERT and status updates such as started! and completed! are left out.
+    def model_completion_raw_response_writes(&block)
+      lengths = []
+      callback = lambda do |_name, _started, _finished, _unique_id, payload|
+        next unless payload[:sql].to_s.match?(/\AUPDATE "raif_model_completions"/)
+
+        bind = Array(payload[:binds]).find { |b| b.respond_to?(:name) && b.name == "raw_response" }
+        lengths << bind.value_for_database.to_s.length if bind
+      end
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &block)
+      lengths
+    end
+
   end
 end
 

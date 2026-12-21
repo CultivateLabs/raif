@@ -300,30 +300,33 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(model_completion.long_decode_hops).to eq(2)
     end
 
-    it "bounds saves while persisting the complete long decode response" do
-      allow_any_instance_of(Raif::Llm::StreamingSaveState).to receive(:clock).and_return(0.0)
+    it "counts a later hop's mid-stream writes from the kept hops and persists the complete response" do
+      clock = 0.0
+      allow_any_instance_of(Raif::Llm::StreamingSaveState).to receive(:clock) { clock += 2.0 }
+      text_event = ->(text) { { "candidates" => [{ "content" => { "role" => "model", "parts" => [{ "text" => text }] }, "index" => 0 }] } }
+      # Hop 2 adds 500 characters to the 2,000 kept from hop 1, less than the
+      # 50% growth a mid-stream write needs.
       hop1_text_chunks = Array.new(200) { "a" * 10 }
-      hop2_text_chunks = Array.new(200) { "c" * 10 }
-      hop1_events = hop1_text_chunks.map do |text|
-        { "candidates" => [{ "content" => { "role" => "model", "parts" => [{ "text" => text }] }, "index" => 0 }] }
-      end
-      hop1_events << response(parts: [], finish: "CONTINUATION", token: "TOKEN_SYNTH_1")
-      hop2_events = hop2_text_chunks.map do |text|
-        { "candidates" => [{ "content" => { "role" => "model", "parts" => [{ "text" => text }] }, "index" => 0 }] }
-      end
-      hop2_events << response(parts: [], finish: "STOP")
+      hop2_text_chunks = Array.new(50) { "c" * 10 }
+      hop1_events = hop1_text_chunks.map(&text_event) << response(parts: [], finish: "CONTINUATION", token: "TOKEN_SYNTH_1")
+      hop2_events = hop2_text_chunks.map(&text_event) << response(parts: [], finish: "STOP")
       stream_replies.push(hop1_events, hop2_events)
       captured_deltas = []
       model_completion = nil
       full_text = hop1_text_chunks.join + hop2_text_chunks.join
 
-      writes = count_model_completion_writes do
+      lengths = model_completion_raw_response_writes do
         model_completion = llm.chat(messages: messages, long_decode: true, max_completion_tokens: 76_000) do |_mc, delta, _event|
           captured_deltas << delta
         end
       end
 
-      expect(writes).to be < 20
+      # Hop 1 grows from nothing; its end and the hop boundary that follows
+      # send one UPDATE between them, because the boundary assigns the same
+      # values. Hop 2 writes only at its end.
+      expect(lengths.count(2_000)).to eq(1)
+      expect(lengths.select { |length| length > 2_000 }).to eq([2_500])
+      expect(lengths.sum).to be <= (4 * 2_000) + 2_500
       expect(captured_deltas.join).to eq(full_text)
       expect(model_completion.reload.raw_response).to eq(full_text)
       expect(model_completion.response_finish_reason).to eq("STOP")

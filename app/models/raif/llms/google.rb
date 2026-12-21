@@ -196,6 +196,12 @@ private
     super.tap { |streaming_response| model_completion.long_decode_state&.current_stream = streaming_response }
   end
 
+  # A long decode row already holds the kept hops when a hop's handler is built,
+  # so the hop's mid-stream writes wait for growth past the whole row.
+  def streaming_save_baseline_length(model_completion)
+    model_completion.long_decode_state ? model_completion.raw_response.to_s.length : super
+  end
+
   # restore_json already holds the kept hops and billed usage, so it is saved
   # as is rather than merged again.
   def restore_long_decode_snapshot!(model_completion, state)

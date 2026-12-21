@@ -83,6 +83,7 @@ module Raif
       :request_write_timeout,
       :streaming_unsupported_model_keys,
       :streaming_update_chunk_size_threshold,
+      :streaming_update_save_growth_ratio,
       :streaming_update_save_interval,
       :task_creator_optional,
       :task_retention_period,
@@ -344,8 +345,10 @@ module Raif
       # truncated tool_use deltas. Set to [] to disable the workaround.
       @streaming_unsupported_model_keys = Raif.default_streaming_unsupported_model_keys.dup
       @streaming_update_chunk_size_threshold = 25
-      # Minimum seconds between mid-stream database writes of the ModelCompletion.
-      # Terminal events, stream end, and errors always persist the final state.
+      # Mid-stream, a streamed completion is written only once the interval has
+      # passed and its text has grown by the ratio since the last write (see
+      # Raif::Llm::StreamingSaveState). A ratio of 0 writes on the interval alone.
+      @streaming_update_save_growth_ratio = 0.5
       @streaming_update_save_interval = 1.0
       @task_creator_optional = true
       # How long Raif::Task rows are retained before Raif::ArchiveTasksJob
@@ -369,16 +372,18 @@ module Raif
       @bedrock_mantle_base_url || "https://bedrock-mantle.#{aws_bedrock_region}.api.aws/openai/v1"
     end
 
-    # A deadline that is not a positive duration would end every tool call the
-    # moment it is dispatched.
     def validate_streaming_config!
-      interval = streaming_update_save_interval
-      return if interval.is_a?(Numeric) && interval >= 0
+      { streaming_update_save_interval: "number of seconds", streaming_update_save_growth_ratio: "number" }.each do |setting, kind|
+        value = public_send(setting)
+        next if value.is_a?(Numeric) && value >= 0
 
-      raise Raif::Errors::InvalidConfigError,
-        "Raif.config.streaming_update_save_interval must be a non-negative number of seconds (got #{interval.inspect})"
+        raise Raif::Errors::InvalidConfigError,
+          "Raif.config.#{setting} must be a non-negative #{kind} (got #{value.inspect})"
+      end
     end
 
+    # A deadline that is not a positive duration would end every tool call the
+    # moment it is dispatched.
     def validate_durable_run_config!
       [:model_tool_invocation_deadline, :deferred_model_tool_invocation_deadline].each do |setting|
         value = public_send(setting)

@@ -71,6 +71,8 @@ module Raif
           { key: "request_read_timeout", value: @config.request_read_timeout },
           { key: "request_write_timeout", value: @config.request_write_timeout },
           { key: "streaming_update_chunk_size_threshold", value: @config.streaming_update_chunk_size_threshold },
+          { key: "streaming_update_save_growth_ratio", value: @config.streaming_update_save_growth_ratio },
+          { key: "streaming_update_save_interval", value: @config.streaming_update_save_interval },
           { key: "task_creator_optional", value: @config.task_creator_optional },
           { key: "task_retention_period", value: format_duration(@config.task_retention_period) },
           { key: "task_system_prompt_intro", value: truncate_text(@config.task_system_prompt_intro, 100) },

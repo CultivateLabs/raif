@@ -243,7 +243,7 @@ private
 
     streaming_response = Raif::StreamingResponses::Bedrock.new
     accumulated_delta = ""
-    save_state = StreamingSaveState.new
+    save_state = build_streaming_save_state(model_completion)
     llm = self
 
     handler = proc do |event|

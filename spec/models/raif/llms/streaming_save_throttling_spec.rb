@@ -50,6 +50,33 @@ RSpec.describe "Streaming model completion save throttling" do
     allow(llm).to receive(:connection).and_return(connection)
   end
 
+  # One sequence that tells the save rule apart from either of its conditions
+  # alone: the clock reading before each text chunk, and the chunks. The
+  # interval is 1 second and the growth ratio 0.5.
+  #   t=0.0  20 chars  interval not yet passed: no write
+  #   t=2.0  25 chars  interval passed, grown from 0: write (baseline 25)
+  #   t=4.0  30 chars  interval passed, under 37.5: no write
+  #   t=4.1  35 chars  interval passed, under 37.5: no write
+  #   t=4.2  40 chars  interval passed, at least 37.5: write (baseline 40)
+  #   t=4.3  80 chars  grown, interval not passed: no write
+  #   finish 80 chars  terminal: write
+  let(:gate_chunks) { ["x" * 20, "x" * 5, "x" * 5, "x" * 5, "x" * 5, "x" * 40] }
+  let(:gate_times) { [0.0, 2.0, 4.0, 4.1, 4.2, 4.3] }
+  let(:gate_writes) { [25, 40, 80] }
+
+  # Sets the clock to the first reading and returns a lambda that moves it to
+  # the next one, for a stub to call after each text chunk.
+  def clock_advancer(times)
+    upcoming = times.drop(1)
+    stream_clock[0] = times.first
+    -> { stream_clock[0] = upcoming.shift || stream_clock[0] }
+  end
+
+  def stub_save_policy(interval: 1.0, ratio: 0.5)
+    allow(Raif.config).to receive(:streaming_update_save_interval).and_return(interval)
+    allow(Raif.config).to receive(:streaming_update_save_growth_ratio).and_return(ratio)
+  end
+
   def run_interval_stream(interval, chunks:, step:)
     stream_clock[0] = 0.0
     allow(Raif.config).to receive(:streaming_update_save_interval).and_return(interval)
@@ -192,14 +219,17 @@ RSpec.describe "Streaming model completion save throttling" do
       events
     end
 
-    def stub_bedrock_stream(events, error_after: nil)
+    def stub_bedrock_stream(events, error_after: nil, advance: nil)
       allow(bedrock_client).to receive(:converse_stream) do |_params, &setup|
         handlers = {}
         stream = double("stream")
         allow(stream).to receive(:on_error_event)
         allow(stream).to receive(:on_event) { |&handler| handlers[:event] = handler }
         setup.call(stream)
-        events.each { |event| handlers[:event].call(event) }
+        events.each do |event|
+          handlers[:event].call(event)
+          advance&.call if event.is_a?(Aws::BedrockRuntime::Types::ContentBlockDeltaEvent)
+        end
         raise RuntimeError, "stream dropped" if error_after == :after_events
       end
     end
@@ -232,6 +262,17 @@ RSpec.describe "Streaming model completion save throttling" do
       expect(model_completion).to be_completed
     end
 
+    it "writes mid-stream only when the interval has passed and the text has grown, like the SSE handler" do
+      stub_save_policy
+      stub_bedrock_stream(bedrock_events(gate_chunks), advance: clock_advancer(gate_times))
+
+      lengths = model_completion_raw_response_writes do
+        bedrock_llm.chat(messages: [{ role: "user", content: "Hello" }]) { |_mc, _delta, _event| nil }
+      end
+
+      expect(lengths).to eq(gate_writes)
+    end
+
     it "persists the final state when the Bedrock stream ends without a finish reason" do
       allow(Raif.config).to receive(:streaming_update_chunk_size_threshold).and_return(1_000)
       stub_bedrock_stream(bedrock_events(["bedrock tail"], finish_reason: nil, usage: false))
@@ -256,6 +297,98 @@ RSpec.describe "Streaming model completion save throttling" do
       model_completion = Raif::ModelCompletion.last
       expect(model_completion).to be_failed
       expect(model_completion.raw_response).to eq("partial bedrock")
+    end
+  end
+
+  describe "growth-gated saves (SSE handler)" do
+    def chat_returning_from_first_block_call
+      llm.chat(messages: [{ role: "user", content: "Hello" }]) { |mc, _delta, _event| return mc }
+    end
+
+    it "writes mid-stream only when the interval has passed and the text has grown" do
+      stub_save_policy
+      stub_open_router_stream(open_router_events(gate_chunks), advance: clock_advancer(gate_times))
+
+      lengths = model_completion_raw_response_writes do
+        llm.chat(messages: [{ role: "user", content: "Hello" }]) { |_mc, _delta, _event| nil }
+      end
+
+      expect(lengths).to eq(gate_writes)
+    end
+
+    it "keeps the raw_response bytes written within 4 times the final length" do
+      stub_save_policy
+      allow(Raif.config).to receive(:streaming_update_chunk_size_threshold).and_return(25)
+      chunks = Array.new(1_065) { "y" * 25 } << "z"
+      stream_clock[0] = 0.0
+      stub_open_router_stream(open_router_events(chunks), advance: -> { stream_clock[0] += 2.0 })
+
+      lengths = model_completion_raw_response_writes do
+        llm.chat(messages: [{ role: "user", content: "Hello" }]) { |_mc, _delta, _event| nil }
+      end
+
+      final_length = chunks.sum(&:length)
+      mid_stream = lengths[0...-1]
+      expect(lengths.last).to eq(final_length)
+      expect(mid_stream.size).to be <= (Math.log(final_length.to_f / mid_stream.first) / Math.log(1.5)).floor + 1
+      expect(lengths.sum).to be <= (4 * final_length) + 25
+    end
+
+    it "writes once per elapsed interval, plus the final state, when the growth ratio is 0" do
+      stub_save_policy(ratio: 0)
+      chunks = Array.new(100) { "w" * 10 }
+      stream_clock[0] = 0.0
+      stub_open_router_stream(open_router_events(chunks), advance: -> { stream_clock[0] += 0.5 })
+
+      lengths = model_completion_raw_response_writes do
+        llm.chat(messages: [{ role: "user", content: "Hello" }]) { |_mc, _delta, _event| nil }
+      end
+
+      # Chunks arrive at t = 0, 0.5, ... 49.5; the interval passes at t = 1 through 49.
+      expect(lengths.size).to eq(49 + 1)
+      expect(lengths.last).to eq(1_000)
+    end
+
+    it "writes the last state when the caller's block returns early" do
+      stub_save_policy(interval: 60)
+      stub_open_router_stream(content_events(["first", "second"]), include_done: false)
+
+      chat_returning_from_first_block_call
+
+      model_completion = Raif::ModelCompletion.last
+      expect(model_completion.raw_response).to eq("first")
+      expect(model_completion).not_to be_completed
+    end
+  end
+
+  describe Raif::Llm::StreamingSaveState do
+    before { stub_save_policy }
+
+    it "does not write a response that has not grown past an empty baseline" do
+      state = described_class.new
+      stream_clock[0] += 5
+
+      expect(state.save_due?(0)).to be(false)
+      expect(state.save_due?(1)).to be(true)
+    end
+
+    it "counts a retried stream's growth from zero, not from the failed attempt's text" do
+      model_completion = Raif::ModelCompletion.new(raw_response: "x" * 1_000)
+      state = llm.send(:build_streaming_save_state, model_completion)
+      stream_clock[0] += 5
+
+      expect(state.save_due?(10)).to be(true)
+    end
+
+    it "counts a long decode hop's growth from the kept hops on the row" do
+      google_llm = Raif.llm(:google_gemini_4_carbon)
+      model_completion = Raif::ModelCompletion.new(raw_response: "x" * 1_000)
+      model_completion.long_decode_state = Raif::Concerns::Llms::Google::LongDecodeState.new
+      state = google_llm.send(:build_streaming_save_state, model_completion)
+      stream_clock[0] += 5
+
+      expect(state.save_due?(1_499)).to be(false)
+      expect(state.save_due?(1_500)).to be(true)
     end
   end
 
