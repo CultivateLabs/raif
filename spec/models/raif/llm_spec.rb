@@ -779,11 +779,12 @@ RSpec.describe Raif::Llm, type: :model do
       expect(llm.accepts_reasoning_effort?(nil)).to be(false)
     end
 
-    it "carries the Gemini 4 levels from the manifest" do
+    it "carries the Gemini 4 and Helium levels from the manifest" do
       expect(Raif.llm(:google_gemini_4_carbon).reasoning_effort_levels).to eq([:low, :medium, :high])
       expect(Raif.llm(:google_gemini_4_argon).reasoning_effort_levels).to eq([:low, :medium, :high])
       expect(Raif.llm(:google_gemini_4_neon).reasoning_effort_levels).to eq([:low, :medium, :high, :xhigh])
       expect(Raif.llm(:google_gemini_4_hydrogen).reasoning_effort_levels).to eq([:low, :medium, :high, :xhigh])
+      expect(Raif.llm(:google_gemini_helium).reasoning_effort_levels).to eq([:minimal, :low, :medium, :high, :xhigh])
     end
 
     it "is supported only by adapters that send a level" do
