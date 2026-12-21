@@ -702,9 +702,6 @@ module Raif
             end
           end
         end
-      rescue StandardError
-        persist_streaming_completion_safely(model_completion, streaming_response.current_response_json, save_state)
-        raise
       end
 
       handler.define_singleton_method(:finish) do
@@ -744,18 +741,10 @@ module Raif
       0
     end
 
-    def persist_streaming_completion_safely(model_completion, response_json, save_state)
-      persist_streaming_completion(model_completion, response_json, save_state, terminal: true)
-    rescue StandardError => e
-      Raif.logger.warn(
-        "Raif::Llm - could not persist final streaming state for model completion #{model_completion.id}: " \
-          "#{e.class}: #{e.message}"
-      )
-    end
-
-    # Wraps a streamed request so the handler's last in-memory state is applied
-    # and persisted when the stream ends or errors, without masking the request
-    # error when final persistence fails.
+    # Writes the handler's last state when the stream ends, fails or is left
+    # early. After a request error, including one outside StandardError such as
+    # Interrupt or a timeout, a failed final write is logged so the request
+    # error still propagates.
     def with_streaming_chunk_handler(model_completion, streaming_block)
       handler = streaming_chunk_handler(model_completion, &streaming_block)
       return yield(handler) unless handler
@@ -763,23 +752,21 @@ module Raif
       failed = false
       begin
         yield handler
-      rescue StandardError
+      rescue Exception
         failed = true
         raise
       ensure
-        if failed
-          begin
-            handler.finish
-          rescue StandardError => e
-            Raif.logger.warn(
-              "Raif::Llm - could not persist final streaming state for model completion #{model_completion.id}: " \
-                "#{e.class}: #{e.message}"
-            )
-          end
-        else
-          handler.finish
-        end
+        failed ? finish_streaming_after_error(model_completion, handler) : handler.finish
       end
+    end
+
+    def finish_streaming_after_error(model_completion, handler)
+      handler.finish
+    rescue StandardError => e
+      Raif.logger.warn(
+        "Raif::Llm - could not persist final streaming state for model completion #{model_completion.id}: " \
+          "#{e.class}: #{e.message}"
+      )
     end
 
     # Each mid-stream write rewrites the whole response so far. Requiring growth

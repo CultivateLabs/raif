@@ -347,6 +347,25 @@ RSpec.describe "Streaming model completion save throttling" do
       expect(lengths.last).to eq(1_000)
     end
 
+    it "re-raises an exception outside StandardError when the final write also fails" do
+      stub_const("StreamAborted", Class.new(Exception))
+      stub_save_policy(interval: 60)
+      stubs = Faraday::Adapter::Test::Stubs.new
+      stubs.post("chat/completions") do |env|
+        sse = "data: #{content_events(["partial"]).first.to_json}\r\n\r\n"
+        env.request.on_data.call(sse, sse.bytesize, env)
+        allow_any_instance_of(Raif::ModelCompletion).to receive(:update!).and_raise(ActiveRecord::ConnectionNotEstablished)
+        raise StreamAborted
+      end
+      allow(llm).to receive(:connection).and_return(Faraday.new { |builder| builder.adapter :test, stubs })
+      allow(Raif.logger).to receive(:warn)
+
+      expect do
+        llm.chat(messages: [{ role: "user", content: "Hello" }]) { |_mc, _delta, _event| nil }
+      end.to raise_error(StreamAborted)
+      expect(Raif.logger).to have_received(:warn).with(/could not persist final streaming state/).once
+    end
+
     it "writes the last state when the caller's block returns early" do
       stub_save_policy(interval: 60)
       stub_open_router_stream(content_events(["first", "second"]), include_done: false)

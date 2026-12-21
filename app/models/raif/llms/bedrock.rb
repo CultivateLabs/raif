@@ -264,9 +264,6 @@ private
           accumulated_delta = ""
         end
       end
-    rescue StandardError
-      persist_streaming_completion_safely(model_completion, streaming_response.current_response, save_state)
-      raise
     end
 
     handler.define_singleton_method(:finish) do

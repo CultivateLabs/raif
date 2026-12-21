@@ -62,7 +62,7 @@ The `model_completion` passed to the block holds the full response so far. The `
 - At least `streaming_update_save_interval` seconds have passed since the last write (default `1.0`).
 - The response text has grown by `streaming_update_save_growth_ratio` since the last write (default `0.5`, which is 50%).
 
-At the defaults, the writes during one stream add up to no more than about 4 times the length of the final response. When the stream ends, including when it fails, Raif writes the final state.
+At the defaults, the writes during one stream add up to no more than about 4 times the length of the final response. When the stream ends, including when it fails, Raif writes the final state. A response with no text, such as one with only tool calls, is written only when the stream ends.
 
 Code that reloads the completion from the database while it streams sees the text as of the last write. At the defaults, that text can be a third shorter than the text streamed so far, or shorter still until the interval has passed. To keep the saved row closer to the stream, lower the ratio. Each write saves the whole response, so a lower ratio writes more data:
 
