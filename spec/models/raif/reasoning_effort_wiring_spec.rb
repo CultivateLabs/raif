@@ -210,6 +210,29 @@ RSpec.describe "Reasoning effort wiring" do
       expect(task.raif_model_completion.request_settings["reasoning_effort"]).to eq("low")
       expect(sent["reasoning"]).to eq({ "effort" => "low" })
     end
+
+    it "sends max on Responses through a host default" do
+      allow(Raif.config).to receive(:llm_reasoning_effort_defaults).and_return({ open_ai_responses_gpt_5_6_terra: :max })
+      sent = nil
+      stub_request(:post, "#{base_url}/responses").to_return do |request|
+        sent = JSON.parse(request.body)
+        {
+          status: 200,
+          headers: { "Content-Type" => "application/json" },
+          body: {
+            output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "A joke" }] }],
+            usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 }
+          }.to_json
+        }
+      end
+
+      llm = Raif.llm(:open_ai_responses_gpt_5_6_terra)
+      completion = llm.chat(message: "Tell me a joke")
+
+      expect(completion).to be_present
+      expect(Raif::ModelCompletion.last.request_settings["reasoning_effort"]).to eq("max")
+      expect(sent["reasoning"]).to eq({ "effort" => "max" })
+    end
   end
 
   describe "Raif::Conversation" do

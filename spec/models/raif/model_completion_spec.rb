@@ -1094,7 +1094,8 @@ RSpec.describe Raif::ModelCompletion, type: :model do
       model_completion.request_settings = { "reasoning_effort" => "extreme" }
 
       expect(model_completion).not_to be_valid
-      expect(model_completion.errors[:request_settings].join).to include("reasoning_effort must be one of: none, minimal, low, medium, high, xhigh")
+      expect(model_completion.errors[:request_settings].join)
+        .to include("reasoning_effort must be one of: none, minimal, low, medium, high, xhigh, max")
     end
 
     it "rejects an open_router_data_collection outside allow/deny" do

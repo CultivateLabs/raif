@@ -143,8 +143,7 @@ private
   # A level reaches a completion only when its model declares it
   # (Raif::Llm#resolve_reasoning_effort!), and only adapters whose
   # supports_reasoning_effort? is true may declare levels, so adapters that do not
-  # send reasoning effort never get here with a level. Shared by the OpenAI Responses
-  # adapter and Mistral.
+  # send reasoning effort never get here with a level.
   def apply_responses_reasoning!(parameters, model_completion)
     parameters[:reasoning] = { effort: model_completion.reasoning_effort.to_s } if model_completion.reasoning_effort.present?
     parameters

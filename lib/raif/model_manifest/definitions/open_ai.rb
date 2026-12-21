@@ -133,7 +133,7 @@ provider :open_ai do |p|
           pdfs: false,
           provider_managed_tools: [],
           # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
-          # showed Chat Completions rejects max, which Responses accepts.
+          # showed Chat Completions rejected max, which Responses accepts.
           reasoning_effort_levels: %i[low medium high xhigh]
         }
       },
@@ -183,7 +183,7 @@ provider :open_ai do |p|
           pdfs: false,
           provider_managed_tools: [],
           # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
-          # showed Chat Completions rejects max, which Responses accepts.
+          # showed Chat Completions rejected max, which Responses accepts.
           reasoning_effort_levels: %i[low medium high xhigh]
         }
       },
@@ -233,7 +233,7 @@ provider :open_ai do |p|
           pdfs: false,
           provider_managed_tools: [],
           # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
-          # showed Chat Completions rejects max, which Responses accepts.
+          # showed Chat Completions rejected max, which Responses accepts.
           reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
@@ -283,7 +283,7 @@ provider :open_ai do |p|
           pdfs: false,
           provider_managed_tools: [],
           # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
-          # showed Chat Completions rejects max, which Responses accepts.
+          # showed Chat Completions rejected max, which Responses accepts.
           reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
@@ -333,7 +333,7 @@ provider :open_ai do |p|
           pdfs: false,
           provider_managed_tools: [],
           # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
-          # showed Chat Completions rejects max, which Responses accepts.
+          # showed Chat Completions rejected max, which Responses accepts.
           reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
@@ -382,7 +382,7 @@ provider :open_ai do |p|
           pdfs: false,
           provider_managed_tools: [],
           # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
-          # showed Chat Completions rejects max, which Responses accepts.
+          # showed Chat Completions rejected max, which Responses accepts.
           reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
@@ -424,7 +424,7 @@ provider :open_ai do |p|
           pdfs: false,
           provider_managed_tools: [],
           # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
-          # showed Chat Completions rejects max, which Responses accepts.
+          # showed Chat Completions rejected max, which Responses accepts.
           reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
@@ -466,7 +466,7 @@ provider :open_ai do |p|
           pdfs: false,
           provider_managed_tools: [],
           # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
-          # showed Chat Completions rejects max, which Responses accepts.
+          # showed Chat Completions rejected max, which Responses accepts.
           reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },

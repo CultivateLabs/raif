@@ -177,10 +177,10 @@ parser = OptionParser.new do |opts|
 
   opts.on(
     "--levels LEVEL[,LEVEL]",
-    "Run the reasoning_effort check at only these levels (default: every declared level). A named model " \
-    "that declares none of these levels is a SKIP, which fails the run"
+    "Run the reasoning_effort check at only these levels (default: every declared level); requires " \
+    "--only reasoning_effort. A named model that declares none of these levels is a SKIP, which fails the run"
   ) do |value|
-    options[:levels] = value.split(",").map(&:strip).map do |level|
+    options[:levels] = value.split(",").map(&:strip).reject(&:empty?).map do |level|
       Raif::ReasoningEffort.normalize(level)
     rescue ArgumentError => e
       opts.abort("--levels: #{e.message}")
