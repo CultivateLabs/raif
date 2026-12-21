@@ -11,7 +11,6 @@ module Raif
         configs_by_adapter(manifest.llm_entries.reject(&:retired?))
       end
 
-      # For Raif.retired_llm_registry.
       def self.retired_llm_configs(manifest)
         configs_by_adapter(manifest.llm_entries.select(&:retired?))
       end

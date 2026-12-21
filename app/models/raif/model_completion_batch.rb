@@ -79,8 +79,8 @@ module Raif
       status == "ended"
     end
 
-    # @param allow_retired [Boolean] also resolve a retired key. Passed by the calls
-    #   that collect, cancel or expire a batch submitted before its model was retired.
+    # @param allow_retired [Boolean] also resolve a retired key, for a batch
+    #   submitted before its model was retired.
     # @raise [Raif::Errors::InvalidBatchError] when the key resolves to an adapter
     #   that cannot submit or collect this batch
     def llm(allow_retired: false)
@@ -203,8 +203,8 @@ module Raif
           "is single-shot; use #cancel! and create a new batch if you need to retry."
     end
 
-    # Every adapter's #submit_batch! calls this ahead of #assert_submittable!, so
-    # a host override of that method cannot skip it.
+    # Called from SupportsBatchInference#submittable_batch_completions before
+    # #assert_submittable!, so overriding #assert_submittable! does not skip it.
     def assert_model_not_retired!
       return unless Raif.retired_llm_key?(llm_model_key)
 

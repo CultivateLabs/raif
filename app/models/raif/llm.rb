@@ -146,7 +146,6 @@ module Raif
     end
 
     # Completes a "Raif model :key ..." sentence for a model that is already retired.
-    # Shared by Raif::Errors::RetiredModelError and the llm_model_key validation message.
     def self.retirement_details(retirement_date:, replacement_key:, migration_note: nil)
       details = retirement_date ? +" was retired on #{retirement_date}." : +" has been retired."
       details << " Use :#{replacement_key} instead." if replacement_key
