@@ -169,6 +169,29 @@ RSpec.describe Raif::Task, type: :model do
       end
     end
 
+    context "when the model refuses the prompt" do
+      it "marks the task failed without reporting the refusal, and still reports other errors" do
+        allow(Rails.error).to receive(:report)
+        stub_raif_task(Raif::TestTask) { |_messages| raise Raif::Errors::RefusalError, "refused (finish reason: refusal)" }
+
+        task = Raif::TestTask.run(creator: user)
+
+        expect(task.reload).to be_failed
+        expect(Rails.error).not_to have_received(:report)
+
+        stub_raif_task(Raif::TestTask) { |_messages| raise Raif::Errors::AbortedResponseError, "stopped (finish reason: RECITATION)" }
+
+        Raif::TestTask.run(creator: user)
+
+        expect(Rails.error).to have_received(:report).with(
+          an_instance_of(Raif::Errors::AbortedResponseError),
+          handled: true,
+          severity: :error,
+          context: { component: "raif_task", action: "Raif::TestTask" }
+        )
+      end
+    end
+
     context "when populate_prompts makes the task invalid" do
       before do
         stub_raif_task(Raif::TestTask) do |_messages|
