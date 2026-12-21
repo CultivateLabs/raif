@@ -4,7 +4,7 @@ require "rails_helper"
 
 RSpec.describe "llm_model_key validation" do
   let(:retired_key) { "raif_test_llm" }
-  let(:retirement_message) { "Raif model :raif_test_llm was retired on 2026-11-30. Use :raif_new_llm instead." }
+  let(:retirement_message) { "was retired on 2026-11-30. Use :raif_new_llm instead." }
   let(:creator) { FB.create(:raif_test_user) }
 
   def retire!
@@ -39,7 +39,7 @@ RSpec.describe "llm_model_key validation" do
     it "makes Task.run report the invalid record and return the unsaved task" do
       retire!
       expect(Rails.error).to receive(:report).with(
-        an_instance_of(ActiveRecord::RecordInvalid).and(having_attributes(message: /#{Regexp.escape(retirement_message)}/)),
+        an_instance_of(ActiveRecord::RecordInvalid).and(having_attributes(message: "Validation failed: Llm model key #{retirement_message}")),
         hash_including(handled: true)
       )
 

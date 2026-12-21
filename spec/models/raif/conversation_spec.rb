@@ -431,6 +431,19 @@ RSpec.describe Raif::Conversation, type: :model do
       expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: "Model error"), anything).once
     end
 
+    it "keeps the failure time of an entry that is already failed" do
+      conversation = FB.create(:raif_conversation, :with_entries, entries_count: 1, creator: creator)
+      entry = conversation.entries.first
+      failed_at = 1.hour.ago.change(usec: 0)
+      entry.update_columns(failed_at: failed_at)
+      stub_raif_conversation(conversation) { |_messages| raise StandardError, "Model error" }
+      allow(Rails.error).to receive(:report)
+
+      conversation.prompt_model_for_entry_response(entry: entry)
+
+      expect(entry.reload.failed_at).to eq(failed_at)
+    end
+
     it "fails an entry that no longer validates" do
       conversation = FB.create(:raif_conversation, :with_entries, entries_count: 1, creator: creator)
       entry = conversation.entries.first

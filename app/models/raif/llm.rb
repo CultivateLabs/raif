@@ -145,7 +145,7 @@ module Raif
       details
     end
 
-    # Completes a "Raif model :key ..." sentence for a model that is already retired.
+    # The clause for a model that is already retired: " was retired on <date>. Use :<replacement> instead."
     def self.retirement_details(retirement_date:, replacement_key:, migration_note: nil)
       details = retirement_date ? +" was retired on #{retirement_date}." : +" has been retired."
       details << " Use :#{replacement_key} instead." if replacement_key

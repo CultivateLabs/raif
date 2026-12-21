@@ -13,12 +13,11 @@ module Raif
         new(sentence(key, config), key: key, retirement_date: config[:retirement_date], replacement_key: config[:replacement_key])
       end
 
-      # The full retirement sentence. Validation errors leave out the migration note.
-      def self.sentence(key, config, migration_note: true)
+      def self.sentence(key, config)
         details = Raif::Llm.retirement_details(
           retirement_date: config[:retirement_date],
           replacement_key: config[:replacement_key],
-          migration_note: (config[:migration_note] if migration_note)
+          migration_note: config[:migration_note]
         )
         "Raif model :#{key}#{details}"
       end

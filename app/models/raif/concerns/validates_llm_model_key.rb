@@ -21,7 +21,9 @@ private
 
     if Raif.retired_llm_key?(llm_model_key)
       config = Raif.llm_config(llm_model_key, allow_retired: true)
-      errors.add(:llm_model_key, Raif::Errors::RetiredModelError.sentence(llm_model_key, config, migration_note: false))
+      # A fragment, as full_messages puts the attribute name in front of it.
+      details = Raif::Llm.retirement_details(retirement_date: config[:retirement_date], replacement_key: config[:replacement_key])
+      errors.add(:llm_model_key, details.strip)
     else
       errors.add(:llm_model_key, :inclusion, value: llm_model_key)
     end

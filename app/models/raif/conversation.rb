@@ -274,7 +274,7 @@ private
     end
 
     begin
-      entry.failed! || entry.update_columns(failed_at: Time.current, updated_at: Time.current)
+      entry.failed? || entry.failed! || entry.update_columns(failed_at: Time.current, updated_at: Time.current)
     rescue StandardError => e
       Rails.logger.error("Error marking conversation entry ##{entry.id} failed. #{e.message}")
     end
