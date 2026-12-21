@@ -94,22 +94,31 @@ module Raif
     def count_model_completion_writes(&block)
       writes = 0
       callback = lambda do |_name, _started, _finished, _unique_id, payload|
-        writes += 1 if payload[:sql].to_s.match?(/\A(?:UPDATE|INSERT) "raif_model_completions"/)
+        writes += 1 if payload[:sql].to_s.match?(/\A(?:UPDATE|INSERT INTO) [`"]raif_model_completions[`"]/)
       end
       ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &block)
       writes
     end
 
     # The raw_response length sent by each UPDATE of raif_model_completions that
-    # writes raw_response while the block runs, read from the statement's binds.
-    # The INSERT and status updates such as started! and completed! are left out.
+    # writes raw_response while the block runs. The INSERT and status updates
+    # such as started! and completed! are left out. PostgreSQL sends the value
+    # as a bind; MySQL has no prepared statements here, so the value is read
+    # from the SQL.
     def model_completion_raw_response_writes(&block)
       lengths = []
       callback = lambda do |_name, _started, _finished, _unique_id, payload|
-        next unless payload[:sql].to_s.match?(/\AUPDATE "raif_model_completions"/)
+        sql = payload[:sql].to_s
+        next unless sql.match?(/\AUPDATE [`"]raif_model_completions[`"]/)
 
         bind = Array(payload[:binds]).find { |b| b.respond_to?(:name) && b.name == "raw_response" }
-        lengths << bind.value_for_database.to_s.length if bind
+        if bind
+          lengths << bind.value_for_database.to_s.length
+        elsif (literal = sql[/`raw_response` = '((?:[^'\\]|\\.|'')*)'/m, 1])
+          lengths << literal.gsub(/\\(.)/m, "\\1").gsub("''", "'").length
+        elsif sql.include?("`raw_response` = NULL")
+          lengths << 0
+        end
       end
       ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &block)
       lengths
