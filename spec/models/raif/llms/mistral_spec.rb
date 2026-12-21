@@ -33,6 +33,12 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
   end
 
   describe "#chat" do
+    # These cassettes were recorded when Raif sent 0.7 by default, and VCR matches on the
+    # request body. Remove this once they are re-recorded without a temperature.
+    before do
+      allow(Raif.config).to receive(:default_llm_temperature).and_return(0.7)
+    end
+
     it "sends a text request and records the response", vcr: { cassette_name: "mistral/text_response" } do
       model_completion = llm.chat(messages: [{ role: "user", content: "Hello" }], system_prompt: "You are a helpful assistant.")
 
@@ -202,15 +208,15 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
         expect(params[:completion_args][:temperature]).to eq(0.5)
         expect(params).not_to have_key(:stream)
         expect(params).not_to have_key(:tools)
-        expect(params[:completion_args]).not_to have_key(:tool_choice)
+        expect(params.fetch(:completion_args, {})).not_to have_key(:tool_choice)
         expect(params[:completion_args]).not_to have_key(:reasoning_effort)
         expect(params[:completion_args]).not_to have_key(:parallel_tool_calls)
       end
 
-      it "sends the default temperature when the completion has none" do
+      it "leaves the temperature out when nothing sets one" do
         model_completion.temperature = nil
 
-        expect(params[:completion_args][:temperature]).to eq(llm.default_temperature)
+        expect(params.fetch(:completion_args, {})).not_to have_key(:temperature)
       end
 
       it "sends max_tokens when the completion sets a cap" do
@@ -269,7 +275,7 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
         expect(params[:tools].map { |tool| tool[:type] }).to eq(%w[function function])
         expect(params[:tools].map { |tool| tool.dig(:function, :name) }).to eq(%w[wikipedia_search agent_final_answer])
         expect(params[:tools].first[:function]).to include(:description, :parameters)
-        expect(params[:completion_args]).not_to have_key(:tool_choice)
+        expect(params.fetch(:completion_args, {})).not_to have_key(:tool_choice)
       end
 
       it "requires a tool call without a parallel-calls setting, which Mistral rejects" do
@@ -300,7 +306,7 @@ RSpec.describe Raif::Llms::Mistral, type: :model do
       it "omits a required tool choice, which Mistral rejects alongside a built-in connector" do
         model_completion.tool_choice = "required"
 
-        expect(params[:completion_args]).not_to have_key(:tool_choice)
+        expect(params.fetch(:completion_args, {})).not_to have_key(:tool_choice)
       end
 
       it "raises for a model that does not declare web search" do
