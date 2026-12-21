@@ -178,6 +178,14 @@ RSpec.describe Raif::ConversationEntryJob, type: :job do
         described_class.new.perform(conversation_entry: conversation_entry)
         expect(conversation_entry.reload).to be_failed
       end
+
+      it "fails an entry that no longer validates" do
+        conversation_entry.update_column(:execution_context, ["not an object"])
+
+        described_class.new.perform(conversation_entry: conversation_entry)
+
+        expect(conversation_entry.reload.failed_at).to be_present
+      end
     end
   end
 end

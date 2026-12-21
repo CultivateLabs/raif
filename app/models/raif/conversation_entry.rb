@@ -137,6 +137,26 @@ class Raif::ConversationEntry < Raif::ApplicationRecord
     started? && !completed? && !failed?
   end
 
+  # Marks a persisted entry failed even when it is invalid, so an error always
+  # leaves it in a terminal state. The write is conditional on failed_at being
+  # empty in the database, so an earlier failure's time stands even when another
+  # instance saved it. Returns true when this call wrote it.
+  def fail_without_validation!
+    return false unless persisted?
+
+    now = Time.current
+    if self.class.unscoped.where(id: id, failed_at: nil).update_all(failed_at: now, updated_at: now) == 1
+      write_attribute(:failed_at, now)
+      write_attribute(:updated_at, now)
+      clear_attribute_changes([:failed_at, :updated_at])
+      true
+    else
+      write_attribute(:failed_at, self.class.unscoped.where(id: id).pick(:failed_at))
+      clear_attribute_changes([:failed_at])
+      false
+    end
+  end
+
   def reset_for_retry!
     with_lock do
       next false unless failed?
@@ -348,7 +368,7 @@ private
 
       unless model_completion.present? && (model_completion.parsed_response.present? || model_completion.response_tool_calls.present?)
         logger.error "Error processing conversation entry ##{id}. No model response found."
-        failed!
+        fail_without_validation!
         return self
       end
 
@@ -363,7 +383,7 @@ private
 
       if retries_remaining <= 0
         log_tool_call_failure(model_completion, invalid_validations)
-        failed!
+        fail_without_validation!
         return self
       end
 
@@ -378,7 +398,7 @@ private
     # `generating_response?` forever.
     logger.error "Error processing conversation entry ##{id}. Error: #{e.message}"
     logger.error e.backtrace.join("\n")
-    failed! unless failed?
+    fail_without_validation!
     self
   end
 
@@ -458,7 +478,7 @@ private
     # the entry failed so the UI surfaces the error and move on.
     logger.error "Error processing conversation entry ##{id}. Error: #{e.message}"
     logger.error e.backtrace.join("\n")
-    failed! unless failed?
+    fail_without_validation!
     # The dispatch above set the generating flag again; a failed entry must clear it.
     raif_conversation.update_columns(generating_entry_response: false) if raif_conversation.generating_entry_response?
   end
@@ -500,7 +520,7 @@ private
   rescue StandardError => e
     logger.error "Error processing conversation entry ##{id}. Error: #{e.message}"
     logger.error e.backtrace.join("\n")
-    failed! unless failed?
+    fail_without_validation!
   end
 
   # Build the in-memory messages appended to the next attempt's LLM request.

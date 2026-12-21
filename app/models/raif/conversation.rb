@@ -261,10 +261,9 @@ class Raif::Conversation < Raif::ApplicationRecord
 
 private
 
-  # The flag is written without validation, and the entry falls back to a write
-  # without validation when failed! cannot save it. Each write is tried on its own,
-  # so a conversation or entry that no longer passes validation cannot leave the
-  # entry pending, the flag set, or the original error unreported.
+  # Both writes skip validation and are tried on their own, so a conversation or
+  # entry that no longer passes validation cannot leave the entry pending, the
+  # flag set, or the original error unreported.
   def record_failed_entry_response(entry)
     self.generating_entry_response = false
 
@@ -275,7 +274,7 @@ private
     end
 
     begin
-      entry.failed? || entry.failed! || entry.update_columns(failed_at: Time.current, updated_at: Time.current)
+      entry.fail_without_validation!
     rescue StandardError => e
       Rails.logger.error("Error marking conversation entry ##{entry.id} failed. #{e.message}")
     end
