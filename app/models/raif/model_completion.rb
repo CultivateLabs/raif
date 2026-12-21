@@ -69,6 +69,7 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   include Raif::Concerns::ProviderManagedToolCalls
   include Raif::Concerns::BooleanTimestamp
   include Raif::Concerns::RedactionFence
+  include Raif::Concerns::ValidatesLlmModelKey
 
   attr_accessor :anthropic_prompt_caching_enabled, :bedrock_prompt_caching_enabled
 
@@ -140,7 +141,6 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
     dependent: :nullify,
     inverse_of: :raif_model_completion
 
-  validates :llm_model_key, presence: true, inclusion: { in: ->{ Raif.available_llm_keys.map(&:to_s) } }
   validates :model_api_name, presence: true
   validates :long_decode_hops, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validate :request_settings_keys_are_declared
