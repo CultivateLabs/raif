@@ -64,8 +64,6 @@ RSpec.describe "Streaming model completion save throttling" do
   let(:gate_times) { [0.0, 2.0, 4.0, 4.1, 4.2, 4.3] }
   let(:gate_writes) { [25, 40, 80] }
 
-  # Sets the clock to the first reading and returns a lambda that moves it to
-  # the next one, for a stub to call after each text chunk.
   def clock_advancer(times)
     upcoming = times.drop(1)
     stream_clock[0] = times.first
