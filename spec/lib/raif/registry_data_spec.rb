@@ -107,6 +107,18 @@ RSpec.describe Raif::ModelManifest::RegistryData do
       expect(described_class.streaming_unsupported_keys(manifest)).to_not include("open_ai_gpt_gone")
     end
 
+    it "emits retired entries only from .retired_llm_configs, with the flat retirement fields" do
+      retired = described_class.retired_llm_configs(manifest).values.flatten
+      expect(retired.map { |config| config[:key] }).to include(:open_ai_gpt_gone)
+      expect(retired.map { |config| config[:key] }).to_not include(:open_ai_gpt_test, :anthropic_old_model)
+
+      gone = retired.find { |config| config[:key] == :open_ai_gpt_gone }
+      expect(gone[:lifecycle][:status]).to eq(:retired)
+      expect(gone[:retirement_date]).to eq(Date.new(2025, 6, 1))
+      expect(gone[:replacement_key]).to eq(gone[:lifecycle][:replacement_key])
+      expect(gone).to_not have_key(:deprecated)
+    end
+
     it "carries the endpoint's declared capabilities" do
       capabilities = config_for.call(:open_ai_gpt_test)[:capabilities]
       expect(capabilities.keys).to match_array(Raif::ModelManifest::CAPABILITY_KEYS)

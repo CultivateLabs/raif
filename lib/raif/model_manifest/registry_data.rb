@@ -8,12 +8,22 @@ module Raif
     # Consumed by Raif.default_llms and friends (lib/raif/default_models.rb) and by specs.
     module RegistryData
       def self.llm_configs(manifest)
-        grouped = manifest.llm_entries.reject(&:retired?).group_by(&:adapter_class_name)
+        configs_by_adapter(manifest.llm_entries.reject(&:retired?))
+      end
+
+      # For Raif.retired_llm_registry.
+      def self.retired_llm_configs(manifest)
+        configs_by_adapter(manifest.llm_entries.select(&:retired?))
+      end
+
+      def self.configs_by_adapter(entries)
+        grouped = entries.group_by(&:adapter_class_name)
         ADAPTER_ORDER.each_with_object({}) do |adapter, out|
-          entries = grouped[adapter] or next
-          out[adapter] = entries.map { |entry| config_for(entry) }
+          adapter_entries = grouped[adapter] or next
+          out[adapter] = adapter_entries.map { |entry| config_for(entry) }
         end
       end
+      private_class_method :configs_by_adapter
 
       def self.config_for(entry)
         config = {
@@ -54,8 +64,8 @@ module Raif
         config[:pricing] = pricing.freeze
         config[:capabilities] = entry.capabilities
 
-        if entry.deprecated?
-          config[:deprecated] = true
+        if entry.deprecated? || entry.retired?
+          config[:deprecated] = true if entry.deprecated?
           config[:retirement_date] = entry.lifecycle[:retirement_date]
           config[:replacement_key] = entry.lifecycle[:replacement_key]
           config[:migration_note] = entry.lifecycle[:migration_note]

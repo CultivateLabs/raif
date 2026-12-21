@@ -110,8 +110,9 @@ module Raif
     end
 
     # Manifest lifecycle conveniences. status is :active or :deprecated for
-    # models Raif ships (retired entries are never registered) and nil for a
-    # model a host app registered itself. The flat deprecated/retirement_date/
+    # the models Raif registers as usable, :retired for an instance built from
+    # Raif.retired_llm_registry (Raif.llm with allow_retired: true), and nil for
+    # a model a host app registered itself. The flat deprecated/retirement_date/
     # replacement_key/migration_note keyword arguments are what deprecated?
     # and the warnings read; lifecycle is the manifest record and can be
     # empty for a host-registered model.
@@ -139,6 +140,15 @@ module Raif
       details = +""
       details << " and will be removed after #{retirement_date}" if retirement_date
       details << "."
+      details << " Use :#{replacement_key} instead." if replacement_key
+      details << " #{migration_note}" if migration_note.present?
+      details
+    end
+
+    # Completes a "Raif model :key ..." sentence for a model that is already retired.
+    # Shared by Raif::Errors::RetiredModelError and the llm_model_key validation message.
+    def self.retirement_details(retirement_date:, replacement_key:, migration_note: nil)
+      details = retirement_date ? +" was retired on #{retirement_date}." : +" has been retired."
       details << " Use :#{replacement_key} instead." if replacement_key
       details << " #{migration_note}" if migration_note.present?
       details
