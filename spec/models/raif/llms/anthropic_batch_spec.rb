@@ -506,6 +506,35 @@ RSpec.describe Raif::Llms::Anthropic, "batch inference" do
       expect(completion.failure_error).to eq("Raif::Errors::TruncatedResponseError")
     end
 
+    it "fails a succeeded entry whose output never matched its schema" do
+      task = Raif::TestJsonTask.build_for_batch(
+        batch: batch,
+        batch_custom_id: "schema_failure",
+        creator: creator,
+        llm_model_key: "anthropic_claude_4_5_haiku"
+      )
+      body = {
+        custom_id: "schema_failure",
+        result: {
+          type: "succeeded",
+          message: {
+            id: "msg_schema_failure",
+            content: [{ type: "text", text: "{\"joke\": \"A cut" }],
+            stop_reason: "schema_enforcement_failed",
+            usage: { input_tokens: 2, output_tokens: 4 }
+          }
+        }
+      }.to_json
+      stub_request(:get, results_url).to_return(status: 200, body: body)
+
+      expect { llm.fetch_batch_results!(batch) }.not_to raise_error
+
+      completion = task.raif_model_completion.reload
+      expect(completion.failed?).to be(true)
+      expect(completion.failure_error).to eq("Raif::Errors::SchemaEnforcementError")
+      expect(completion.completion_tokens).to eq(4)
+    end
+
     it "fails any child completion that doesn't appear in the results stream" do
       partial_jsonl = [
         {

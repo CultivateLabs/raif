@@ -147,14 +147,10 @@ class Raif::Conversation < Raif::ApplicationRecord
 
     model_completion
   rescue StandardError => e
-    self.generating_entry_response = false
-    save!
-
     Rails.logger.error("Error processing conversation entry ##{entry.id}. #{e.message}")
     Rails.logger.error(e.backtrace.join("\n"))
 
-    entry.failed!
-
+    record_failed_entry_response(entry)
     Rails.error.report(e, handled: true, severity: :error, context: { component: "raif_conversation", action: "prompt_model_for_entry_response" })
 
     nil
@@ -264,6 +260,26 @@ class Raif::Conversation < Raif::ApplicationRecord
   end
 
 private
+
+  # The flag is written without validation, and the entry falls back to a write
+  # without validation when failed! cannot save it. Each write is tried on its own,
+  # so a conversation or entry that no longer passes validation cannot leave the
+  # entry pending, the flag set, or the original error unreported.
+  def record_failed_entry_response(entry)
+    self.generating_entry_response = false
+
+    begin
+      update_column(:generating_entry_response, false) if persisted?
+    rescue StandardError => e
+      Rails.logger.error("Error clearing generating_entry_response on conversation ##{id}. #{e.message}")
+    end
+
+    begin
+      entry.failed? || entry.failed! || entry.update_columns(failed_at: Time.current, updated_at: Time.current)
+    rescue StandardError => e
+      Rails.logger.error("Error marking conversation entry ##{entry.id} failed. #{e.message}")
+    end
+  end
 
   def tool_result_for_llm(tool_invocation)
     # The model-facing tool-result payload. Tools that need to send a different

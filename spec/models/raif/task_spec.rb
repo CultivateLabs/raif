@@ -572,9 +572,29 @@ RSpec.describe Raif::Task, type: :model do
       completed_task.update_columns(llm_model_key: "no_such_model")
       before = outcome_columns(completed_task)
 
+      expect { completed_task.re_run }.to raise_error(ArgumentError, /No LLM found for model key: no_such_model/)
+
+      expect(outcome_columns(completed_task)).to eq(before)
+    end
+
+    it "refuses an invalid task without writing to it" do
+      stub_raif_task(completed_task) { "This should never be reached" }
+      completed_task.requested_language_key = "zz"
+      before = outcome_columns(completed_task)
+
       expect { completed_task.re_run }.to raise_error(ActiveRecord::RecordInvalid)
 
       expect(outcome_columns(completed_task)).to eq(before)
+    end
+
+    it "refuses a task whose model key is retired without writing to it" do
+      task = FB.create(:raif_test_task, :completed, creator: user, llm_model_key: "anthropic_claude_4_5_haiku")
+      retire_llm_key(:anthropic_claude_4_5_haiku, replacement_key: :anthropic_claude_5_haiku)
+      before = outcome_columns(task)
+
+      expect { task.re_run }.to raise_error(Raif::Errors::RetiredModelError)
+
+      expect(outcome_columns(task)).to eq(before)
     end
 
     it "refuses a read-only task without writing to it or calling the model" do

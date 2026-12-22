@@ -196,11 +196,11 @@ module Raif
     # raw_response are cleared first, so status, the scopes and the response
     # describe this run.
     #
-    # Raises before writing anything when the task is redacted, read-only, or
-    # invalid (ActiveRecord::RecordInvalid, including an unregistered
-    # llm_model_key), has a key Raif.llm cannot resolve, has a completion in a
-    # batch Raif has not finished processing (ArgumentError), or is vetoed by
-    # Raif.config.model_completion_authorizer.
+    # Raises before writing anything when the task is redacted, read-only or
+    # invalid (ActiveRecord::RecordInvalid), has a completion in a batch Raif
+    # has not finished processing (ArgumentError), has a key Raif.llm cannot
+    # resolve (ArgumentError, or Raif::Errors::RetiredModelError for a retired
+    # key), or is vetoed by Raif.config.model_completion_authorizer.
     def re_run(&block)
       ensure_not_redacted!
       raise ActiveRecord::ReadOnlyRecord, "#{self.class.name} is marked as readonly" if readonly?
@@ -435,6 +435,7 @@ module Raif
           raise ArgumentError,
             "#{self.class.name} ##{id} uses #{llm_model_key}, but Raif::ModelCompletionBatch ##{batch.id} uses #{batch.llm_model_key}"
         end
+        batch.assert_model_not_retired!
 
         model_completion.update!(
           llm.pending_model_completion_attributes(

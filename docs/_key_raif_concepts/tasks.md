@@ -179,14 +179,14 @@ class Raif::Tasks::DocumentSummarization < Raif::ApplicationTask
   llm_max_completion_tokens 8_000 # optional, defaults to the model's max_completion_tokens
   llm_stop_sequences ["END_OF_SUMMARY"] # optional, 1 to 5 non-blank strings
   llm_fail_on_truncation true # optional, defaults to false
-  llm_long_decode true # optional, defaults to false; Gemini 4 on Google's API only
+  llm_long_decode true # optional, defaults to false; Gemini 4 and Gemini Helium on Google's API only
 end
 ```
 
 - `llm_max_completion_tokens` sets the provider's output token limit for this task, on the synchronous path and the batch path.
 - `llm_stop_sequences` sends the strings as Anthropic `stop_sequences` and Google `stopSequences`. Other providers ignore them. Generation ends at the first stop sequence, and the task completes with the response up to that point.
 - `llm_fail_on_truncation` fails the task when its completion ends at the output cap. A stop-sequence hit does not fail the task. The model completion gets `failure_error` `Raif::Errors::TruncatedResponseError`, and its `failure_reason` names the finish reason. Without it, a truncated response completes the task, and parsing a truncated JSON response raises.
-- `llm_long_decode` lets a Gemini 4 model on Google's API continue its response across hops up to `llm_max_completion_tokens`. A streamed request reaches a second hop only when that limit is above the model's default (65,536). A non-streaming request to Gemini 4 Carbon or Argon continues at the default, because its hops hold 32,768. Other models and batch requests ignore it. See [Long Decode](../learn_more/customization#long-decode).
+- `llm_long_decode` lets a Gemini 4 or Gemini Helium model on Google's API continue its response across hops up to `llm_max_completion_tokens`. A streamed request reaches a second hop only when that limit is above the model's default (65,536). A non-streaming request to Gemini 4 Carbon continues at the default, because its hops hold 32,768. Other models and batch requests ignore it. See [Long Decode](../learn_more/customization#long-decode).
 
 # Task Language Preference
 
@@ -230,7 +230,9 @@ When the re-run starts, Raif sets `started_at` and clears `completed_at`, `faile
 | --- | --- |
 | Redacted | `Raif::Errors::RedactedSourceError` |
 | Read-only | `ActiveRecord::ReadOnlyRecord` |
-| Invalid, for example its `llm_model_key` is not registered | `ActiveRecord::RecordInvalid` |
+| Invalid | `ActiveRecord::RecordInvalid` |
+| Its `llm_model_key` is not registered | `ArgumentError` |
+| Its `llm_model_key` is retired | `Raif::Errors::RetiredModelError` |
 | Has a model completion in a [batch](../learn_more/task_batching) Raif has not finished processing | `ArgumentError` |
 | Refused by `Raif.config.model_completion_authorizer` | The error the authorizer raised |
 
