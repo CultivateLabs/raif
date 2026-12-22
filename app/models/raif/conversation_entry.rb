@@ -151,7 +151,10 @@ class Raif::ConversationEntry < Raif::ApplicationRecord
       clear_attribute_changes([:failed_at, :updated_at])
       true
     else
-      write_attribute(:failed_at, self.class.unscoped.where(id: id).pick(:failed_at))
+      # A locking read on MySQL: inside a host's transaction a plain read can return
+      # the snapshot from before another instance failed the entry.
+      stored = Raif::Concerns::ToolBarrier.current_rows(self.class.unscoped.where(id: id)).pick(:failed_at)
+      write_attribute(:failed_at, stored)
       clear_attribute_changes([:failed_at])
       false
     end

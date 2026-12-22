@@ -811,6 +811,16 @@ RSpec.describe Raif::ConversationEntry, type: :model do
       expect(second.failed_at_changed?).to be(false)
     end
 
+    it "reads back a failure saved by another instance with a current read" do
+      stale = described_class.find(entry.id)
+      described_class.find(entry.id).fail_without_validation!
+      allow(Raif::Concerns::ToolBarrier).to receive(:current_rows).and_call_original
+
+      stale.fail_without_validation!
+
+      expect(Raif::Concerns::ToolBarrier).to have_received(:current_rows)
+    end
+
     it "saves a failed_at that was set only in memory" do
       entry.failed_at = 1.hour.ago
 
