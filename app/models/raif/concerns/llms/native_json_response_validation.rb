@@ -3,8 +3,8 @@
 # Validates a native structured output reply against the caller's original schema.
 # The schema sent to the provider has been through a strict transformer that drops
 # constraints such as minimum and maximum, so the provider's constrained decoding
-# does not enforce them. The including adapter supplies use_native_structured_outputs?
-# and refusal_finish_reasons.
+# does not enforce them. The including adapter supplies use_native_structured_outputs?,
+# refusal_finish_reasons and schema_failure_finish_reasons.
 module Raif::Concerns::Llms::NativeJsonResponseValidation
   extend ActiveSupport::Concern
 
@@ -14,6 +14,7 @@ private
     return unless use_native_structured_outputs?(model_completion)
     return if model_completion.response_finish_reason.blank?
     return if refusal_finish_reasons.include?(model_completion.response_finish_reason)
+    return if schema_failure_finish_reasons.include?(model_completion.response_finish_reason)
     return if model_completion.raw_response.blank?
     return if model_completion.response_tool_calls.present?
 

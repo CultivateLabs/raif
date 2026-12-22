@@ -69,6 +69,7 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   include Raif::Concerns::ProviderManagedToolCalls
   include Raif::Concerns::BooleanTimestamp
   include Raif::Concerns::RedactionFence
+  include Raif::Concerns::ValidatesLlmModelKey
 
   attr_accessor :anthropic_prompt_caching_enabled, :bedrock_prompt_caching_enabled
 
@@ -140,7 +141,6 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
     dependent: :nullify,
     inverse_of: :raif_model_completion
 
-  validates :llm_model_key, presence: true, inclusion: { in: ->{ Raif.available_llm_keys.map(&:to_s) } }
   validates :model_api_name, presence: true
   validates :long_decode_hops, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
   validate :request_settings_keys_are_declared
@@ -291,6 +291,10 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   end
 
   def calculate_costs
+    # A key in neither registry (removed from the manifest, or a host model since
+    # unregistered) has no pricing, so the stored costs are left as they are.
+    return if llm_config.nil?
+
     # Each retry resends the same prompt, so the provider charges input tokens
     # for every attempt. Factor in retry_count to reflect actual billing. A long
     # decode completion's token columns already sum every billed attempt.
@@ -642,8 +646,15 @@ private
     cost * total_attempts
   end
 
+  # Falls back to the retired registry so completions made before a model's
+  # retirement can still be costed.
   def llm_config
-    @llm_config ||= Raif.llm_config(llm_model_key.to_sym)
+    unless defined?(@llm_config_key) && @llm_config_key == llm_model_key
+      @llm_config_key = llm_model_key
+      @llm_config = Raif.llm_config(llm_model_key, allow_retired: true)
+    end
+
+    @llm_config
   end
 
   # When this completion was resolved through a provider Batch API, apply the

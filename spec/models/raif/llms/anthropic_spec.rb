@@ -1110,6 +1110,113 @@ RSpec.describe Raif::Llms::Anthropic, type: :model do
     end
   end
 
+  describe "a response that never matched its schema" do
+    let(:llm) { Raif.llm(:anthropic_claude_4_6_sonnet) }
+    let(:source) { Raif::TestJsonTask.new(creator: FB.build(:raif_test_user)) }
+    let(:answer) { { "joke" => "A joke", "answer" => "An answer" } }
+    let(:messages_url) { "https://api.anthropic.com/v1/messages" }
+
+    def json_message(content:, stop_reason:)
+      {
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { id: "msg_123", content: content, stop_reason: stop_reason, usage: { input_tokens: 10, output_tokens: 5 } }.to_json
+      }
+    end
+
+    def event_stream(*events)
+      { status: 200, body: events.map { |event| "event: #{event[:type]}\ndata: #{event.to_json}\n\n" }.join }
+    end
+
+    def streamed_text(text, stop_reason:)
+      event_stream(
+        { type: "message_start", message: { id: "msg_123", content: [], usage: { input_tokens: 10 } } },
+        { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+        { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: text } },
+        { type: "message_delta", delta: { stop_reason: stop_reason }, usage: { output_tokens: 5 } },
+        { type: "message_stop" }
+      )
+    end
+
+    def chat(**options, &block)
+      llm.chat(messages: [{ role: "user", content: "Tell me a joke" }], response_format: :json, source: source, **options, &block)
+    end
+
+    it "sends the request again and returns the answer that matches" do
+      request = stub_request(:post, messages_url).to_return(
+        json_message(content: [{ type: "text", text: "{\"joke\": \"A jo" }], stop_reason: "schema_enforcement_failed"),
+        json_message(content: [{ type: "text", text: answer.to_json }], stop_reason: "end_turn")
+      )
+
+      model_completion = chat
+
+      expect(request).to have_been_requested.twice
+      expect(model_completion).to be_completed
+      expect(model_completion.retry_count).to eq(1)
+      expect(model_completion.parsed_response).to eq(answer)
+    end
+
+    it "raises SchemaEnforcementError once the retries are used up" do
+      request = stub_request(:post, messages_url).to_return(json_message(content: [], stop_reason: "schema_enforcement_failed"))
+
+      expect { chat }.to raise_error(Raif::Errors::SchemaEnforcementError, /\(finish reason: schema_enforcement_failed\)\z/)
+
+      expect(request).to have_been_requested.times(Raif.config.llm_request_max_retries + 1)
+      expect(Raif::ModelCompletion.last).to be_failed
+      expect(Raif::ModelCompletion.last.failure_error).to eq("Raif::Errors::SchemaEnforcementError")
+    end
+
+    it "does not return the text left behind when the json_response tool call is dropped" do
+      stub_request(:post, messages_url).to_return(
+        json_message(content: [{ type: "text", text: "Here is what I found." }], stop_reason: "schema_enforcement_failed")
+      )
+
+      expect { chat(available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch]) }
+        .to raise_error(Raif::Errors::SchemaEnforcementError)
+    end
+
+    it "does not return the tool calls that preceded the one that did not match" do
+      stub_request(:post, messages_url).to_return(
+        json_message(
+          content: [{ type: "tool_use", id: "toolu_123", name: "fetch_url", input: { url: "https://example.com" } }],
+          stop_reason: "schema_enforcement_failed"
+        )
+      )
+
+      expect { chat(available_model_tools: [Raif::ModelTools::FetchUrl]) }.to raise_error(Raif::Errors::SchemaEnforcementError)
+    end
+
+    it "retries a stream, keeping only the output of the attempt that matched" do
+      stub_request(:post, messages_url).to_return(
+        streamed_text("{\"joke\": \"A jo", stop_reason: "schema_enforcement_failed"),
+        streamed_text(answer.to_json, stop_reason: "end_turn")
+      )
+      deltas = []
+
+      model_completion = chat { |_model_completion, delta, _sse_event| deltas << delta }
+
+      expect(deltas).to eq(["{\"joke\": \"A jo", answer.to_json])
+      expect(model_completion).to be_completed
+      expect(model_completion.retry_count).to eq(1)
+      expect(model_completion.parsed_response).to eq(answer)
+    end
+
+    it "raises for a stream that leaves the strict tool call open" do
+      stub_request(:post, messages_url).to_return(
+        event_stream(
+          { type: "message_start", message: { id: "msg_123", content: [], usage: { input_tokens: 10 } } },
+          { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "toolu_123", name: "json_response", input: {} } },
+          { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: "{\"joke\": \"A jo" } },
+          { type: "message_delta", delta: { stop_reason: "schema_enforcement_failed" }, usage: { output_tokens: 5 } },
+          { type: "message_stop" }
+        )
+      )
+
+      expect { chat(available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch]) { nil } }
+        .to raise_error(Raif::Errors::SchemaEnforcementError)
+    end
+  end
+
   describe "#build_request_parameters with prompt caching" do
     let(:model_completion) do
       Raif::ModelCompletion.new(

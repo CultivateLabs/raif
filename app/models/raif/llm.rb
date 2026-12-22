@@ -110,8 +110,9 @@ module Raif
     end
 
     # Manifest lifecycle conveniences. status is :active or :deprecated for
-    # models Raif ships (retired entries are never registered) and nil for a
-    # model a host app registered itself. The flat deprecated/retirement_date/
+    # the models Raif registers as usable, :retired for an instance built from
+    # Raif.retired_llm_registry (Raif.llm with allow_retired: true), and nil for
+    # a model a host app registered itself. The flat deprecated/retirement_date/
     # replacement_key/migration_note keyword arguments are what deprecated?
     # and the warnings read; lifecycle is the manifest record and can be
     # empty for a host-registered model.
@@ -139,6 +140,14 @@ module Raif
       details = +""
       details << " and will be removed after #{retirement_date}" if retirement_date
       details << "."
+      details << " Use :#{replacement_key} instead." if replacement_key
+      details << " #{migration_note}" if migration_note.present?
+      details
+    end
+
+    # The clause for a model that is already retired: " was retired on <date>. Use :<replacement> instead."
+    def self.retirement_details(retirement_date:, replacement_key:, migration_note: nil)
+      details = retirement_date ? +" was retired on #{retirement_date}." : +" has been retired."
       details << " Use :#{replacement_key} instead." if replacement_key
       details << " #{migration_note}" if migration_note.present?
       details
@@ -251,7 +260,7 @@ module Raif
       long_decode = long_decode && supports_long_decode?
 
       # Some models stop a non-streaming response short of the limit they allow when streamed
-      # (Gemini 4 Carbon and Argon: 32,768 vs 65,536), so the completion records the limit
+      # (Gemini 4 Carbon: 32,768 vs 65,536), so the completion records the limit
       # that actually applies, unless long decode continues the response across hops.
       if !stream_response && non_streaming_max_completion_tokens && !long_decode
         max_completion_tokens = [max_completion_tokens, non_streaming_max_completion_tokens].compact.min
@@ -347,7 +356,7 @@ module Raif
       temperature = supports_temperature? ? (temperature || fallback_temperature) : nil
       max_completion_tokens ||= default_max_completion_tokens
       # Some Batch APIs accept fewer output tokens than the synchronous endpoint for the
-      # same model (Gemini 4 Argon: 32,768 vs 65,536), so batch entries are clamped here
+      # same model (Gemini 4 Carbon: 32,768 vs 65,536), so batch entries are clamped here
       # and the persisted completion records the value actually sent. A completion built
       # without a batch and attached later is clamped at submission instead, in
       # SupportsBatchInference#submittable_batch_completions.
@@ -618,6 +627,14 @@ module Raif
             "(finish reason: #{model_completion.response_finish_reason})"
       end
 
+      # Also before the early return: the content can hold cut-off JSON, or the tool calls that
+      # preceded the one that did not match.
+      if schema_failure_finish_reasons.include?(model_completion.response_finish_reason.to_s)
+        raise Raif::Errors::SchemaEnforcementError,
+          "Model completion #{model_completion.id} did not produce output that matches the requested schema " \
+            "(finish reason: #{model_completion.response_finish_reason})"
+      end
+
       # response_array/raw provider data may still be present for debugging even when
       # the normalized response has no text or tool calls. A generated image (e.g. an
       # OpenAI image_generation_call) is output on its own, even with no text.
@@ -646,6 +663,11 @@ module Raif
 
     # Provider finish reasons that raise AbortedResponseError. Override per provider.
     def non_retriable_finish_reasons
+      []
+    end
+
+    # Provider finish reasons that raise SchemaEnforcementError. Override per provider.
+    def schema_failure_finish_reasons
       []
     end
 

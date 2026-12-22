@@ -41,6 +41,10 @@ private
     ["refusal"]
   end
 
+  def schema_failure_finish_reasons
+    ["schema_enforcement_failed"]
+  end
+
   def connection
     @connection ||= Faraday.new(url: "https://api.anthropic.com/v1", request: Raif.default_request_options) do |f|
       f.headers["x-api-key"] = Raif.config.anthropic_api_key

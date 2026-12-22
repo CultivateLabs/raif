@@ -665,7 +665,7 @@ RSpec.describe Raif::ModelCompletionBatch, type: :model do
       # Simulate a child write blowing up mid-iteration. With the transaction
       # in place, the batch-row update should also roll back so a future
       # poll/sweep can re-enter this code path.
-      allow_any_instance_of(Raif::ModelCompletion).to receive(:failed!).and_raise(StandardError, "synthetic")
+      allow_any_instance_of(Raif::ModelCompletion).to receive(:save!).and_raise(StandardError, "synthetic")
 
       expect do
         batch.force_fail!(reason: "synthetic")

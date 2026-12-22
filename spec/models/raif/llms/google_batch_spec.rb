@@ -695,8 +695,8 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
     end
   end
   describe "batch_max_completion_tokens" do
-    # Gemini 4 Argon declares max_completion_tokens 65,536 and batch_max_completion_tokens 32,768 in the manifest.
-    let(:capped_llm) { Raif.llm(:google_gemini_4_argon) }
+    # Gemini 4 Carbon declares max_completion_tokens 65,536 and batch_max_completion_tokens 32,768 in the manifest.
+    let(:capped_llm) { Raif.llm(:google_gemini_4_carbon) }
 
     def build(llm, batch: nil, max_completion_tokens: nil)
       llm.build_pending_model_completion(
@@ -737,7 +737,7 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       under_cap.update!(raif_model_completion_batch: capped_batch, batch_custom_id: "under_cap")
 
       sent_limits = nil
-      stub_request(:post, "#{base_url}/models/gemini-4-argon:batchGenerateContent")
+      stub_request(:post, "#{base_url}/models/gemini-4-carbon:batchGenerateContent")
         .with { |request|
           requests = JSON.parse(request.body).dig("batch", "input_config", "requests", "requests")
           sent_limits = requests.to_h { |entry| [entry.dig("metadata", "key"), entry.dig("request", "generationConfig", "maxOutputTokens")] }
@@ -777,7 +777,7 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
         unlimited = build(capped_llm)
         unlimited.update!(raif_model_completion_batch: capped_batch, batch_custom_id: "unlimited")
 
-        stub_request(:post, "#{base_url}/models/gemini-4-argon:batchGenerateContent")
+        stub_request(:post, "#{base_url}/models/gemini-4-carbon:batchGenerateContent")
           .with { |request|
             entry = JSON.parse(request.body).dig("batch", "input_config", "requests", "requests", 0)
             entry.dig("request", "generationConfig", "maxOutputTokens") == 32_768

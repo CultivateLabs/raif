@@ -52,6 +52,12 @@ module Raif::Concerns::Llms::SupportsBatchInference
     )
   end
 
+  # Whether this adapter can submit and collect the given batch.
+  # @param batch [Raif::ModelCompletionBatch]
+  def batch_compatible?(batch)
+    batch.is_a?(batch_class)
+  end
+
   # Submits a Raif::ModelCompletionBatch (with its child Raif::ModelCompletion records already
   # built and persisted) to the provider's Batch API. Should populate provider_batch_id,
   # provider_response, status, and submitted_at on the batch.
@@ -120,7 +126,8 @@ protected
     Raif::Errors::RefusalError,
     Raif::Errors::AbortedResponseError,
     Raif::Errors::TruncatedResponseError,
-    Raif::Errors::InvalidJsonResponseError
+    Raif::Errors::InvalidJsonResponseError,
+    Raif::Errors::SchemaEnforcementError
   ].freeze
 
   # Every adapter's #apply_batch_result calls this for an entry the provider reports as successful.
@@ -194,10 +201,14 @@ protected
   # Both changes are made in memory only; the adapter saves them with
   # #persist_batch_completion_settings! once the provider accepts the batch.
   def submittable_batch_completions(batch)
+    batch.assert_model_not_retired!
     batch.assert_submittable!
 
     completions = batch.raif_model_completions.to_a
     raise Raif::Errors::InvalidBatchError, "Batch ##{batch.id} has no child completions" if completions.empty?
+
+    # A completion attached through build_pending_model_completion can name its own key.
+    completions.map(&:llm_model_key).uniq.each { |key| Raif.ensure_llm_key_not_retired!(key) }
 
     if batch_max_completion_tokens
       completions.each do |mc|
