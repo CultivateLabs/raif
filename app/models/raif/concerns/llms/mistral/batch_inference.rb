@@ -96,12 +96,12 @@ private
 
   # Mistral's error file can hold the body as a JSON string instead of an object.
   def batch_error_message(body)
-    body = JSON.parse(body) if body.is_a?(String)
-    return body.to_s.presence unless body.is_a?(Hash)
-
-    body["message"] || body["detail"].to_s.presence
+    text = body if body.is_a?(String)
+    body = JSON.parse(text) if text
+    message = body["message"].presence || body["detail"].to_s.presence if body.is_a?(Hash)
+    message || text.presence
   rescue JSON::ParserError
-    body.presence
+    text.presence
   end
 
   def apply_batch_job!(batch, body)

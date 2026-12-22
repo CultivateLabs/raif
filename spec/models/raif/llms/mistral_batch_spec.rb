@@ -248,6 +248,16 @@ RSpec.describe Raif::Llms::Mistral, "batch inference" do
       expect(task_rejected.raif_model_completion.reload.failure_reason).to eq("Bad gateway (code: 502)")
     end
 
+    it "keeps the text of a JSON error body that has no message or detail" do
+      error_body = { error: { message: "Upstream unavailable" } }.to_json
+      stub_request(:get, "#{base_url}/files/file-err/content")
+        .to_return(status: 200, body: { custom_id: "rejected", response: { status_code: 503, body: error_body } }.to_json)
+
+      llm.fetch_batch_results!(batch)
+
+      expect(task_rejected.raif_model_completion.reload.failure_reason).to eq("#{error_body} (code: 503)")
+    end
+
     it "applies the batch discount to completed entries" do
       llm.fetch_batch_results!(batch)
 
