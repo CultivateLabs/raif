@@ -28,6 +28,8 @@ end
 puts model_completion.raw_response
 ```
 
+A request that Raif retries after output has streamed, for example because the output never matched its JSON schema, streams again from the beginning. Render `model_completion.raw_response`, which starts over with each attempt, rather than joining the `delta` values.
+
 ## Streaming from Tasks
 
 `Raif::Task` subclasses also support streaming. Pass a block to `.run` and it will be called with the same `|model_completion, delta, sse_event|` arguments:

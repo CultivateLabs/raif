@@ -620,6 +620,14 @@ module Raif
             "(finish reason: #{model_completion.response_finish_reason})"
       end
 
+      # Also before the early return: the content can hold cut-off JSON, or the tool calls that
+      # preceded the one that did not match.
+      if schema_failure_finish_reasons.include?(model_completion.response_finish_reason.to_s)
+        raise Raif::Errors::SchemaEnforcementError,
+          "Model completion #{model_completion.id} did not produce output that matches the requested schema " \
+            "(finish reason: #{model_completion.response_finish_reason})"
+      end
+
       # response_array/raw provider data may still be present for debugging even when
       # the normalized response has no text or tool calls. A generated image (e.g. an
       # OpenAI image_generation_call) is output on its own, even with no text.
@@ -648,6 +656,11 @@ module Raif
 
     # Provider finish reasons that raise AbortedResponseError. Override per provider.
     def non_retriable_finish_reasons
+      []
+    end
+
+    # Provider finish reasons that raise SchemaEnforcementError. Override per provider.
+    def schema_failure_finish_reasons
       []
     end
 
