@@ -116,6 +116,8 @@ RSpec.describe Raif::Llm, type: :model do
       expect(Raif.llm(:open_ai_gpt_6_sol).reasoning_effort_levels).to eq(%i[none low medium high xhigh])
       expect(Raif.llm(:open_ai_responses_gpt_6_sol).reasoning_effort_levels).to eq(%i[none low medium high xhigh max])
       expect(Raif.llm(:open_ai_responses_gpt_6_astra).reasoning_effort_levels).to eq(%i[low medium high xhigh max])
+      expect(Raif.llm(:open_ai_gpt_6_3_astra).reasoning_effort_levels).to eq(%i[low medium high xhigh])
+      expect(Raif.llm(:open_ai_responses_gpt_6_3_astra).reasoning_effort_levels).to eq(%i[low medium high xhigh max])
       expect(Raif.llm(:open_ai_responses_gpt_5_5_pro).reasoning_effort_levels).to eq(%i[medium high xhigh])
       expect(Raif.llm(:open_ai_gpt_4o).reasoning_effort_levels).to eq([])
     end

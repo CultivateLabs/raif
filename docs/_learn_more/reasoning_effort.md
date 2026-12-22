@@ -35,12 +35,12 @@ The native Mistral models declare levels from Mistral's model pages, checked 202
 
 Raif sends the level as `completion_args.reasoning_effort`.
 
-The OpenAI models below declare levels per API, so a model's Responses key and its Chat Completions key can accept different levels. The levels come from [OpenAI's model pages](https://developers.openai.com/api/docs/models) and, for GPT-6.2 Astra and Sol, OpenAI's [deployment checklist](https://developers.openai.com/api/docs/guides/deployment-checklist), both checked 2026-12-18, and from live requests on 2026-12-18 and 2026-12-21 where noted below. A model's Responses key is `open_ai_responses_<model>` and its Chat Completions key is `open_ai_<model>`, for example `open_ai_responses_gpt_6_1_terra` and `open_ai_gpt_6_1_terra`:
+The OpenAI models below declare levels per API, so a model's Responses key and its Chat Completions key can accept different levels. The levels come from [OpenAI's model pages](https://developers.openai.com/api/docs/models) and, for GPT-6.2 Astra and Sol, OpenAI's [deployment checklist](https://developers.openai.com/api/docs/guides/deployment-checklist), both checked 2026-12-18 (GPT-6.3 Astra's model page on 2026-12-22), and from live requests between 2026-12-18 and 2026-12-22 where noted below. A model's Responses key is `open_ai_responses_<model>` and its Chat Completions key is `open_ai_<model>`, for example `open_ai_responses_gpt_6_1_terra` and `open_ai_gpt_6_1_terra`:
 
 | Model | Responses key levels | Chat Completions key levels |
 |-------|----------------------|-----------------------------|
 | `gpt_6_1_terra`, `gpt_6_sol`, `gpt_6_luna`, `gpt_5_6_sol`, `gpt_5_6_terra`, `gpt_5_6_luna` | `:none`, `:low`, `:medium`, `:high`, `:xhigh`, `:max` | `:none`, `:low`, `:medium`, `:high`, `:xhigh` |
-| `gpt_6_2_astra`, `gpt_6_2_sol`, `gpt_6_astra`, `gpt_6_1_sol` | `:low`, `:medium`, `:high`, `:xhigh`, `:max` | `:low`, `:medium`, `:high`, `:xhigh` |
+| `gpt_6_3_astra`, `gpt_6_2_astra`, `gpt_6_2_sol`, `gpt_6_astra`, `gpt_6_1_sol` | `:low`, `:medium`, `:high`, `:xhigh`, `:max` | `:low`, `:medium`, `:high`, `:xhigh` |
 | `gpt_5_5`, `gpt_5_4`, `gpt_5_4_mini` | `:none`, `:low`, `:medium`, `:high`, `:xhigh` | `:none` |
 | `gpt_5_2` | `:none`, `:low`, `:medium`, `:high`, `:xhigh` | `:none`, `:low`, `:medium`, `:high`, `:xhigh` |
 | `gpt_5_5_pro`, `gpt_5_4_pro`, `gpt_5_2_pro` | `:medium`, `:high`, `:xhigh` | no Chat Completions key |
@@ -49,7 +49,7 @@ Raif sends the level as `reasoning_effort` on a Chat Completions request and as 
 
 Chat Completions keys accept fewer levels than Responses keys where Chat Completions rejected a level in live requests:
 
-- **`:max`.** Chat Completions rejected `max` for every model whose Responses key accepts it: for GPT-6.2 Astra and Sol on 2026-12-18, and for the other models in the first two rows on 2026-12-21, where the HTTP 400 listed `xhigh` as the highest supported value. No Chat Completions key declares `:max`; use the Responses key for that level.
+- **`:max`.** Chat Completions rejected `max` for every model whose Responses key accepts it: for GPT-6.2 Astra and Sol on 2026-12-18, for GPT-6.3 Astra on 2026-12-22, and for the other models in the first two rows on 2026-12-21. On the last two dates the HTTP 400 listed `xhigh` as the highest supported value. No Chat Completions key declares `:max`; use the Responses key for that level.
 - **GPT-5.5, GPT-5.4, and GPT-5.4 mini.** On 2026-12-18, with function tools in the request, Chat Completions accepted no level or `none`, and returned HTTP 400 for `low` through `xhigh`, saying that function tools with a reasoning effort are not supported there and to use `/v1/responses`. A task, conversation, or agent with model tools sends them as function tools, so `open_ai_gpt_5_5`, `open_ai_gpt_5_4`, and `open_ai_gpt_5_4_mini` declare only `:none`. For another level on these models, use the Responses key (`open_ai_responses_gpt_5_5`, `open_ai_responses_gpt_5_4`, or `open_ai_responses_gpt_5_4_mini`).
 
 Every other model declares no levels, including the Anthropic, AWS Bedrock, OpenRouter, and xAI keys and the deprecated OpenAI keys. `Raif::Llm#reasoning_effort_levels` and `#accepts_reasoning_effort?(level)` tell you what a model accepts.

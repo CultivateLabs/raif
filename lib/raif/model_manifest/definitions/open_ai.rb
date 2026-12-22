@@ -34,7 +34,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Smoke 2026-12-22: Chat Completions accepted low through xhigh and rejected max.
+          reasoning_effort_levels: %i[low medium high xhigh]
         }
       },
       responses: {
@@ -47,7 +49,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models/gpt-6.3-astra, checked 2026-12-22.
+          reasoning_effort_levels: %i[low medium high xhigh max]
         }
       }
     }
