@@ -3,9 +3,9 @@
 module Raif::Concerns::HasLlm
   extend ActiveSupport::Concern
 
-  included do
-    validates :llm_model_key, presence: true, inclusion: { in: ->{ Raif.available_llm_keys.map(&:to_s) } }
+  include Raif::Concerns::ValidatesLlmModelKey
 
+  included do
     before_validation -> do
       next unless llm_model_key.nil?
 
