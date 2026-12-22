@@ -134,10 +134,16 @@ module Raif
       # to the caller instead of logging/reporting it as an error.
       raise if e.is_a?(Raif::Errors::ModelCompletionAuthorizationError)
 
-      logger.error e.message
-      logger.error e.backtrace.join("\n")
+      # A refusal is the model's answer to this prompt, not a fault in the host app or the
+      # provider, so it is logged and recorded on the task but not reported.
+      if e.is_a?(Raif::Errors::RefusalError)
+        logger.warn e.message
+      else
+        logger.error e.message
+        logger.error e.backtrace.join("\n")
 
-      Rails.error.report(e, handled: true, severity: :error, context: { component: "raif_task", action: name })
+        Rails.error.report(e, handled: true, severity: :error, context: { component: "raif_task", action: name })
+      end
 
       task
     end

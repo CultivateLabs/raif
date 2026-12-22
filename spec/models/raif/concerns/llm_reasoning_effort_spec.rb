@@ -125,7 +125,7 @@ RSpec.describe Raif::Concerns::LlmReasoningEffort do
 
     it "raises at declaration for a nil level or for both a hash and keywords" do
       expect { declaring_class { llm_reasoning_effort google_gemini_4_carbon: nil } }.to raise_error(ArgumentError, /nil/)
-      expect { declaring_class { llm_reasoning_effort({ google_gemini_4_carbon: :low }, google_gemini_4_argon: :low) } }
+      expect { declaring_class { llm_reasoning_effort({ google_gemini_4_carbon: :low }, google_gemini_4_hydrogen: :low) } }
         .to raise_error(ArgumentError, /either/)
     end
   end
