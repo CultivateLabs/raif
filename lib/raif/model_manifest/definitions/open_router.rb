@@ -120,6 +120,54 @@ provider :open_router do |p|
   )
 
   p.model(
+    key: :open_router_claude_5_6_opus,
+    api_name: "anthropic/claude-opus-5.6",
+    display_name: "Anthropic Claude 5.6 Opus (via OpenRouter)",
+    max_completion_tokens: 128_000,
+    pricing: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 },
+    capabilities: {
+      temperature: false,
+      structured_outputs: true,
+      native_tool_use: true,
+      forced_tool_choice: false,
+      required_tool_choice: false,
+      streaming: true,
+      batch_inference: false,
+      images: true,
+      pdfs: true,
+      provider_managed_tools: []
+    },
+    lifecycle: {
+      status: :active,
+      added_on: Date.new(2026, 12, 21)
+    }
+  )
+
+  p.model(
+    key: :open_router_claude_5_6_sonnet,
+    api_name: "anthropic/claude-sonnet-5.6",
+    display_name: "Anthropic Claude 5.6 Sonnet (via OpenRouter)",
+    max_completion_tokens: 128_000,
+    pricing: { cache_read_per_million: 0.1, input_per_million: 2.0, output_per_million: 10.0 },
+    capabilities: {
+      temperature: false,
+      structured_outputs: true,
+      native_tool_use: true,
+      forced_tool_choice: false,
+      required_tool_choice: false,
+      streaming: true,
+      batch_inference: false,
+      images: true,
+      pdfs: true,
+      provider_managed_tools: []
+    },
+    lifecycle: {
+      status: :active,
+      added_on: Date.new(2026, 12, 21)
+    }
+  )
+
+  p.model(
     key: :open_router_claude_5_5_opus,
     api_name: "anthropic/claude-opus-5.5",
     display_name: "Anthropic Claude 5.5 Opus (via OpenRouter)",
@@ -883,7 +931,12 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :active
+      status: :deprecated,
+      deprecated_on: Date.new(2026, 10, 31),
+      retirement_date: Date.new(2027, 4, 30),
+      migration_note: "Mistral deprecated mistral-large-2512 on 2026-10-31 and retires it on 2027-04-30, naming " \
+        "Mistral Large 4 as the replacement. Raif has Mistral Large 4 on the Mistral API as mistral_large_4 and " \
+        "has no OpenRouter key for it."
     }
   )
 
@@ -905,10 +958,11 @@ provider :open_router do |p|
     lifecycle: {
       status: :deprecated,
       added_on: Date.new(2026, 9, 1),
-      deprecated_on: Date.new(2026, 11, 23),
-      retirement_date: Date.new(2027, 1, 31),
-      migration_note: "OpenRouter lists an expiration date of 2027-01-31 for mistralai/mistral-medium-3-5 and names no " \
-        "direct successor."
+      deprecated_on: Date.new(2026, 10, 31),
+      retirement_date: Date.new(2027, 4, 30),
+      migration_note: "Mistral deprecated mistral-medium-3-5 on 2026-10-31 and retires it on 2027-04-30, naming " \
+        "Mistral Large 4 as the replacement. Raif has Mistral Large 4 on the Mistral API as mistral_large_4 and " \
+        "has no OpenRouter key for it. OpenRouter listed no expiration date for mistralai/mistral-medium-3-5 on 2026-12-21."
     }
   )
 

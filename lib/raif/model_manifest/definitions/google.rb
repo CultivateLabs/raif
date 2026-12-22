@@ -10,6 +10,35 @@ provider :google do |p|
   )
 
   p.model(
+    key: :google_gemini_helium,
+    api_name: "gemini-helium",
+    display_name: "Google Gemini Helium",
+    max_completion_tokens: 65_536,
+    pricing: {
+      cache_read_per_million: 0.075,
+      input_per_million: 1.5,
+      output_per_million: 7.5
+    },
+    capabilities: {
+      temperature: false,
+      structured_outputs: true,
+      native_tool_use: true,
+      streaming: true,
+      batch_inference: true,
+      images: true,
+      pdfs: true,
+      provider_managed_tools: %i[web_search code_execution],
+      # Per https://aistudio.google.com/docs/whats-new-gemini-helium, checked 2026-12-21.
+      reasoning_effort_levels: %i[minimal low medium high xhigh],
+      long_decode: true
+    },
+    lifecycle: {
+      status: :active,
+      added_on: Date.new(2026, 12, 21)
+    }
+  )
+
+  p.model(
     key: :google_gemini_4_neon,
     api_name: "gemini-4-neon",
     display_name: "Google Gemini 4 Neon",

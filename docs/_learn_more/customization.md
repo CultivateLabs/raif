@@ -156,7 +156,7 @@ When enabled, Raif will set `cache_control: { type: "ephemeral" }` on the Anthro
 
 # Long Decode
 
-Gemini 4 models on Google's API (`google_gemini_4_neon`, `google_gemini_4_hydrogen`, `google_gemini_4_carbon`) produce a long response in hops. A hop holds up to 65,536 output tokens when streamed, and 32,768 for a non-streaming request to Carbon. A hop that ends with the finish reason `CONTINUATION` returns a continuation token, and sending the same request again with that token continues the response.
+Gemini 4 and Gemini Helium models on Google's API (`google_gemini_4_neon`, `google_gemini_4_hydrogen`, `google_gemini_4_carbon`, `google_gemini_helium`) produce a long response in hops. A hop holds up to 65,536 output tokens when streamed, and 32,768 for a non-streaming request to Carbon. A hop that ends with the finish reason `CONTINUATION` returns a continuation token, and sending the same request again with that token continues the response.
 
 Raif continues the response only when the caller opts in, either with `long_decode: true` on `Raif::Llm#chat` or with `llm_long_decode true` on a task:
 
@@ -216,7 +216,7 @@ The manifest capability `encrypted_reasoning` becomes `model_provider_settings[:
 
 The manifest capability `strict_structured_outputs` becomes `model_provider_settings[:supports_strict_structured_outputs]`. When it is set, `Raif::Llms::Bedrock` sends `additional_model_request_fields: { text: { format: { strict: true } } }` with a native structured output request, which the Bedrock model cards for OpenAI GPT models call for. A custom registration of one of those models on `Raif::Llms::Bedrock` can pass `supports_strict_structured_outputs: true`. The setting defaults to `false`, and no other adapter reads it.
 
-The manifest capability `long_decode` becomes `model_provider_settings[:supports_long_decode]`. Only `Raif::Llms::Google` reads it, to continue a Gemini 4 response across hops when a caller opts in (see [Long decode](#long-decode)). The setting defaults to `false`.
+The manifest capability `long_decode` becomes `model_provider_settings[:supports_long_decode]`. Only `Raif::Llms::Google` reads it, to continue a Gemini 4 or Gemini Helium response across hops when a caller opts in (see [Long decode](#long-decode)). The setting defaults to `false`.
 
 Use `llm.supports_forced_tool_choice?` and `llm.supports_required_tool_choice?` to inspect these settings. Agents also consult `supports_faithful_required_tool_choice?(tools)` for provider restrictions tied to the available tool types. Unsupported explicit choices raise `Raif::Errors::UnsupportedFeatureError` before a request is sent. Agents use automatic selection when neither constraint is supported and still validate that the expected tool was called.
 
