@@ -1243,6 +1243,42 @@ RSpec.describe Raif::Llms::Anthropic, type: :model do
         end.to raise_error(Raif::Errors::TruncatedResponseError, /cut off at the output limit \(finish reason: max_tokens\)/)
       end
 
+      it "validates a streamed response once, after its final write" do
+        streamed = Raif::ModelCompletion.create!(
+          messages: [{ role: "user", content: "Tell me a joke" }],
+          llm_model_key: "anthropic_claude_4_6_sonnet",
+          model_api_name: "claude-sonnet-4-6",
+          response_format: "json",
+          stream_response: true
+        )
+        allow(streamed).to receive(:json_response_schema).and_return(test_task.json_response_schema)
+        events = [
+          { "type" => "message_start", "message" => { "id" => "msg_123", "usage" => { "input_tokens" => 10, "output_tokens" => 0 } } },
+          { "type" => "content_block_start", "index" => 0, "content_block" => { "type" => "text", "text" => "" } },
+          { "type" => "content_block_delta", "index" => 0, "delta" => { "type" => "text_delta", "text" => "{\"sco" } },
+          { "type" => "content_block_stop", "index" => 0 },
+          { "type" => "message_delta", "delta" => { "stop_reason" => "max_tokens" }, "usage" => { "output_tokens" => 3 } },
+          { "type" => "message_stop" }
+        ]
+        stubs = Faraday::Adapter::Test::Stubs.new
+        stubs.post("messages") do |env|
+          events.each do |event|
+            sse = "event: #{event["type"]}\ndata: #{event.to_json}\n\n"
+            env.request.on_data.call(sse, sse.bytesize, env)
+          end
+          [200, { "Content-Type" => "text/event-stream" }, ""]
+        end
+        allow(llm).to receive(:connection).and_return(Faraday.new { |builder| builder.adapter :test, stubs })
+        allow(Raif.logger).to receive(:warn)
+
+        expect do
+          llm.send(:perform_model_completion!, streamed) { |_mc, _delta, _event| nil }
+        end.to raise_error(Raif::Errors::TruncatedResponseError)
+
+        expect(Raif.logger).not_to have_received(:warn).with(/could not persist final streaming state/)
+        expect(streamed.reload.raw_response).to eq("{\"sco")
+      end
+
       it "leaves truncated JSON from a refusal for the refusal handling" do
         response_json = {
           "id" => "msg_123",

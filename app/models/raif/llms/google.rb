@@ -161,11 +161,27 @@ private
 
     response
   rescue StandardError
-    if model_completion.stream_response?
-      state.record_discarded_usage!(dropped_stream_usage(state.current_stream))
-      restore_long_decode_snapshot!(model_completion, state)
+    roll_back_dropped_hop!(model_completion, state)
+    raise
+  rescue Exception
+    # Interrupt, a worker shutdown or an outer timeout: a failed rollback is
+    # logged so the original exception still propagates.
+    begin
+      roll_back_dropped_hop!(model_completion, state)
+    rescue StandardError => e
+      Raif.logger.warn(
+        "Raif::Llms::Google - could not roll back long decode hop for model completion #{model_completion.id}: " \
+          "#{e.class}: #{e.message}"
+      )
     end
     raise
+  end
+
+  def roll_back_dropped_hop!(model_completion, state)
+    return unless model_completion.stream_response?
+
+    state.record_discarded_usage!(dropped_stream_usage(state.current_stream))
+    restore_long_decode_snapshot!(model_completion, state)
   end
 
   # A hop has ended when its candidate has a finish reason or Google blocked the prompt.

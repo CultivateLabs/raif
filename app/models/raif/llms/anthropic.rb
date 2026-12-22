@@ -30,7 +30,9 @@ class Raif::Llms::Anthropic < Raif::Llm
       end
     end
 
-    unless model_completion.stream_response?
+    if model_completion.stream_response?
+      validate_native_json_response!(model_completion)
+    else
       update_model_completion(model_completion, response.body)
     end
 
@@ -77,7 +79,9 @@ private
     return unless persist
 
     model_completion.save!
-    validate_native_json_response!(model_completion)
+    # A stream validates once in perform_model_completion!, after its final
+    # write, so a bad response is not reported as a failed write.
+    validate_native_json_response!(model_completion) unless model_completion.stream_response?
   end
 
   def build_request_parameters(model_completion)

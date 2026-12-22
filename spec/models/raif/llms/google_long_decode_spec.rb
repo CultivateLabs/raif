@@ -31,6 +31,7 @@ RSpec.describe Raif::Llms::Google, "long decode" do
         events = stream_replies.shift || raise("no stream queued for request #{sent_bodies.size}")
         events.each do |event|
           raise Faraday::ConnectionFailed, "stream dropped" if event == :drop
+          raise event if event.is_a?(Class)
 
           chunk = "data: #{event.to_json}\r\n\r\n"
           env.request.on_data.call(chunk, chunk.bytesize, env)
@@ -374,6 +375,17 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(model_completion.long_decode_hops).to eq(1)
       expect(model_completion.prompt_tokens).to eq(69_645 + (3 * 135_181))
       expect(model_completion.completion_tokens).to eq(65_536 + (3 * 3_835))
+    end
+
+    it "rolls back to the kept hop when an exception outside StandardError ends a later hop" do
+      stub_const("StreamAborted", Class.new(Exception))
+      stream_replies.push(stream_hop1, [stream_hop2.first, StreamAborted])
+
+      expect { stream_chat }.to raise_error(StreamAborted)
+
+      model_completion = Raif::ModelCompletion.last
+      expect(model_completion.raw_response).to eq(text_of(stream_hop1).strip)
+      expect(model_completion.long_decode_hops).to eq(1)
     end
 
     it "saves billed usage when hop 1 drops before a checkpoint on every attempt" do

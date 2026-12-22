@@ -366,6 +366,36 @@ RSpec.describe "Streaming model completion save throttling" do
       expect(Raif.logger).to have_received(:warn).with(/could not persist final streaming state/).once
     end
 
+    it "retries a stream that sends only [DONE] instead of keeping the failed attempt's text" do
+      allow(Raif.config).to receive(:llm_request_max_retries).and_return(2)
+      send_sse = ->(env, payload) do
+        sse = "data: #{payload}\r\n\r\n"
+        env.request.on_data.call(sse, sse.bytesize, env)
+      end
+      attempts = [
+        ->(env) do
+          send_sse.call(env, content_events(["partial"]).first.to_json)
+          raise Faraday::TimeoutError, "timed out"
+        end,
+        ->(env) { send_sse.call(env, "[DONE]") },
+        ->(env) do
+          open_router_events(["fresh"]).each { |event| send_sse.call(env, event.to_json) }
+          send_sse.call(env, "[DONE]")
+        end
+      ]
+      stubs = Faraday::Adapter::Test::Stubs.new
+      stubs.post("chat/completions") do |env|
+        attempts.shift.call(env)
+        [200, { "Content-Type" => "text/event-stream" }, ""]
+      end
+      allow(llm).to receive(:connection).and_return(Faraday.new { |builder| builder.adapter :test, stubs })
+
+      model_completion = llm.chat(messages: [{ role: "user", content: "Hello" }]) { |_mc, _delta, _event| nil }
+
+      expect(attempts).to be_empty
+      expect(model_completion.reload.raw_response).to eq("fresh")
+    end
+
     it "writes the last state when the caller's block returns early" do
       stub_save_policy(interval: 60)
       stub_open_router_stream(content_events(["first", "second"]), include_done: false)

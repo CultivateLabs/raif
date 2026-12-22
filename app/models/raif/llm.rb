@@ -716,8 +716,12 @@ module Raif
       handler
     end
 
+    # A terminal event applies this attempt's response even when nothing arrived
+    # since the last write: a retry reuses the record, and a stream that sends
+    # only [DONE] must replace the failed attempt's text. A write that changes
+    # nothing sends no UPDATE.
     def persist_streaming_completion(model_completion, response_json, save_state, terminal: false)
-      return unless save_state.pending?
+      return unless terminal || save_state.pending?
 
       if terminal
         update_model_completion(model_completion, response_json)
