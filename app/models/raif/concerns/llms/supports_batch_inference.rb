@@ -126,7 +126,8 @@ protected
     Raif::Errors::RefusalError,
     Raif::Errors::AbortedResponseError,
     Raif::Errors::TruncatedResponseError,
-    Raif::Errors::InvalidJsonResponseError
+    Raif::Errors::InvalidJsonResponseError,
+    Raif::Errors::SchemaEnforcementError
   ].freeze
 
   # Every adapter's #apply_batch_result calls this for an entry the provider reports as successful.

@@ -221,6 +221,7 @@ module Raif
         Net::ReadTimeout,
         Net::OpenTimeout,
         Raif::Errors::BlankResponseError,
+        Raif::Errors::SchemaEnforcementError,
       ]
       # Schedule for the self-rescheduling Raif::PollModelCompletionBatchJob.
       # The Nth poll waits poll_schedule[N] (clamped to the last entry once exhausted).
