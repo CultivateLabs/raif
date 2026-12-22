@@ -326,7 +326,6 @@ module Raif
 
         @mutex.synchronize do
           append({ type: "result", eval_set: eval_set, elapsed_seconds: elapsed_seconds.round(3), result: payload })
-          append_transcript(eval_set, transcript) if transcript
 
           (@results[eval_set] ||= []) << payload
           @recorded_keys << self.class.key(
@@ -334,6 +333,7 @@ module Raif
             case_id: payload[:case_id],
             run_index: payload[:run_index]
           )
+          append_transcript(eval_set, transcript) if transcript
         end
 
         payload
@@ -403,12 +403,17 @@ module Raif
         write(record, mode: "w")
       end
 
+      # A transcript is a debugging aid nothing reads back, so a failed write warns once and stops writing
+      # transcripts rather than aborting a run and every execution in flight with it.
       def append_transcript(eval_set, transcript)
         path = transcripts_path
-        return if path.nil?
+        return if path.nil? || @transcripts_failed
 
         FileUtils.mkdir_p(path.dirname)
         File.open(path, "a") { |file| file.puts(JSON.generate({ eval_set: eval_set }.merge(transcript))) }
+      rescue StandardError => e
+        @transcripts_failed = true
+        warn "Raif evals: writing transcripts to #{path} failed (#{e.class}: #{e.message}); the run continues without them."
       end
 
       def write(record, mode:)

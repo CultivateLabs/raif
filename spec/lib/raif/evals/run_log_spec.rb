@@ -93,6 +93,23 @@ RSpec.describe Raif::Evals::RunLog do
       expect(File.readlines(log.path).count).to eq(2)
     end
 
+    it "keeps recording results, and warns once, when the transcripts directory cannot be written" do
+      blocker = results_dir.join("not_a_directory")
+      FileUtils.mkdir_p(results_dir)
+      File.write(blocker, "")
+      allow(Raif.config).to receive(:evals_transcripts_dir).and_return(blocker.to_s)
+
+      expect do
+        2.times do |i|
+          log.record(eval_set: "MyEvalSet", result: eval_result(description: "r#{i}", eval_id: "MyEvalSet#r#{i}-abc123"),
+            transcript: { description: "r#{i}", model_completions: [] })
+        end
+      end.to output(satisfy { |text| text.scan(/writing transcripts to .*not_a_directory.* failed/).one? }).to_stderr
+
+      expect(log.results_count).to eq(2)
+      expect(log.recorded?(eval_id: "MyEvalSet#r1-abc123")).to be true
+    end
+
     it "writes no transcript when no directory is configured" do
       log.record(eval_set: "MyEvalSet", result: eval_result(description: "first", eval_id: "MyEvalSet#first-abc123"),
         transcript: { description: "first", model_completions: [] })
