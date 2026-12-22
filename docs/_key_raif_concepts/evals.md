@@ -531,13 +531,26 @@ Full capture includes every prompt, message, and response, which for a [dataset]
 ```ruby
 Raif.configure do |config|
   # :full (default) - prompts, messages, and responses, plus tokens and cost
-  # :summary        - tokens and cost only
+  # :summary        - tokens and cost, plus each tool call's name and arguments
   # :none           - omit the model_completions array entirely
   config.evals_capture_model_completions = :summary
 end
 ```
 
-The per-eval `usage` object and the run's `summary` totals are the same under all three modes; only the per-call prompt and response text is dropped. The effective mode is recorded in the results `configuration` block, so a later reader can tell a deliberately trimmed capture from a run that made no LLM calls at all.
+The per-eval `usage` object and the run's `summary` totals are the same under all three modes; only the per-call prompt and response text is dropped. Under `:summary`, a call that asked for tools keeps a `response_tool_calls` array of each call's `name` and `arguments`, without provider metadata such as encrypted reasoning, so the results still show what the model did. The effective mode is recorded in the results `configuration` block, so a later reader can tell a deliberately trimmed capture from a run that made no LLM calls at all.
+
+### Writing Transcripts to a Separate Directory
+
+To keep results small but still be able to read every prompt and response when an eval fails, set a transcripts directory:
+
+```ruby
+Raif.configure do |config|
+  config.evals_capture_model_completions = :summary
+  config.evals_transcripts_dir = Rails.root.join("tmp", "eval_transcripts")
+end
+```
+
+Each run then also writes `<run>.transcripts.jsonl` to that directory, named after its results file, whatever the capture mode. It holds one line per eval execution: the eval set, `description`, `eval_id`, `case_id`, `run_index`, and the full `model_completions` of that execution, judge calls included. Concurrent runs write every worker's executions to the one file, and `--resume` appends to it. The console prints the file's path after the results path. Nothing reads the file back, so the directory can be cleaned up on any schedule without affecting reports, comparisons, or resumes. The default, `nil`, writes no transcripts.
 
 # Datasets
 
