@@ -6,12 +6,12 @@ http_interactions:
     body:
       encoding: UTF-8
       string: '{"model":"grok-4.3","messages":[{"role":"user","content":[{"type":"text","text":"Tell
-        me a joke"}]}],"temperature":0.7,"response_format":{"type":"json_schema","json_schema":{"name":"json_response_schema","strict":true,"schema":{"type":"object","additionalProperties":false,"properties":{"joke":{"type":"string"},"answer":{"type":"string"}},"required":["joke","answer"]}}}}'
+        me a joke"}]}],"response_format":{"type":"json_schema","json_schema":{"name":"json_response_schema","strict":true,"schema":{"type":"object","additionalProperties":false,"properties":{"joke":{"type":"string"},"answer":{"type":"string"}},"required":["joke","answer"]}}}}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.14.1
+      - Faraday v2.15.1
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -24,20 +24,53 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Mon, 18 May 2026 19:45:11 GMT
+      - Thu, 03 Dec 2026 21:48:36 GMT
       Content-Type:
       - application/json
       Transfer-Encoding:
       - chunked
       Connection:
       - keep-alive
+      Strict-Transport-Security:
+      - max-age=31536000
+      X-Watermark:
+      - 'false'
+      X-Ratelimit-Limit-Tokens:
+      - '10000000'
+      X-Ratelimit-Remaining-Tokens:
+      - '9998960'
+      X-Ratelimit-Limit-Requests:
+      - '1800'
+      X-Ratelimit-Remaining-Requests:
+      - '1798'
+      Cf-Cache-Status:
+      - DYNAMIC
       X-Request-Id:
       - "<REQUEST_ID>"
+      X-Zero-Data-Retention:
+      - 'false'
+      X-Data-Retention:
+      - general
+      X-Metrics-Ttft-Ms:
+      - '189.2'
+      X-Metrics-E2e-Ms:
+      - '4115.9'
+      Vary:
+      - origin, access-control-request-method, access-control-request-headers
+      Access-Control-Allow-Origin:
+      - "*"
+      Access-Control-Expose-Headers:
+      - "*"
       Server:
       - cloudflare
+      Cf-Ray:
+      - a645c6b0999717d6-ORD
     body:
       encoding: ASCII-8BIT
-      string: '{"id":"chatcmpl-abc123","object":"chat.completion","created":1779133500,"model":"grok-4.3","choices":[{"index":0,"message":{"role":"assistant","content":"{\"joke\":\"Why
-        don''t scientists trust atoms?\",\"answer\":\"Because they make up everything.\"}","refusal":null},"finish_reason":"stop"}],"usage":{"prompt_tokens":120,"completion_tokens":24,"total_tokens":144,"prompt_tokens_details":{"text_tokens":120,"audio_tokens":0,"image_tokens":0,"cached_tokens":64},"completion_tokens_details":{"reasoning_tokens":0,"audio_tokens":0,"accepted_prediction_tokens":0,"rejected_prediction_tokens":0},"num_sources_used":0,"cost_in_usd_ticks":1500000},"system_fingerprint":"fp_abc123"}'
-  recorded_at: Mon, 18 May 2026 19:45:11 GMT
-recorded_with: VCR 6.4.0
+      string: '{"id":"<REQUEST_ID>","object":"chat.completion","created":1796334512,"model":"grok-4.3","choices":[{"index":0,"message":{"role":"assistant","content":"{\n  \"joke\":
+        \"Why did the scarecrow win an award?\",\n  \"answer\": \"Because he was outstanding
+        in his field!\"\n}","reasoning_content":"The system prompt requires a JSON
+        response with \"joke\" and \"answer\" fields. I''ll provide a joke in that
+        format.","refusal":null},"finish_reason":"stop"}],"usage":{"prompt_tokens":249,"completion_tokens":30,"total_tokens":610,"prompt_tokens_details":{"text_tokens":249,"audio_tokens":0,"image_tokens":0,"cached_tokens":128},"completion_tokens_details":{"reasoning_tokens":331,"audio_tokens":0,"accepted_prediction_tokens":0,"rejected_prediction_tokens":0},"num_sources_used":0,"cost_in_usd_ticks":10793500},"system_fingerprint":"fp_abc123","service_tier":"default"}'
+  recorded_at: Thu, 03 Dec 2026 21:48:36 GMT
+recorded_with: VCR 6.4.1

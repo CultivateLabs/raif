@@ -83,7 +83,7 @@ module Raif::Concerns::Llms::Mistral::BatchInference
       elsif error_envelope.present?
         error_envelope.to_s
       elsif response_envelope.is_a?(Hash)
-        response_envelope.dig("body", "message") || response_envelope.dig("body", "detail").to_s.presence
+        batch_error_message(response_envelope["body"])
       end
 
       fail_batch_entry!(mc, err_message, code: response_envelope&.dig("status_code"))
@@ -93,6 +93,16 @@ module Raif::Concerns::Llms::Mistral::BatchInference
   end
 
 private
+
+  # Mistral's error file can hold the body as a JSON string instead of an object.
+  def batch_error_message(body)
+    text = body if body.is_a?(String)
+    body = JSON.parse(text) if text
+    message = body["message"].presence || body["detail"].to_s.presence if body.is_a?(Hash)
+    message || text.presence
+  rescue JSON::ParserError
+    text.presence
+  end
 
   def apply_batch_job!(batch, body)
     new_status = map_batch_status(body["status"])

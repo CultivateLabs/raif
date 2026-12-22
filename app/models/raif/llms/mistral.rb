@@ -74,7 +74,8 @@ private
 
   def build_completion_args(model_completion)
     args = {}
-    args[:temperature] = (model_completion.temperature || default_temperature).to_f if supports_temperature?
+    temperature = request_temperature(model_completion)
+    args[:temperature] = temperature unless temperature.nil?
 
     max_tokens = model_completion.max_completion_tokens || default_max_completion_tokens
     args[:max_tokens] = max_tokens if max_tokens.present?

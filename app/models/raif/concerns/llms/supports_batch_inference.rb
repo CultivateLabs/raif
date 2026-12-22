@@ -126,7 +126,8 @@ protected
     Raif::Errors::RefusalError,
     Raif::Errors::AbortedResponseError,
     Raif::Errors::TruncatedResponseError,
-    Raif::Errors::InvalidJsonResponseError
+    Raif::Errors::InvalidJsonResponseError,
+    Raif::Errors::SchemaEnforcementError
   ].freeze
 
   # Every adapter's #apply_batch_result calls this for an entry the provider reports as successful.
@@ -196,9 +197,9 @@ protected
   # here. A completion with no limit at all gets the cap too, since the provider
   # default can exceed it. The temperature is also matched to the model's
   # current setting, which can change between build and submission: cleared if
-  # the model does not accept one, else defaulted if missing. A saved reasoning
-  # effort the model no longer declares raises instead, since there is no level
-  # to substitute and the provider would reject that entry.
+  # the model does not accept one, else given the fallback if missing. A saved
+  # reasoning effort the model no longer declares raises instead, since there is
+  # no level to substitute and the provider would reject that entry.
   # Both changes are made in memory only; the adapter saves them with
   # #persist_batch_completion_settings! once the provider accepts the batch.
   def submittable_batch_completions(batch)
@@ -226,7 +227,7 @@ protected
       end
     end
 
-    completions.each { |mc| mc.temperature = supports_temperature? ? (mc.temperature || default_temperature) : nil }
+    completions.each { |mc| mc.temperature = supports_temperature? ? (mc.temperature || fallback_temperature) : nil }
 
     completions
   end
