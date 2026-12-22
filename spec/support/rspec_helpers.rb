@@ -29,6 +29,24 @@ module Raif
       test_llm
     end
 
+    # Makes a registered LLM key look retired for the current example: its config moves from
+    # Raif.llm_registry to Raif.retired_llm_registry, with the given retirement fields. Both
+    # registries are stubbed, so RSpec restores them after the example.
+    #
+    # @return [Hash] the retired config
+    def retire_llm_key(llm_model_key, retirement_date: Date.new(2026, 11, 30), replacement_key: nil, migration_note: nil)
+      key = llm_model_key.to_sym
+      config = Raif.llm_registry.fetch(key).merge(
+        retirement_date: retirement_date,
+        replacement_key: replacement_key,
+        migration_note: migration_note
+      )
+
+      allow(Raif).to receive(:llm_registry).and_return(Raif.llm_registry.except(key))
+      allow(Raif).to receive(:retired_llm_registry).and_return(Raif.retired_llm_registry.merge(key => config))
+      config
+    end
+
     def stub_raif_task(task, &block)
       allow(Raif.config).to receive(:llm_api_requests_enabled){ true }
 

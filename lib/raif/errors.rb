@@ -3,6 +3,7 @@
 require "raif/errors/archive_busy_error"
 require "raif/errors/archive_storage_error"
 require "raif/errors/invalid_batch_error"
+require "raif/errors/retired_model_error"
 require "raif/errors/batch_entry_rejected_error"
 require "raif/errors/batch_entry_missing_error"
 require "raif/errors/invalid_config_error"
