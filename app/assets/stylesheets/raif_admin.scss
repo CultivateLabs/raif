@@ -1,3 +1,5 @@
+@use "sass:color";
+
 // Variables
 $primary-color: #3b82f6;
 $secondary-color: #1e3a8a;
@@ -46,7 +48,7 @@ body.raif-admin {
     transition: $transition;
 
     &:hover {
-      color: darken($primary-color, 10%);
+      color: color.adjust($primary-color, $lightness: -10%, $space: hsl);
     }
   }
 
@@ -56,7 +58,7 @@ body.raif-admin {
     padding: 0.75rem 1.5rem;
 
     &.navbar-dark {
-      background: linear-gradient(135deg, $secondary-color, darken($secondary-color, 10%)) !important;
+      background: linear-gradient(135deg, $secondary-color, color.adjust($secondary-color, $lightness: -10%, $space: hsl)) !important;
     }
 
     .navbar-brand {
