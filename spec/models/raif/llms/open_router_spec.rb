@@ -54,21 +54,21 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
       it "makes a request to the OpenRouter API and processes the text response", vcr: { cassette_name: "open_router/text_response" } do
         model_completion = llm.chat(messages: [{ role: "user", content: "Hello" }], system_prompt: "You are a helpful assistant.")
 
-        expect(model_completion.raw_response).to eq("Hello! How can I assist you today?")
-        expect(model_completion.completion_tokens).to eq(9)
-        expect(model_completion.prompt_tokens).to eq(22)
-        expect(model_completion.total_tokens).to eq(31)
+        expect(model_completion.raw_response).to eq("Hello. Is there something I can help you with, or would you like to chat?")
+        expect(model_completion.completion_tokens).to eq(19)
+        expect(model_completion.prompt_tokens).to eq(42)
+        expect(model_completion.total_tokens).to eq(61)
         expect(model_completion.llm_model_key).to eq("open_router_llama_3_1_8b_instruct")
         expect(model_completion.model_api_name).to eq("meta-llama/llama-3.1-8b-instruct")
         expect(model_completion.response_format).to eq("text")
-        expect(model_completion.temperature).to eq(0.7)
+        expect(model_completion.temperature).to be_nil
         expect(model_completion.system_prompt).to eq("You are a helpful assistant.")
         expect(model_completion.response_array).to eq([{
           "finish_reason" => "stop",
           "index" => 0,
           "logprobs" => nil,
           "message" => {
-            "content" => "Hello! How can I assist you today?",
+            "content" => "Hello. Is there something I can help you with, or would you like to chat?",
             "reasoning" => nil,
             "refusal" => nil,
             "role" => "assistant"
@@ -85,10 +85,10 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
           response_format: :json
         )
 
-        expect(model_completion.raw_response).to eq("{\n  \"joke\": \"Why don't scientists trust atoms?\",\n  \"answer\": \"Because they make up everything!\"\n}") # rubocop:disable Layout/LineLength
+        expect(model_completion.raw_response).to eq("{\"joke\": \"A man walked into a library and asked the librarian, 'Do you have any books on Pavlov's dogs and Schrödinger's cat?' The librarian replied, 'It rings a bell, but I'm not sure if it's here or not.'\"}") # rubocop:disable Layout/LineLength
         expect(model_completion.response_format).to eq("json")
-        expect(model_completion.parsed_response).to eq({ "joke" => "Why don't scientists trust atoms?", "answer" => "Because they make up everything!" }) # rubocop:disable Layout/LineLength
-        expect(model_completion.completion_tokens).to eq(27)
+        expect(model_completion.parsed_response).to eq({ "joke" => "A man walked into a library and asked the librarian, 'Do you have any books on Pavlov's dogs and Schrödinger's cat?' The librarian replied, 'It rings a bell, but I'm not sure if it's here or not.'" }) # rubocop:disable Layout/LineLength
+        expect(model_completion.completion_tokens).to eq(60)
         expect(model_completion.prompt_tokens).to eq(55)
         expect(model_completion.response_array).to eq([{
           "logprobs" => nil,
@@ -98,7 +98,7 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
           "message" =>
          {
            "role" => "assistant",
-           "content" => "{\n  \"joke\": \"Why don't scientists trust atoms?\",\n  \"answer\": \"Because they make up everything!\"\n}",
+           "content" => "{\"joke\": \"A man walked into a library and asked the librarian, 'Do you have any books on Pavlov's dogs and Schrödinger's cat?' The librarian replied, 'It rings a bell, but I'm not sure if it's here or not.'\"}", # rubocop:disable Layout/LineLength
            "refusal" => nil,
            "reasoning" => nil
          }
@@ -170,29 +170,29 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
           available_model_tools: [Raif::ModelTools::FetchUrl]
         )
 
-        expect(model_completion.raw_response).to eq("")
+        expect(model_completion.raw_response).to eq(nil)
         expect(model_completion.available_model_tools).to eq(["Raif::ModelTools::FetchUrl"])
         expect(model_completion.response_array).to eq([{
           "logprobs" => nil,
-          "finish_reason" => "stop",
-          "native_finish_reason" => "stop",
+          "finish_reason" => "tool_calls",
+          "native_finish_reason" => "tool_calls",
           "index" => 0,
           "message" => {
             "role" => "assistant",
-            "content" => "",
+            "content" => nil,
             "refusal" => nil,
             "reasoning" => nil,
             "tool_calls" => [{
               "index" => 0,
-              "id" => "call_abc123",
-              "function" => { "arguments" => "{\"url\": \"https://www.wsj.com\"}", "name" => "fetch_url" },
+              "id" => "rhss4vm4a",
+              "function" => { "arguments" => "{\"url\":\"https://www.wsj.com\"}", "name" => "fetch_url" },
               "type" => "function"
             }]
           }
         }])
 
         expect(model_completion.response_tool_calls).to eq([{
-          "provider_tool_call_id" => "call_abc123",
+          "provider_tool_call_id" => "rhss4vm4a",
           "name" => "fetch_url",
           "arguments" => { "url" => "https://www.wsj.com" }
         }])
@@ -223,10 +223,10 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
           deltas << delta
         end
 
-        expect(model_completion.raw_response).to eq("Hello! How can I help you today?")
-        expect(model_completion.completion_tokens).to eq(9)
-        expect(model_completion.prompt_tokens).to eq(11)
-        expect(model_completion.total_tokens).to eq(20)
+        expect(model_completion.raw_response).to eq("How can I assist you today?")
+        expect(model_completion.completion_tokens).to eq(8)
+        expect(model_completion.prompt_tokens).to eq(36)
+        expect(model_completion.total_tokens).to eq(44)
         expect(model_completion).to be_persisted
         expect(model_completion.messages).to eq([{
           "content" => [{
@@ -238,7 +238,7 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
         expect(model_completion.llm_model_key).to eq("open_router_llama_3_1_8b_instruct")
         expect(model_completion.model_api_name).to eq("meta-llama/llama-3.1-8b-instruct")
 
-        expect(deltas).to eq(["Hello! How", " can I help", " you today", "?"])
+        expect(deltas).to eq(["How can I assist", " you today", "?"])
       end
 
       it "streams a json response correctly", vcr: { cassette_name: "open_router/streaming_json" } do
@@ -253,11 +253,11 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
           deltas << delta
         end
 
-        expect(model_completion.raw_response).to eq("{\n  \"joke\": \"Why don't scientists trust atoms? Because they make up everything!\"\n}")
-        expect(model_completion.parsed_response).to eq({ "joke" => "Why don't scientists trust atoms? Because they make up everything!" })
-        expect(model_completion.completion_tokens).to eq(21)
-        expect(model_completion.prompt_tokens).to eq(70)
-        expect(model_completion.total_tokens).to eq(91)
+        expect(model_completion.raw_response).to eq("{\n  \"joke\": \"I told my wife she was drawing her eyebrows too high. She looked surprised.\"\n}") # rubocop:disable Layout/LineLength
+        expect(model_completion.parsed_response).to eq({ "joke" => "I told my wife she was drawing her eyebrows too high. She looked surprised." })
+        expect(model_completion.completion_tokens).to eq(24)
+        expect(model_completion.prompt_tokens).to eq(106)
+        expect(model_completion.total_tokens).to eq(130)
         expect(model_completion).to be_persisted
         expect(model_completion.messages).to eq([
           {
@@ -272,15 +272,7 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
         expect(model_completion.llm_model_key).to eq("open_router_llama_3_1_8b_instruct")
         expect(model_completion.model_api_name).to eq("meta-llama/llama-3.1-8b-instruct")
 
-        expect(deltas).to eq([
-          "{\n  \"joke\":",
-          " \"Why don't",
-          " scientists",
-          " trust atoms",
-          "? Because they",
-          " make up everything",
-          "!\"\n}"
-        ])
+        expect(deltas).to eq(["{\n  \"joke\": \"I told my wife she was drawing her eyebrows too high. She looked surprised.\"\n}"])
       end
 
       it "streams a response with tool calls correctly", vcr: { cassette_name: "open_router/streaming_tool_calls" } do
@@ -305,18 +297,18 @@ RSpec.describe Raif::Llms::OpenRouter, type: :model do
             "role" => "assistant",
             "content" => nil,
             "tool_calls" => [{
-              "id" => "call_abc123",
+              "id" => "call-ae7dee0d-f5bd-45a2-bf41-93f60cc12b23",
               "type" => "function",
-              "function" => { "name" => "fetch_url", "arguments" => "{\"url\": \"https://www.wsj.com/\"}" }
+              "function" => { "name" => "fetch_url", "arguments" => "{\"url\": \"https://www.wsj.com\"}" }
             }],
           },
-          "finish_reason" => "stop"
+          "finish_reason" => "tool_calls"
         }])
 
         expect(model_completion.response_tool_calls).to eq([{
-          "provider_tool_call_id" => "call_abc123",
+          "provider_tool_call_id" => "call-ae7dee0d-f5bd-45a2-bf41-93f60cc12b23",
           "name" => "fetch_url",
-          "arguments" => { "url" => "https://www.wsj.com/" }
+          "arguments" => { "url" => "https://www.wsj.com" }
         }])
 
         expect(model_completion).to be_persisted
