@@ -80,6 +80,27 @@ RSpec.describe Raif::Evals::RunLog do
       expect(log.recorded?(eval_id: "MyEvalSet#second-def456", case_id: "atom", run_index: 2)).to be true
     end
 
+    it "writes a transcript to its own file, named after the results file, when a directory is configured" do
+      allow(Raif.config).to receive(:evals_transcripts_dir).and_return(results_dir.join("transcripts").to_s)
+
+      log.record(eval_set: "MyEvalSet", result: eval_result(description: "first", eval_id: "MyEvalSet#first-abc123"),
+        transcript: { description: "first", eval_id: "MyEvalSet#first-abc123", model_completions: [{ messages: ["hi"] }] })
+
+      expect(log.transcripts_path).to eq(results_dir.join("transcripts", "eval_run_20240101_120000.transcripts.jsonl"))
+      lines = File.readlines(log.transcripts_path).map { |line| JSON.parse(line) }
+      expect(lines).to eq([{ "eval_set" => "MyEvalSet", "description" => "first", "eval_id" => "MyEvalSet#first-abc123",
+        "model_completions" => [{ "messages" => ["hi"] }] }])
+      expect(File.readlines(log.path).count).to eq(2)
+    end
+
+    it "writes no transcript when no directory is configured" do
+      log.record(eval_set: "MyEvalSet", result: eval_result(description: "first", eval_id: "MyEvalSet#first-abc123"),
+        transcript: { description: "first", model_completions: [] })
+
+      expect(log.transcripts_path).to be_nil
+      expect(Dir.glob(results_dir.join("**", "*.transcripts.jsonl"))).to be_empty
+    end
+
     it "does not consider a different case or repeat recorded" do
       log.record(eval_set: "MyEvalSet",
         result: eval_result(description: "first", eval_id: "MyEvalSet#first-abc123", case_id: "atom", run_index: 1))
