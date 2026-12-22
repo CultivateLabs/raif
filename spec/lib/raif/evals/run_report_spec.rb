@@ -181,6 +181,18 @@ RSpec.describe Raif::Evals::RunReport do
       expect(described_class.new(payload).html).to include("Captured in full")
     end
 
+    it "says a summary capture still includes tool call names and arguments" do
+      payload["configuration"]["capture_model_completions"] = "summary"
+      payload["results"].values.first.first["model_completions"] = [
+        { "llm_model_key" => "raif_test_llm", "response_tool_calls" => [{ "name" => "search", "arguments" => { "query" => "acme layoffs" } }] }
+      ]
+
+      html = described_class.new(payload).html
+
+      expect(html).to include("acme layoffs")
+      expect(html).to include("each tool call's name and arguments")
+    end
+
     # A results file written before the setting existed records nothing, which is not the same as
     # recording that nothing was captured.
     it "falls back to none when the run recorded no mode" do
