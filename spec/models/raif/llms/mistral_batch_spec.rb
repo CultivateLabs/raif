@@ -225,6 +225,29 @@ RSpec.describe Raif::Llms::Mistral, "batch inference" do
       expect(task_success.raif_model_completion.reload.failure_error).to eq("Raif::Errors::BlankResponseError")
     end
 
+    it "fails an entry whose error body is a string, and still completes the rest" do
+      error_body = { object: "Error", message: "API key spending limit reached.", code: 3313 }.to_json
+      errors = [
+        { id: "batch-2", custom_id: "lose", response: { status_code: 402, body: error_body } },
+        { id: "batch-3", custom_id: "rejected", response: { status_code: 502, body: "Bad gateway" } }
+      ]
+      stub_request(:get, "#{base_url}/files/file-err/content").to_return(status: 200, body: errors.map(&:to_json).join("\n"))
+      output = {
+        custom_id: "win",
+        response: { status_code: 200, body: { conversation_id: "conv_1", outputs: [{ type: "message.output", role: "assistant", content: "ok" }] } },
+        error: nil
+      }
+      stub_request(:get, "#{base_url}/files/file-out/content").to_return(status: 200, body: output.to_json)
+
+      llm.fetch_batch_results!(batch)
+
+      expect(task_success.raif_model_completion.reload).to be_completed
+      json_error = task_http_error.raif_model_completion.reload
+      expect(json_error.failure_error).to eq("Raif::Errors::BatchEntryRejectedError")
+      expect(json_error.failure_reason).to eq("API key spending limit reached. (code: 402)")
+      expect(task_rejected.raif_model_completion.reload.failure_reason).to eq("Bad gateway (code: 502)")
+    end
+
     it "applies the batch discount to completed entries" do
       llm.fetch_batch_results!(batch)
 
