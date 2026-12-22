@@ -142,7 +142,7 @@ GEM
     cuprite (1.0)
       capybara (~> 3.0)
       ferrum (~> 1.0)
-    date (3.6.0)
+    date (3.7.1)
     debug (1.12.0)
       irb (~> 1.10)
       reline (>= 0.3.8)
@@ -246,7 +246,7 @@ GEM
       crass (~> 1.0.2)
       nokogiri (>= 1.19.5)
     lumberjack (1.4.2)
-    mail (2.9.0)
+    mail (2.9.1)
       logger
       mini_mime (>= 0.1.1)
       net-imap
@@ -266,14 +266,14 @@ GEM
     net-http (0.11.0)
       net-protocol (>= 0.3.0)
       uri (>= 0.11.1)
-    net-imap (0.6.4)
+    net-imap (0.7.0)
       date
       net-protocol
     net-pop (0.1.2)
       net-protocol
     net-protocol (0.4.0)
       timeout
-    net-smtp (0.5.1)
+    net-smtp (0.5.2)
       net-protocol
     nio4r (2.7.5)
     nokogiri (1.19.7-aarch64-linux-gnu)
