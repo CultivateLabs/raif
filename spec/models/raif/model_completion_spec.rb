@@ -593,6 +593,66 @@ RSpec.describe Raif::ModelCompletion, type: :model do
           expect(model_completion.total_cost).to be_nil
         end
       end
+
+      context "when the model is no longer registered" do
+        it "costs a completion on a retired key from the retired pricing" do
+          model_completion = described_class.create!(
+            llm_model_key: "open_ai_gpt_4o",
+            model_api_name: "gpt-4o",
+            prompt_tokens: 1000,
+            completion_tokens: 500
+          )
+          retire_llm_key(:open_ai_gpt_4o)
+
+          model_completion = described_class.find(model_completion.id)
+          model_completion.update_columns(prompt_token_cost: nil, output_token_cost: nil, total_cost: nil)
+          model_completion.save(validate: false)
+
+          expect(model_completion.prompt_token_cost).to eq(2.5 / 1_000_000 * 1000)
+          expect(model_completion.output_token_cost).to eq(10.0 / 1_000_000 * 500)
+        end
+
+        it "leaves every cost column unchanged on a key in neither registry" do
+          model_completion = described_class.create!(
+            llm_model_key: "open_ai_gpt_4o",
+            model_api_name: "gpt-4o",
+            prompt_tokens: 1000,
+            completion_tokens: 500
+          )
+          model_completion.update_columns(
+            llm_model_key: "raif_removed_llm",
+            prompt_token_cost: 0.25,
+            output_token_cost: 0.5,
+            total_cost: 0.75
+          )
+
+          model_completion = described_class.find(model_completion.id)
+          model_completion.prompt_tokens = 2000
+          model_completion.save(validate: false)
+
+          expect(model_completion.reload.prompt_tokens).to eq(2000)
+          expect(model_completion.prompt_token_cost).to eq(0.25)
+          expect(model_completion.output_token_cost).to eq(0.5)
+          expect(model_completion.total_cost).to eq(0.75)
+        end
+
+        it "prices each save by the key the completion has at that save" do
+          model_completion = described_class.new(
+            llm_model_key: "open_ai_gpt_4o",
+            model_api_name: "gpt-4o",
+            prompt_tokens: 1000
+          )
+          model_completion.save(validate: false)
+          gpt_4o_cost = model_completion.prompt_token_cost
+
+          model_completion.llm_model_key = "open_ai_gpt_4o_mini"
+          model_completion.save(validate: false)
+
+          mini_input_cost = Raif.llm_config(:open_ai_gpt_4o_mini)[:input_token_cost]
+          expect(model_completion.prompt_token_cost).to eq(mini_input_cost * 1000)
+          expect(model_completion.prompt_token_cost).not_to eq(gpt_4o_cost)
+        end
+      end
     end
   end
 

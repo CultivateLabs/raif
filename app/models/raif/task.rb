@@ -406,6 +406,7 @@ module Raif
           raise ArgumentError,
             "#{self.class.name} ##{id} uses #{llm_model_key}, but Raif::ModelCompletionBatch ##{batch.id} uses #{batch.llm_model_key}"
         end
+        batch.assert_model_not_retired!
 
         model_completion.update!(
           llm.pending_model_completion_attributes(

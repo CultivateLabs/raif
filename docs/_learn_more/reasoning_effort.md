@@ -15,14 +15,14 @@ When nothing sets a level, Raif sends no reasoning field, so the provider's defa
 
 ## Supported models
 
-The manifest declares the levels each model accepts, as `reasoning_effort_levels`. Google's Gemini 4 models declare levels from [Google's thinking guide](https://aistudio.google.com/docs/thinking), checked 2026-12-02:
+The manifest declares the levels each model accepts, as `reasoning_effort_levels`. Google's Gemini 4 models declare levels from [Google's thinking guide](https://aistudio.google.com/docs/thinking), checked 2026-12-02, and Gemini Helium from [Google's Gemini Helium guide](https://aistudio.google.com/docs/whats-new-gemini-helium), checked 2026-12-21:
 
 | Model key | Levels | Google's default |
 |-----------|--------|------------------|
 | `google_gemini_4_carbon` | `:low`, `:medium`, `:high` | medium |
-| `google_gemini_4_argon` | `:low`, `:medium`, `:high` | medium |
 | `google_gemini_4_neon` | `:low`, `:medium`, `:high`, `:xhigh` | high |
 | `google_gemini_4_hydrogen` | `:low`, `:medium`, `:high`, `:xhigh` | high |
+| `google_gemini_helium` | `:minimal`, `:low`, `:medium`, `:high`, `:xhigh` | high |
 
 Raif sends the level as `generationConfig.thinkingConfig.thinkingLevel`.
 

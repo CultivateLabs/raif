@@ -67,7 +67,7 @@ module Raif
     # strict_structured_outputs: the model's Bedrock card says JSON schema output on Converse also
     # needs additionalModelRequestFields.text.format.strict set to true (the OpenAI GPT models).
     # long_decode: the endpoint can continue a response across hops with a continuation token
-    # (Gemini 4 on Google's API).
+    # (Gemini 4 and Gemini Helium on Google's API).
     OPTIONAL_CAPABILITY_KEYS = %i[encrypted_reasoning strict_structured_outputs long_decode].freeze
 
     # List-valued capabilities that are not smoke-recordable claims; the loader fills in [].

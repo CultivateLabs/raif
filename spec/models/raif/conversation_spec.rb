@@ -396,6 +396,69 @@ RSpec.describe Raif::Conversation, type: :model do
       expect(conversation.reload.generating_entry_response).to eq(false)
       expect(entry.reload.failed_at).to be_present
     end
+
+    it "fails the entry and reports the error when the conversation's model was retired" do
+      conversation = FB.create(:raif_conversation, :with_entries, entries_count: 1, creator: creator, llm_model_key: "raif_test_llm")
+      entry = conversation.entries.first
+      entry.update_columns(completed_at: nil, failed_at: nil)
+      conversation.update_columns(generating_entry_response: true)
+      retire_llm_key(:raif_test_llm, replacement_key: :raif_new_llm)
+      allow(Rails.error).to receive(:report)
+
+      Raif::ConversationEntryJob.perform_now(conversation_entry: Raif::ConversationEntry.find(entry.id))
+
+      expect(entry.reload.failed_at).to be_present
+      expect(conversation.reload.generating_entry_response).to eq(false)
+      expect(Rails.error).to have_received(:report).with(
+        an_instance_of(Raif::Errors::RetiredModelError).and(having_attributes(replacement_key: :raif_new_llm)),
+        hash_including(context: { component: "raif_conversation", action: "prompt_model_for_entry_response" })
+      )
+    end
+
+    it "fails the entry and reports the model error when the conversation no longer validates" do
+      conversation = FB.create(:raif_conversation, :with_entries, entries_count: 1, creator: creator)
+      entry = conversation.entries.first
+      stub_raif_conversation(conversation) do |_messages|
+        conversation.type = "Raif::UnregisteredConversation"
+        raise StandardError, "Model error"
+      end
+      allow(Rails.error).to receive(:report)
+
+      expect(conversation.prompt_model_for_entry_response(entry: entry)).to be_nil
+
+      expect(entry.reload.failed_at).to be_present
+      expect(conversation.reload.generating_entry_response).to eq(false)
+      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: "Model error"), anything).once
+    end
+
+    it "keeps the failure time of an entry that is already failed" do
+      conversation = FB.create(:raif_conversation, :with_entries, entries_count: 1, creator: creator)
+      entry = conversation.entries.first
+      failed_at = 1.hour.ago.change(usec: 0)
+      entry.update_columns(failed_at: failed_at)
+      stub_raif_conversation(conversation) { |_messages| raise StandardError, "Model error" }
+      allow(Rails.error).to receive(:report)
+
+      conversation.prompt_model_for_entry_response(entry: entry)
+
+      expect(entry.reload.failed_at).to eq(failed_at)
+    end
+
+    it "fails an entry that no longer validates" do
+      conversation = FB.create(:raif_conversation, :with_entries, entries_count: 1, creator: creator)
+      entry = conversation.entries.first
+      entry.update_columns(failed_at: nil)
+      stub_raif_conversation(conversation) do |_messages|
+        entry.execution_context = "not an object"
+        raise StandardError, "Model error"
+      end
+      allow(Rails.error).to receive(:report)
+
+      conversation.prompt_model_for_entry_response(entry: entry)
+
+      expect(Raif::ConversationEntry.find(entry.id).failed_at).to be_present
+      expect(Rails.error).to have_received(:report).with(an_object_having_attributes(message: "Model error"), anything)
+    end
   end
 
   describe "#process_model_response_message" do

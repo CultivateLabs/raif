@@ -11,10 +11,12 @@ RSpec.describe Raif::Llm, type: :model do
   end
 
   describe "#supports_long_decode?" do
-    it "reports long decode support only for the Google Gemini 4 entries" do
+    it "reports long decode support only for the Google Gemini 4 and Helium entries" do
       keys = Raif.available_llm_keys.select { |key| Raif.llm(key).supports_long_decode? }
 
-      expect(keys.sort).to eq(%i[google_gemini_4_argon google_gemini_4_carbon google_gemini_4_hydrogen google_gemini_4_neon])
+      expect(keys.sort).to eq(
+        %i[google_gemini_4_carbon google_gemini_4_hydrogen google_gemini_4_neon google_gemini_helium]
+      )
     end
   end
 
@@ -794,11 +796,11 @@ RSpec.describe Raif::Llm, type: :model do
       expect(llm.accepts_reasoning_effort?(nil)).to be(false)
     end
 
-    it "carries the Gemini 4 levels from the manifest" do
+    it "carries the Gemini 4 and Helium levels from the manifest" do
       expect(Raif.llm(:google_gemini_4_carbon).reasoning_effort_levels).to eq([:low, :medium, :high])
-      expect(Raif.llm(:google_gemini_4_argon).reasoning_effort_levels).to eq([:low, :medium, :high])
       expect(Raif.llm(:google_gemini_4_neon).reasoning_effort_levels).to eq([:low, :medium, :high, :xhigh])
       expect(Raif.llm(:google_gemini_4_hydrogen).reasoning_effort_levels).to eq([:low, :medium, :high, :xhigh])
+      expect(Raif.llm(:google_gemini_helium).reasoning_effort_levels).to eq([:minimal, :low, :medium, :high, :xhigh])
     end
 
     it "is supported only by adapters that send a level" do
@@ -1092,7 +1094,7 @@ RSpec.describe Raif::Llm, type: :model do
     end
 
     it "reads the cap from the manifest" do
-      %i[google_gemini_4_carbon google_gemini_4_argon open_router_gemini_4_argon open_router_gemini_4_carbon].each do |key|
+      %i[google_gemini_4_carbon open_router_gemini_4_carbon].each do |key|
         llm = Raif.llm(key)
         expect([llm.default_max_completion_tokens, llm.non_streaming_max_completion_tokens]).to eq([65_536, 32_768])
       end

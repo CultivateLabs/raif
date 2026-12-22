@@ -68,7 +68,7 @@ RSpec.describe Raif::ReasoningEffort do
     end
 
     it "returns nil for a missing key or a nil hash" do
-      expect(described_class.lookup({ google_gemini_4_argon: :low }, :google_gemini_4_carbon)).to be_nil
+      expect(described_class.lookup({ google_gemini_4_hydrogen: :low }, :google_gemini_4_carbon)).to be_nil
       expect(described_class.lookup(nil, :google_gemini_4_carbon)).to be_nil
     end
   end
