@@ -20,7 +20,6 @@ The manifest declares the levels each model accepts, as `reasoning_effort_levels
 | Model key | Levels | Google's default |
 |-----------|--------|------------------|
 | `google_gemini_4_carbon` | `:low`, `:medium`, `:high` | medium |
-| `google_gemini_4_argon` | `:low`, `:medium`, `:high` | medium |
 | `google_gemini_4_neon` | `:low`, `:medium`, `:high`, `:xhigh` | high |
 | `google_gemini_4_hydrogen` | `:low`, `:medium`, `:high`, `:xhigh` | high |
 | `google_gemini_helium` | `:minimal`, `:low`, `:medium`, `:high`, `:xhigh` | high |

@@ -104,14 +104,7 @@ provider :google do |p|
     max_completion_tokens: 65_536,
     batch_max_completion_tokens: 32_768,
     non_streaming_max_completion_tokens: 32_768,
-    pricing: {
-      cache_read_per_million: 0.1,
-      input_per_million: 2.0,
-      output_per_million: 10.0,
-      note: "Introductory rate through 2026-11-30; followed_by is Google's standard rate from 2026-12-01",
-      valid_until: Date.new(2026, 11, 30),
-      followed_by: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 }
-    },
+    pricing: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 },
     capabilities: {
       temperature: false,
       structured_outputs: true,
@@ -160,14 +153,13 @@ provider :google do |p|
       long_decode: true
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       added_on: Date.new(2026, 10, 14),
       deprecated_on: Date.new(2026, 12, 1),
       retirement_date: Date.new(2026, 12, 15),
       replacement_key: :google_gemini_4_carbon,
-      migration_note: "From 2026-12-15 Google routes gemini-4-argon requests to gemini-4-carbon and bills them at " \
-        "Gemini 4 Carbon rates, which match Argon's; Raif removes this key after that date. " \
-        "Google says Carbon can spend more thinking tokens on complex tasks."
+      migration_note: "Retired on 2026-12-15, when Google began to route gemini-4-argon requests from existing projects to " \
+        "gemini-4-carbon and bill them at Gemini 4 Carbon rates. Google says Carbon can spend more thinking tokens on complex tasks."
     }
   )
 
@@ -222,14 +214,13 @@ provider :google do |p|
       provider_managed_tools: %i[web_search code_execution]
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       added_on: Date.new(2026, 8, 26),
       deprecated_on: Date.new(2026, 11, 10),
       retirement_date: Date.new(2026, 12, 1),
       replacement_key: :google_gemini_3_8_flash,
-      migration_note: "As of 2026-11-10, Google's deprecations page says requests to gemini-3.7-flash are routed to gemini-3.8-flash, " \
-        "and its pricing page no longer lists gemini-3.7-flash, so recorded costs may not match the bill. " \
-        "Google gives no shutdown date; Raif removes this key after 2026-12-01."
+      migration_note: "Retired on 2026-12-01. Google routes gemini-3.7-flash requests to gemini-3.8-flash and no longer " \
+        "lists gemini-3.7-flash on its pricing page; it gives no shutdown date."
     }
   )
 
@@ -277,13 +268,12 @@ provider :google do |p|
       provider_managed_tools: %i[web_search code_execution]
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 11, 10),
       retirement_date: Date.new(2026, 12, 1),
       replacement_key: :google_gemini_3_6_flash,
-      migration_note: "As of 2026-11-10, Google's deprecations page says requests to gemini-3.5-flash are routed to gemini-3.6-flash, " \
-        "and its pricing page no longer lists gemini-3.5-flash, so recorded costs may not match the bill. " \
-        "Google gives no shutdown date; Raif removes this key after 2026-12-01."
+      migration_note: "Retired on 2026-12-01. Google routes gemini-3.5-flash requests to gemini-3.6-flash and no longer " \
+        "lists gemini-3.5-flash on its pricing page; it gives no shutdown date."
     }
   )
 
