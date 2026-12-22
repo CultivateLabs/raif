@@ -36,6 +36,7 @@ module Raif
       :default_llm_model_key,
       :default_llm_temperature,
       :evals_capture_model_completions,
+      :evals_transcripts_dir,
       :evals_cli_judge_timeout,
       :evals_cli_judges_enabled,
       :evals_concurrency,
@@ -170,9 +171,12 @@ module Raif
       env_temperature = ENV["RAIF_DEFAULT_LLM_TEMPERATURE"].presence
       @default_llm_temperature = env_temperature && (Float(env_temperature, exception: false) || env_temperature)
       # :full captures every prompt, message, and response - what you want debugging one eval,
-      # unmanageable for a dataset run. :summary keeps tokens and cost, :none omits the
+      # unmanageable for a dataset run. :summary keeps tokens, cost and tool calls, :none omits the
       # per-call array. Usage totals are identical in all three modes.
       @evals_capture_model_completions = :full
+      # A directory for each run's full prompts and responses, in a <run>.transcripts.jsonl file written
+      # whatever the capture mode, so results can stay small while the text stays readable. nil writes none.
+      @evals_transcripts_dir = nil
       # Seconds one CLI judge call may run before its process group is killed. See Raif::Evals::CliJudges.
       @evals_cli_judge_timeout = 300
       # Registers the CLI judge model keys (judging through a locally authenticated `claude` or `codex`

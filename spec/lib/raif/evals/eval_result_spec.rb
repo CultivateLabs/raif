@@ -171,6 +171,38 @@ RSpec.describe Raif::Evals::EvalResult do
       )
     end
 
+    it "keeps each tool call's name and arguments under :summary, without the text or provider metadata" do
+      allow(Raif.config).to receive(:evals_capture_model_completions).and_return(:summary)
+      model_completion.update!(response_tool_calls: [
+        { "provider_tool_call_id" => "call_1", "name" => "get_weather", "arguments" => { "city" => "Paris" },
+          "provider_metadata" => { "reasoning_items" => ["encrypted"] } }
+      ])
+
+      eval.record_model_completions([model_completion], capture_mode: :summary)
+
+      serialized = eval.model_completions.first
+      expect(serialized[:response_tool_calls]).to eq([{ "name" => "get_weather", "arguments" => { "city" => "Paris" } }])
+      expect(serialized).not_to include(:system_prompt, :messages, :response)
+    end
+
+    it "keeps the full completions as a transcript when a transcripts directory is configured" do
+      allow(Raif.config).to receive(:evals_transcripts_dir).and_return("tmp/transcripts")
+      eval = described_class.new(description: "test eval", eval_id: "MyEvalSet#test-abc123", case_id: "atom", run_index: 1)
+
+      eval.record_model_completions([model_completion], capture_mode: :summary)
+
+      transcript = eval.transcript_h
+      expect(transcript).to include(description: "test eval", eval_id: "MyEvalSet#test-abc123", case_id: "atom", run_index: 1)
+      expect(transcript[:model_completions].first[:messages]).to eq(model_completion.messages)
+      expect(eval.to_h).not_to have_key(:transcript)
+    end
+
+    it "keeps no transcript when no transcripts directory is configured" do
+      eval.record_model_completions([model_completion])
+
+      expect(eval.transcript_h).to be_nil
+    end
+
     it "includes serialized completions and usage in to_h" do
       eval.record_model_completions([model_completion])
 
