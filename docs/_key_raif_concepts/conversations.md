@@ -289,7 +289,7 @@ end
 
 When the LLM emits a tool call, Raif validates it before invoking the tool: the tool must be in `available_model_tools`, arguments must be a hash, and the hash must match the tool's argument schema. If validation fails for any reason, Raif appends a synthetic user-role feedback message to the request (naming the offending tool and describing what was wrong) and re-prompts the model. Each retry produces a new `Raif::ModelCompletion` attached to the same `Raif::ConversationEntry`, which is visible in the [web admin](../learn_more/web_admin) for debugging.
 
-The number of retries is bounded by `Raif.config.conversation_entry_max_retries` (default: 2 — meaning up to 3 completions per entry). If all attempts fail validation, the entry is marked `failed!` and the job exits normally (no Sidekiq-level retry is triggered). Set the config to `0` to disable the repair loop entirely:
+The number of retries is bounded by `Raif.config.conversation_entry_max_retries` (default: 2 — meaning up to 3 completions per entry). If all attempts fail validation, the entry is marked failed and the job exits normally (no Sidekiq-level retry is triggered). Set the config to `0` to disable the repair loop entirely:
 
 ```ruby
 Raif.configure do |config|
