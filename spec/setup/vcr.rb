@@ -127,8 +127,11 @@ VCR.configure do |config|
         end
       end
 
-      # Mistral tool call ids carry no prefix, so they are matched by their JSON key.
-      body.gsub!(/"tool_call_id":\s*"[^"]+"/, '"tool_call_id":"tc_abc123"')
+      # Mistral tool call ids carry no prefix, so they are matched by their JSON key. Other providers
+      # return the id under "id", so rewriting only its echo in the next request would break replay.
+      if URI(interaction.request.uri).host == "api.mistral.ai"
+        body.gsub!(/"tool_call_id":\s*"[^"]+"/, '"tool_call_id":"tc_abc123"')
+      end
 
       # For anything with a dash (e.g. chatcmpl-abc123), replace the value with a placeholder
       body.gsub!(/chatcmpl-[\w\d]+/, "chatcmpl-abc123")

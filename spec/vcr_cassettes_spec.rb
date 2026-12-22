@@ -115,6 +115,17 @@ RSpec.describe "VCR cassettes" do
     expect(interaction.response.body).to eq('{"tool_calls":[{"id":"call-abc123"},{"id":"call-abc123"}],"text":"Called:\\ncall-abc123"}')
   end
 
+  it "replaces Mistral's unprefixed tool call ids in both bodies before recording" do
+    request = VCR::Request.new(:post, "https://api.mistral.ai/v1/conversations", '{"tool_call_id":"Ab3dE6gH9"}', {})
+    response = VCR::Response.new(VCR::ResponseStatus.new(200, "OK"), {}, '{"tool_call_id": "Ab3dE6gH9"}')
+    interaction = VCR::HTTPInteraction.new(request, response).hook_aware
+
+    VCR.configuration.invoke_hook(:before_record, interaction, VCR::Cassette.new("vcr_cassettes_spec_hook_check"))
+
+    expect(interaction.request.body).to eq('{"tool_call_id":"tc_abc123"}')
+    expect(interaction.response.body).to eq('{"tool_call_id":"tc_abc123"}')
+  end
+
   it "finds a public address that follows a JSON escape" do
     expect(public_ipv4s.call('{"a":"IP:\\n8.8.8.8","b":"<td\\u003e9.9.9.9"}')).to eq(%w[8.8.8.8 9.9.9.9])
   end
