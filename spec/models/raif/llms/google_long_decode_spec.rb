@@ -502,6 +502,18 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(task.raw_response).to be_nil
     end
 
+    it "does not restore an earlier run's text when that completion's clock ran ahead" do
+      allow(Raif).to receive(:llm).with(:google_gemini_4_carbon).and_return(llm)
+      replies.push(hop1, hop2)
+      task = task_class.run(creator: creator, llm_model_key: "google_gemini_4_carbon")
+      Raif::ModelCompletion.where(source: task).update_all(created_at: 1.hour.from_now)
+
+      allow(task).to receive(:messages).and_raise(StandardError, "could not build messages")
+
+      expect { task.re_run }.to raise_error(StandardError, "could not build messages")
+      expect(task.reload.raw_response).to be_nil
+    end
+
     it "keeps a failed task's response in step with its rolled-back completion when streaming" do
       allow(Raif).to receive(:llm).with(:google_gemini_4_carbon).and_return(llm)
       events = ->(name) { File.read(fixture_dir.join(name)).split("\r\n\r\n").map { |e| JSON.parse(e.delete_prefix("data: ")) } }

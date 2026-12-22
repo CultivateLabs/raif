@@ -70,14 +70,29 @@ module Raif
     scope :terminal, -> { where(status: TERMINAL_STATUSES) }
     scope :non_terminal, -> { where.not(status: TERMINAL_STATUSES) }
     scope :due_for_poll, ->(at: Time.current) { non_terminal.where(arel_table[:next_poll_at].lteq(at)) }
-    scope :unsettled, -> {
-      non_terminal
-        .or(where(results_fetched_at: nil))
-        .or(where.not(completion_handler_class_name: [nil, ""]).where(handler_dispatched_at: nil))
-    }
 
     def terminal?
       TERMINAL_STATUSES.include?(status)
+    end
+
+    # Whether Raif is done with the batch, so its tasks can be re-run.
+    def settled?
+      return true if handler_dispatching?
+
+      terminal? && results_fetched_at.present? && (completion_handler_class_name.blank? || handler_dispatched_at.present?)
+    end
+
+    # Why the batch is not settled, and what a caller can do about it.
+    def unsettled_reason
+      if !terminal? && provider_batch_id.blank?
+        "it has not been submitted: call submit! on it, or force_fail!(reason:) to release its tasks"
+      elsif !terminal?
+        "it is still running at the provider (status=#{status}): wait for it to end, or call cancel! on it"
+      elsif results_fetched_at.blank?
+        "its results have not been applied (status=#{status}): call finalize! on it"
+      else
+        "its completion handler has not run: call dispatch_completion_handler! on it"
+      end
     end
 
     def successful?
@@ -241,7 +256,7 @@ module Raif
         # early-return check above and lock acquisition.
         return if handler_dispatched_at.present?
 
-        handler.handle_batch_completion(self)
+        dispatching_handler { handler.handle_batch_completion(self) }
         update_column(:handler_dispatched_at, Time.current)
       end
     end
@@ -395,6 +410,24 @@ module Raif
         total_cost: total_sum,
         updated_at: Time.current
       )
+    end
+
+  private
+
+    DISPATCHING_KEY = :raif_dispatching_model_completion_batch_ids
+
+    # The handler's blocks may re-run the batch's tasks, before
+    # handler_dispatched_at is written.
+    def dispatching_handler
+      ids = (ActiveSupport::IsolatedExecutionState[DISPATCHING_KEY] ||= [])
+      ids << id
+      yield
+    ensure
+      ids&.delete(id)
+    end
+
+    def handler_dispatching?
+      ActiveSupport::IsolatedExecutionState[DISPATCHING_KEY]&.include?(id) || false
     end
   end
 end
