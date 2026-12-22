@@ -62,7 +62,7 @@ RSpec.describe Raif::Llms::XAi, type: :model do
         expect(model_completion.llm_model_key).to eq("x_ai_grok_4_3")
         expect(model_completion.model_api_name).to eq("grok-4.3")
         expect(model_completion.response_format).to eq("text")
-        expect(model_completion.temperature).to eq(0.7)
+        expect(model_completion.temperature).to be_nil
         expect(model_completion.system_prompt).to eq("You are a helpful assistant.")
       end
     end
@@ -94,8 +94,8 @@ RSpec.describe Raif::Llms::XAi, type: :model do
         expect(model_completion.response_format).to eq("json")
         expect(model_completion.response_format_parameter).to eq("json_schema")
         expect(model_completion.parsed_response).to eq({
-          "joke" => "Why don't scientists trust atoms?",
-          "answer" => "Because they make up everything."
+          "joke" => "Why did the scarecrow win an award?",
+          "answer" => "Because he was outstanding in his field!"
         })
         expect(model_completion.response_tool_calls).to be_nil
       end
@@ -257,10 +257,10 @@ RSpec.describe Raif::Llms::XAi, type: :model do
         expect(params[:stream]).to eq(nil)
       end
 
-      it "sends the default temperature when the completion has none" do
+      it "leaves the temperature out when nothing sets one" do
         model_completion.temperature = nil
 
-        expect(llm.send(:build_request_parameters, model_completion)[:temperature]).to eq(llm.default_temperature)
+        expect(llm.send(:build_request_parameters, model_completion)).not_to have_key(:temperature)
       end
     end
 

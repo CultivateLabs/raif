@@ -6,12 +6,12 @@ http_interactions:
     body:
       encoding: UTF-8
       string: '{"model":"grok-4.3","messages":[{"role":"system","content":"You are
-        a helpful assistant."},{"role":"user","content":[{"type":"text","text":"Hello"}]}],"temperature":0.7}'
+        a helpful assistant."},{"role":"user","content":[{"type":"text","text":"Hello"}]}]}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.14.1
+      - Faraday v2.15.1
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -24,7 +24,7 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Mon, 18 May 2026 19:36:37 GMT
+      - Thu, 03 Dec 2026 21:48:38 GMT
       Content-Type:
       - application/json
       Transfer-Encoding:
@@ -33,43 +33,43 @@ http_interactions:
       - keep-alive
       Strict-Transport-Security:
       - max-age=31536000
+      X-Watermark:
+      - 'false'
       X-Ratelimit-Limit-Tokens:
       - '10000000'
       X-Ratelimit-Remaining-Tokens:
-      - '10000000'
-      X-Zero-Data-Retention:
-      - 'false'
+      - '9998350'
       X-Ratelimit-Limit-Requests:
       - '1800'
       X-Ratelimit-Remaining-Requests:
-      - '1800'
+      - '1797'
+      Cf-Cache-Status:
+      - DYNAMIC
       X-Request-Id:
       - "<REQUEST_ID>"
+      X-Zero-Data-Retention:
+      - 'false'
+      X-Data-Retention:
+      - general
       X-Metrics-Ttft-Ms:
-      - '101.8'
-      X-Metrics-Mean-Itl-Ms:
-      - '4.7'
+      - '201.6'
       X-Metrics-E2e-Ms:
-      - '779.3'
+      - '1552.0'
       Traceparent:
-      - 00-d0bc40b6046e30f199935aa74f1fab5f-893ff9c80005ea5a-01
+      - 00-f4c3747799692c7e860d8bec07d0ddbc-0c16bd83001473c7-01
       Vary:
       - origin, access-control-request-method, access-control-request-headers
       Access-Control-Allow-Origin:
       - "*"
       Access-Control-Expose-Headers:
       - "*"
-      Cf-Cache-Status:
-      - DYNAMIC
       Server:
       - cloudflare
       Cf-Ray:
-      - 9fdd4fd05837f045-ATL
+      - a645c6cbdd51afd7-ORD
     body:
       encoding: ASCII-8BIT
-      string: '{"id":"dc81f1d8-2944-95a9-b4b6-808fe330084b","object":"chat.completion","created":1779132997,"model":"grok-4.3","choices":[{"index":0,"message":{"role":"assistant","content":"Hello!
-        How can I help you today?","reasoning_content":"The user said \"Hello\". This
-        is a simple greeting. As a helpful assistant, I should respond in a friendly,
-        engaging way.\n","refusal":null},"finish_reason":"stop"}],"usage":{"prompt_tokens":140,"completion_tokens":9,"total_tokens":259,"prompt_tokens_details":{"text_tokens":140,"audio_tokens":0,"image_tokens":0,"cached_tokens":128},"completion_tokens_details":{"reasoning_tokens":110,"audio_tokens":0,"accepted_prediction_tokens":0,"rejected_prediction_tokens":0},"num_sources_used":0,"cost_in_usd_ticks":3381000},"system_fingerprint":"fp_abc123"}'
-  recorded_at: Mon, 18 May 2026 19:36:38 GMT
-recorded_with: VCR 6.4.0
+      string: '{"id":"<REQUEST_ID>","object":"chat.completion","created":1796334517,"model":"grok-4.3","choices":[{"index":0,"message":{"role":"assistant","content":"Hello!
+        How can I help you today?","reasoning_content":"The user sent a greeting.","refusal":null},"finish_reason":"stop"}],"usage":{"prompt_tokens":202,"completion_tokens":9,"total_tokens":320,"prompt_tokens_details":{"text_tokens":202,"audio_tokens":0,"image_tokens":0,"cached_tokens":128},"completion_tokens_details":{"reasoning_tokens":109,"audio_tokens":0,"accepted_prediction_tokens":0,"rejected_prediction_tokens":0},"num_sources_used":0,"cost_in_usd_ticks":4131000},"system_fingerprint":"fp_abc123","service_tier":"default"}'
+  recorded_at: Thu, 03 Dec 2026 21:48:38 GMT
+recorded_with: VCR 6.4.1
