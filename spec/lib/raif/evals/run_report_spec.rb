@@ -198,6 +198,18 @@ RSpec.describe Raif::Evals::RunReport do
     it "falls back to none when the run recorded no mode" do
       expect(described_class.new(payload).capture_mode).to eq("none")
     end
+
+    it "shows a passed expectation's metadata, and says so, when no completions were captured" do
+      payload["configuration"]["capture_model_completions"] = "none"
+      payload["results"].values.first.first["expectation_results"] = [
+        { "description" => "invokes search", "status" => "passed", "metadata" => { "invoked_tools" => { "search" => "acme layoffs" } } }
+      ]
+
+      html = described_class.new(payload).html
+
+      expect(html).to include("acme layoffs")
+      expect(html).to include("Expectations show their descriptions, errors and metadata whatever was captured")
+    end
   end
 
   it "refuses a format it cannot render" do

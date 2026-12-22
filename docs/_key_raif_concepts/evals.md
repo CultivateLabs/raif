@@ -1470,9 +1470,9 @@ The page opens with the run's header - the model, the judge that actually graded
 Two things to know before you forward the file. Under the default `full` capture the results file holds prompts and responses, so the page renders them and its footer says which capture mode produced it - a page of prompts is a different thing to pass around than a page of token counts. [`Raif.config.evals_capture_model_completions`](#limiting-what-is-captured) sets what the next run captures:
 
 - `:summary` leaves out prompts and responses, but keeps each tool call's name and arguments. Arguments can contain text from your eval data, such as a search query.
-- `:none` leaves out the per-call details, tool calls included. The report shows only usage totals.
+- `:none` leaves out every per-call detail and keeps only usage totals.
 
-In every mode the report shows each failed expectation's error and `result_metadata`, so check those before you share it.
+In every mode the report shows each expectation's description, error, and metadata, whether it passed or failed. The metadata includes your `result_metadata`, an LLM judge's reasoning, and the tool names and arguments that `expect_tool_invocation` records, so check it before you share the report.
 
 A run that stopped early writes no results file at all, only its `.partial.jsonl` log. `evals:report` recognizes the log and points you at [`--resume`](#resuming-an-interrupted-run), which finishes the run and writes the file this command reads.
 
