@@ -1135,6 +1135,19 @@ RSpec.describe Raif::Llms::Anthropic, type: :model do
     expect(model_completion.citations).to eq([{ "url" => "https://example.com/ruby", "title" => "Ruby" }])
   end
 
+  it "saves the search and citations of a recorded web search stream", vcr: { cassette_name: "anthropic/streaming_web_search" } do
+    model_completion = Raif.llm(:anthropic_claude_5_6_sonnet).chat(
+      message: "Search the web once: what is the latest stable version of Ruby? Answer in one sentence and cite your source.",
+      available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch]
+    ) { |_model_completion, _delta, _event| nil }
+
+    search = model_completion.reload.response_array.find { |block| block["type"] == "server_tool_use" }
+    expect(search["input"]).to match("query" => be_present)
+    expect(model_completion.raw_response).to include("Ruby")
+    expect(model_completion.citations).to be_present
+    expect(model_completion.citations).to all(include("url" => a_string_starting_with("https://"), "title" => be_present))
+  end
+
   describe "a response that never matched its schema" do
     let(:llm) { Raif.llm(:anthropic_claude_4_6_sonnet) }
     let(:source) { Raif::TestJsonTask.new(creator: FB.build(:raif_test_user)) }

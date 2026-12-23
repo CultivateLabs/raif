@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class Raif::StreamingResponses::Anthropic
+  # Blocks that start with an empty `input` object and stream it as JSON text.
+  # Anthropic runs server_tool_use calls, such as web search, itself.
+  TOOL_CALL_BLOCK_TYPES = %w[tool_use server_tool_use].freeze
 
   def initialize
     @response_json = { "content" => [], "usage" => {} }
@@ -18,7 +21,7 @@ class Raif::StreamingResponses::Anthropic
       @response_json["usage"] ||= {}
     when "content_block_start"
       @response_json["content"][index] = event["content_block"]
-      if event.dig("content_block", "type") == "tool_use"
+      if TOOL_CALL_BLOCK_TYPES.include?(event.dig("content_block", "type"))
         @response_json["content"][index]["input"] = ""
       end
     when "content_block_delta"
@@ -33,7 +36,7 @@ class Raif::StreamingResponses::Anthropic
       end
     when "content_block_stop"
       content_block = @response_json["content"][index]
-      if content_block&.dig("type") == "tool_use"
+      if TOOL_CALL_BLOCK_TYPES.include?(content_block&.dig("type"))
         begin
           content_block["input"] = JSON.parse(content_block["input"])
         rescue JSON::ParserError
