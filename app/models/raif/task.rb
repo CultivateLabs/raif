@@ -190,38 +190,23 @@ module Raif
       raise
     end
 
-    # Runs the task again with its saved prompts. completed_at, failed_at and
-    # raw_response are cleared first, so status, the scopes and the response
-    # describe this run.
+    # Runs the task again with its saved prompts. completed_at and failed_at are
+    # cleared first, so status and the scopes describe this run. raw_response
+    # keeps the earlier response until this run receives one.
     #
     # Raises before writing anything when the task is redacted, read-only or
-    # invalid (ActiveRecord::RecordInvalid), has a completion in a batch Raif
-    # has not finished processing (ArgumentError), has a key Raif.llm cannot
-    # resolve (ArgumentError, or Raif::Errors::RetiredModelError for a retired
-    # key), or is vetoed by Raif.config.model_completion_authorizer.
+    # invalid (ActiveRecord::RecordInvalid), is waiting for its batch
+    # (ArgumentError), or has a key Raif.llm cannot resolve (ArgumentError, or
+    # Raif::Errors::RetiredModelError for a retired key).
     def re_run(&block)
       ensure_not_redacted!
-      raise ActiveRecord::ReadOnlyRecord, "#{self.class.name} is marked as readonly" if readonly?
-
       validate!
-      ensure_no_unsettled_batch!
-      # Last, so a re-run refused for another reason is not counted by the authorizer.
-      llm.authorize_model_completion!(source: self)
+      ensure_not_waiting_for_batch!
+      llm # raises for a key that cannot be resolved
 
-      completion_id_floor = Raif::ModelCompletion.where(source: self).maximum(:id)
       now = Time.current
-      cleared = { started_at: now, completed_at: nil, failed_at: nil, raw_response: nil, updated_at: now }
-      # The row can be redacted after this object was loaded. Redaction is never
-      # undone, so no match means the row is gone (reload raises) or redacted.
-      if Raif::Task.where(id: id, redacted_at: nil).update_all(cleared).zero?
-        reload
-        ensure_not_redacted!
-      end
-      assign_attributes(cleared)
-      clear_attribute_changes(cleared.keys)
-      @re_run_completion_id_floor = completion_id_floor
-
-      Raif::Llm.with_preauthorized_source(self) { run(skip_prompt_population: true, &block) }
+      update_columns(started_at: now, completed_at: nil, failed_at: nil, updated_at: now)
+      run(skip_prompt_population: true, &block)
     end
 
     # Wires a (possibly batch-resolved) Raif::ModelCompletion back into this task:
@@ -510,23 +495,21 @@ module Raif
       raise Raif::Errors::RedactedSourceError, "Raif::Task #{id} was redacted and cannot run again" if redacted_at?
     end
 
-    # A re-run replaces the batch's completion, and until the batch is settled its
-    # result, or a retry of its completion handler, can land on the re-running task.
-    def ensure_no_unsettled_batch!
-      batch_ids = Raif::ModelCompletion.where(source: self).where.not(raif_model_completion_batch_id: nil)
-        .select(:raif_model_completion_batch_id)
-      batch = Raif::ModelCompletionBatch.where(id: batch_ids).order(:id).detect { |b| !b.settled? }
-      return if batch.nil?
-
-      raise ArgumentError, "#{self.class.name} ##{id} has a completion in Raif::ModelCompletionBatch ##{batch.id}, " \
-        "which Raif has not finished processing: #{batch.unsettled_reason}."
-    end
-
     def ensure_batch_model_key!(batch)
       return if batch.nil? || llm_model_key == batch.llm_model_key
 
       raise ArgumentError, "#{self.class.name}#{" ##{id}" if persisted?} uses #{llm_model_key}, " \
         "but Raif::ModelCompletionBatch ##{batch.id} uses #{batch.llm_model_key}"
+    end
+
+    # A batched task stays pending until its batch's result is applied to it. That
+    # result could land on a re-run started before then.
+    def ensure_not_waiting_for_batch!
+      return unless status == :pending
+      return unless Raif::ModelCompletion.where(source: self).where.not(raif_model_completion_batch_id: nil).exists?
+
+      raise ArgumentError, "#{self.class.name} ##{id} is waiting for its batch's result. " \
+        "If that result will never be applied, call run(skip_prompt_population: true) instead."
     end
 
     # Inside a transaction, a save callback that raises ActiveRecord::Rollback
@@ -538,15 +521,8 @@ module Raif
     # A failed long decode completion rolls back to its last kept hop, so the task
     # shows that text rather than a discarded hop's partial stream, or nothing.
     # A re-run adds a completion, and the has_one is unordered, so take the newest.
-    # Only from this attempt: an attempt that fails before creating a completion
-    # would otherwise find the earlier run's. By id, because created_at comes
-    # from whichever process's clock wrote it.
     def sync_raw_response_from_long_decode_completion
-      completions = Raif::ModelCompletion.where(source: self)
-      if @re_run_completion_id_floor
-        completions = completions.where(Raif::ModelCompletion.arel_table[:id].gt(@re_run_completion_id_floor))
-      end
-      completion = completions.order(:id).last
+      completion = Raif::ModelCompletion.where(source: self).order(:id).last
       self.raw_response = completion.raw_response if completion&.long_decode?
     end
 

@@ -220,7 +220,7 @@ task.re_run
 task.parsed_response
 ```
 
-When the re-run starts, Raif sets `started_at` and clears `completed_at`, `failed_at` and `raw_response`. While it runs, `status` is `:in_progress` and the task is in the `in_progress` scope. The task then records the re-run's outcome as it records a first run's: `completed_at` on success, `failed_at` on failure. A failed re-run's `raw_response` is whatever the re-run received, which can be nothing, and never the earlier run's response. When the re-run's model completion is recorded on the task, it becomes the task's `raif_model_completion`, and the earlier model completion is deleted.
+When the re-run starts, Raif sets `started_at` and clears `completed_at` and `failed_at`. While it runs, `status` is `:in_progress` and the task is in the `in_progress` scope. The task then records the re-run's outcome as it records a first run's: `completed_at` on success, `failed_at` on failure.
 
 `Raif::Task.run` rescues the error that fails a run and returns the failed task. `re_run` raises it.
 
@@ -233,19 +233,18 @@ When the re-run starts, Raif sets `started_at` and clears `completed_at`, `faile
 | Invalid | `ActiveRecord::RecordInvalid` |
 | Its `llm_model_key` is not registered | `ArgumentError` |
 | Its `llm_model_key` is retired | `Raif::Errors::RetiredModelError` |
-| Has a model completion in a [batch](../learn_more/task_batching) Raif has not finished processing | `ArgumentError` |
-| Refused by `Raif.config.model_completion_authorizer` | The error the authorizer raised |
+| Waiting for the result of its [batch](../learn_more/task_batching) | `ArgumentError` |
 
-The authorizer runs once per re-run, after the other checks pass.
+Any later error marks the task failed, even if its earlier run completed. That includes a veto from `Raif.config.model_completion_authorizer`.
 
-A task's completion holds up a re-run until its batch has ended, its results are applied and its completion handler, if it has one, has run. Re-running a batch's tasks from inside that batch's own handler blocks is allowed. The `ArgumentError` names the step the batch is waiting on:
+Before you use `re_run`, know what it does not do:
 
-| Batch | To release its tasks |
-| --- | --- |
-| Not submitted | `batch.submit!`, or `batch.force_fail!(reason: "...")` |
-| Still running at the provider | Wait for it to end, or `batch.cancel!` |
-| Ended, results not applied | `batch.finalize!` |
-| Results applied, completion handler not run | `batch.dispatch_completion_handler!` |
+- **It does not send images or files again.** Raif does not store them, so a task loaded from the database runs on its prompt alone and can still complete. Assign `task.images` and `task.files` first (both, using `[]` for none), or start a new task with `run`.
+- **It does not clear the earlier response.** `raw_response` keeps it until the re-run receives a response, so check `completed?` before you use `parsed_response`.
+- **It does not keep a history of attempts.** A successful re-run replaces the task's `raif_model_completion`. After a failed one, both completions remain and `raif_model_completion` can return either, so read the failure from `Raif::ModelCompletion.where(source: task).order(:id).last`. Tool invocations from every run stay on the task.
+- **It does not stop two re-runs of one task from overlapping.** Both call the model, so make sure only one runs at a time.
+
+To keep each attempt, create a new task with `run` instead.
 
 ---
 

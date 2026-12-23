@@ -196,6 +196,7 @@ Things to know about the handlers:
 
 - Use `next` (not `return`) for early exit. Blocks are defined at class-body scope, so `return` would raise `LocalJumpError`.
 - Per-task hydration errors are caught and logged so one bad task doesn't block the rest of the batch. Errors raised from inside a registered block propagate to `Raif::PollModelCompletionBatchJob` – handle them yourself if you need different semantics.
+- To [run a task again](../key_raif_concepts/tasks#running-a-task-again) from a block, queue a job that calls `re_run`, and set the job to enqueue after the transaction commits. Blocks run inside a transaction that locks the batch. A `re_run` called in the block holds that lock during the model call, and if one raises, the results applied to every task are rolled back.
 
 If you're attaching non-task completions to a batch via `Raif::Llm#build_pending_model_completion` directly, override `handle_batch_completion(batch)` instead of using these macros – you'll skip the task hydration step and read children off `batch.raif_model_completions`.
 

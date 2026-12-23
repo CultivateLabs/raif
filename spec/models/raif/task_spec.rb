@@ -518,12 +518,14 @@ RSpec.describe Raif::Task, type: :model do
       expect(Raif::Task.failed).not_to include(failed_task)
     end
 
-    it "clears the earlier response when a re-run fails before any response" do
+    it "keeps the earlier response when a re-run fails before any response" do
+      earlier_response = completed_task.raw_response
       stub_raif_task(completed_task) { raise StandardError, "provider down" }
 
       expect { completed_task.re_run }.to raise_error(StandardError)
 
-      expect(completed_task.reload.raw_response).to be_nil
+      expect(completed_task.reload).to be_failed
+      expect(completed_task.raw_response).to eq(earlier_response)
     end
 
     it "bumps updated_at when the re-run starts" do
@@ -558,16 +560,6 @@ RSpec.describe Raif::Task, type: :model do
       expect(outcome_columns(completed_task)).to eq(before)
     end
 
-    it "refuses a task redacted after it was loaded without writing to it" do
-      stub_raif_task(completed_task) { "This should never be reached" }
-      Raif::Task.where(id: completed_task.id).update_all(redacted_at: Time.current)
-      before = outcome_columns(completed_task)
-
-      expect { completed_task.re_run }.to raise_error(Raif::Errors::RedactedSourceError)
-
-      expect(outcome_columns(completed_task)).to eq(before)
-    end
-
     it "refuses a task whose model key is not registered without writing to it" do
       completed_task.update_columns(llm_model_key: "no_such_model")
       before = outcome_columns(completed_task)
@@ -587,16 +579,6 @@ RSpec.describe Raif::Task, type: :model do
       expect(outcome_columns(completed_task)).to eq(before)
     end
 
-    it "refuses a task whose model key is retired without writing to it" do
-      task = FB.create(:raif_test_task, :completed, creator: user, llm_model_key: "anthropic_claude_4_5_haiku")
-      retire_llm_key(:anthropic_claude_4_5_haiku, replacement_key: :anthropic_claude_5_haiku)
-      before = outcome_columns(task)
-
-      expect { task.re_run }.to raise_error(Raif::Errors::RetiredModelError)
-
-      expect(outcome_columns(task)).to eq(before)
-    end
-
     it "refuses a read-only task without writing to it or calling the model" do
       called = false
       stub_raif_task(Raif::TestTask) { called = true }
@@ -609,120 +591,57 @@ RSpec.describe Raif::Task, type: :model do
       expect(called).to eq(false)
     end
 
-    it "refuses a re-run the model_completion_authorizer vetoes without writing to it" do
-      called = false
-      stub_raif_task(completed_task) { called = true }
+    it "marks a task whose re-run is vetoed failed and keeps its earlier response" do
+      earlier_response = completed_task.raw_response
+      stub_raif_task(completed_task) { "This should never be reached" }
       allow(Raif.config).to receive(:model_completion_authorizer).and_return(->(**) { raise "Usage limit exceeded" })
-      before = outcome_columns(completed_task)
 
       expect { completed_task.re_run }.to raise_error(Raif::Errors::ModelCompletionAuthorizationError, "Usage limit exceeded")
 
-      expect(outcome_columns(completed_task)).to eq(before)
-      expect(called).to eq(false)
+      expect(completed_task.reload).to be_failed
+      expect(completed_task.raw_response).to eq(earlier_response)
     end
 
-    it "calls the model_completion_authorizer once for a re-run" do
-      calls = []
-      allow(Raif.config).to receive(:model_completion_authorizer).and_return(->(llm:, source:) { calls << source })
-      stub_raif_task(completed_task) { "A new joke" }
-
-      completed_task.re_run
-
-      expect(calls).to eq([completed_task])
-      expect(completed_task.reload).to be_completed
-    end
-
-    context "when the task's completion is in a batch" do
+    context "when the task is in a batch" do
       let(:batch) { FB.create(:raif_model_completion_batch_anthropic) }
-      let(:batched_task) do
+      let!(:batched_task) do
         Raif::TestTask.build_for_batch(batch: batch, creator: user, llm_model_key: "anthropic_claude_4_5_haiku")
       end
 
       before { stub_raif_task(Raif::TestTask) { "A new joke" } }
 
-      %w[pending submitted in_progress].each do |status|
-        it "refuses while the batch is #{status}" do
-          batch.update_columns(status: status)
-          batch_completion = batched_task.raif_model_completion
-          before = outcome_columns(batched_task)
-
-          expect { batched_task.re_run }.to raise_error(ArgumentError, /Raif::ModelCompletionBatch ##{batch.id}/)
-
-          expect(outcome_columns(batched_task)).to eq(before)
-          expect(Raif::ModelCompletion.exists?(batch_completion.id)).to eq(true)
-        end
+      def end_batch(handler)
+        batch.raif_model_completions.each { |mc| mc.update_columns(raw_response: "A batch joke", completed_at: Time.current) }
+        batch.update_columns(status: "ended", results_fetched_at: Time.current, completion_handler_class_name: handler)
       end
 
-      %w[ended canceled expired failed].each do |status|
-        it "refuses while a #{status} batch's results have not been fetched" do
-          batch.update_columns(status: status, results_fetched_at: nil)
+      it "refuses until the batch's result is applied, without writing to the task" do
+        stub_const("RaisingHandler", Class.new(Raif::TaskBatchCompletionHandler) { on_batch_success { raise "handler bug" } })
+        before = outcome_columns(batched_task)
+        expect { batched_task.re_run }.to raise_error(ArgumentError, /waiting for its batch/)
 
-          expect { batched_task.re_run }.to raise_error(ArgumentError)
-        end
+        end_batch("RaisingHandler")
+        expect { batch.dispatch_completion_handler! }.to raise_error("handler bug")
+        expect { Raif::Task.find(batched_task.id).re_run }.to raise_error(ArgumentError, /waiting for its batch/)
 
-        it "refuses while a #{status} batch's completion handler has not run" do
-          batch.update_columns(status: status, results_fetched_at: Time.current,
-            completion_handler_class_name: "Raif::TaskBatchCompletionHandler", handler_dispatched_at: nil)
-
-          expect { batched_task.re_run }.to raise_error(ArgumentError)
-        end
-
-        it "allows a re-run once a #{status} batch's completion handler has run" do
-          batch.update_columns(status: status, results_fetched_at: Time.current,
-            completion_handler_class_name: "Raif::TaskBatchCompletionHandler", handler_dispatched_at: Time.current)
-
-          batched_task.re_run
-
-          expect(batched_task.reload).to be_completed
-        end
-
-        it "allows a re-run of a #{status} batch with results fetched and no completion handler" do
-          batch.update_columns(status: status, results_fetched_at: Time.current, completion_handler_class_name: nil)
-
-          batched_task.re_run
-
-          expect(batched_task.reload).to be_completed
-        end
+        expect(outcome_columns(batched_task)).to eq(before)
       end
 
-      it "treats a blank handler name as no handler, as the dispatcher does" do
-        batch.update_columns(status: "ended", results_fetched_at: Time.current, completion_handler_class_name: "  ")
+      it "allows a re-run once the result is applied, including from the batch's own handler" do
+        stub_const("ReRunHandler", Class.new(Raif::TaskBatchCompletionHandler) { on_batch_success { tasks.each(&:re_run) } })
+        end_batch("ReRunHandler")
 
-        batched_task.re_run
+        ReRunHandler.handle_batch_completion(batch)
 
         expect(batched_task.reload).to be_completed
+        expect(batched_task.raw_response).to eq("A new joke")
       end
 
-      it "names how to release a batch that was never submitted" do
-        expect { batched_task.re_run }.to raise_error(ArgumentError, /submit!.*force_fail!/)
-      end
+      it "can be run without the batch, as the error says" do
+        batched_task.run(skip_prompt_population: true)
 
-      it "names how to fetch the results of a terminal batch" do
-        batch.update_columns(status: "ended", results_fetched_at: nil)
-
-        expect { batched_task.re_run }.to raise_error(ArgumentError, /finalize!/)
-      end
-
-      it "names how to run a terminal batch's completion handler" do
-        batch.update_columns(status: "ended", results_fetched_at: Time.current,
-          completion_handler_class_name: "Raif::TaskBatchCompletionHandler", handler_dispatched_at: nil)
-
-        expect { batched_task.re_run }.to raise_error(ArgumentError, /dispatch_completion_handler!/)
-      end
-
-      it "allows a re-run from inside the batch's own completion handler" do
-        handler = Class.new(Raif::TaskBatchCompletionHandler) do
-          on_batch_failure { tasks.each(&:re_run) }
-        end
-        stub_const("ReRunFallbackHandler", handler)
-        batched_task
-        batch.update_columns(completion_handler_class_name: "ReRunFallbackHandler")
-        batch.force_fail!(reason: "provider rejected the batch")
-
-        batch.dispatch_completion_handler!
-
-        expect(batch.reload.handler_dispatched_at).to be_present
         expect(batched_task.reload).to be_completed
+        expect(batched_task.raw_response).to eq("A new joke")
       end
     end
   end

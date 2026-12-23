@@ -177,42 +177,6 @@ module Raif
       self.class.streaming_supported_for_key?(key)
     end
 
-    # Runs Raif.config.model_completion_authorizer for a request from source.
-    # Vetoes by raising. Any raised exception is tagged with
-    # Raif::Errors::ModelCompletionAuthorizationError so wrapped flows
-    # (Raif::Task.run, Raif::Conversation) re-raise it to the caller instead of
-    # swallowing it as an ordinary model failure.
-    def authorize_model_completion!(source:)
-      return unless Raif.config.model_completion_authorizer
-
-      Raif.config.model_completion_authorizer.call(llm: self, source: source)
-    rescue StandardError => e
-      e.extend(Raif::Errors::ModelCompletionAuthorizationError) unless e.is_a?(Raif::Errors::ModelCompletionAuthorizationError)
-      raise
-    end
-
-    PREAUTHORIZED_SOURCE_KEY = :raif_preauthorized_source
-
-    # @api private
-    # For a caller that ran #authorize_model_completion! itself before writing
-    # anything: the next #chat for this source in the block skips the
-    # authorizer, so it runs once. Later #chat calls are authorized as usual.
-    def self.with_preauthorized_source(source)
-      previous = ActiveSupport::IsolatedExecutionState[PREAUTHORIZED_SOURCE_KEY]
-      ActiveSupport::IsolatedExecutionState[PREAUTHORIZED_SOURCE_KEY] = source
-      yield
-    ensure
-      ActiveSupport::IsolatedExecutionState[PREAUTHORIZED_SOURCE_KEY] = previous
-    end
-
-    # @api private
-    def self.take_preauthorization(source)
-      return false if source.nil? || !ActiveSupport::IsolatedExecutionState[PREAUTHORIZED_SOURCE_KEY].equal?(source)
-
-      ActiveSupport::IsolatedExecutionState[PREAUTHORIZED_SOURCE_KEY] = nil
-      true
-    end
-
     def chat(message: nil, messages: nil, response_format: :text, available_model_tools: [], source: nil, system_prompt: nil, temperature: nil,
       max_completion_tokens: nil, stop_sequences: nil, tool_choice: nil, allow_parallel_tool_calls: false,
       anthropic_prompt_caching_enabled: false, bedrock_prompt_caching_enabled: false, open_ai_store_responses: nil,
@@ -262,8 +226,18 @@ module Raif
 
       # Runs before the ModelCompletion is created or any provider call is made,
       # and before the llm_api_requests_enabled guard so authorization applies
-      # even when API requests are disabled.
-      authorize_model_completion!(source: source) unless self.class.take_preauthorization(source)
+      # even when API requests are disabled. Vetoes by raising. Any raised
+      # exception is tagged with Raif::Errors::ModelCompletionAuthorizationError
+      # so wrapped flows (Raif::Task.run, Raif::Conversation) re-raise it to the
+      # caller instead of swallowing it as an ordinary model failure.
+      if Raif.config.model_completion_authorizer
+        begin
+          Raif.config.model_completion_authorizer.call(llm: self, source: source)
+        rescue StandardError => e
+          e.extend(Raif::Errors::ModelCompletionAuthorizationError) unless e.is_a?(Raif::Errors::ModelCompletionAuthorizationError)
+          raise
+        end
+      end
 
       unless Raif.config.llm_api_requests_enabled
         Raif.logger.warn("LLM API requests are disabled. Skipping request to #{api_name}.")
