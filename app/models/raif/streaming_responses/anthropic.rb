@@ -28,6 +28,8 @@ class Raif::StreamingResponses::Anthropic
         @response_json["content"][index]["text"] += delta if delta
       elsif delta_chunk["type"] == "input_json_delta"
         @response_json["content"][index]["input"] += delta_chunk["partial_json"]
+      elsif delta_chunk["type"] == "citations_delta"
+        (@response_json["content"][index]["citations"] ||= []) << delta_chunk["citation"]
       end
     when "content_block_stop"
       content_block = @response_json["content"][index]
