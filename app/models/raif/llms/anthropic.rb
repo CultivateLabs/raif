@@ -186,8 +186,11 @@ private
       content["citations"].each do |citation|
         next unless citation["type"] == "web_search_result_location"
 
+        url = Raif::Utils::HtmlFragmentProcessor.normalize_source_url(citation["url"])
+        next if url.nil?
+
         citations << {
-          "url" => Raif::Utils::HtmlFragmentProcessor.strip_tracking_parameters(citation["url"]),
+          "url" => url,
           "title" => citation["title"]
         }
       end

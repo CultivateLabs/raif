@@ -111,6 +111,16 @@ RSpec.describe Raif::StreamingResponses::Anthropic, type: :model do
       ])
     end
 
+    it "saves no citation whose URL is not http or https" do
+      start_text_block(0)
+      stream_delta(0, { "type" => "citations_delta", "citation" => citation("a").merge("url" => "javascript:alert(1)") })
+      stream_delta(0, { "type" => "citations_delta", "citation" => citation("b") })
+
+      llm.send(:update_model_completion, model_completion, streaming_response.current_response_json)
+
+      expect(model_completion.citations).to eq([{ "url" => "https://example.com/b", "title" => "b" }])
+    end
+
     it "adds no text to the stream for a citation" do
       start_text_block(0)
 
