@@ -17,6 +17,7 @@ module Raif
     # to one eval set file would answer yes while most of the run was still outstanding.
     class RunLog
       PARTIAL_SUFFIX = ".partial.jsonl"
+      TRANSCRIPTS_SUFFIX = ".transcripts.jsonl"
 
       # Raised when a resume would mix results that do not belong in one file together.
       class IncompatibleResumeError < StandardError; end
@@ -319,7 +320,8 @@ module Raif
       end
 
       # Appends one result and returns the hash that was written.
-      def record(eval_set:, result:)
+      # transcript is the result's EvalResult#transcript_h, written to #transcripts_path when one is configured.
+      def record(eval_set:, result:, transcript: nil)
         payload = result.to_h
 
         @mutex.synchronize do
@@ -331,6 +333,7 @@ module Raif
             case_id: payload[:case_id],
             run_index: payload[:run_index]
           )
+          append_transcript(eval_set, transcript) if transcript
         end
 
         payload
@@ -361,6 +364,16 @@ module Raif
         name.end_with?(PARTIAL_SUFFIX) ? Pathname.new(name.delete_suffix(PARTIAL_SUFFIX) + ".json") : Pathname.new("#{name}.json")
       end
 
+      # Where the full prompts and responses go when Raif.config.evals_transcripts_dir is set: a file of its own,
+      # named after the results file, so a host app can keep it apart from results and clean it up on its own
+      # schedule. A resumed run appends to the same file.
+      def transcripts_path
+        directory = Raif.config.evals_transcripts_dir
+        return if directory.blank?
+
+        Pathname.new(directory.to_s).join(results_path.basename(".json").to_s + TRANSCRIPTS_SUFFIX)
+      end
+
       def results_count
         @results.values.sum(&:count)
       end
@@ -388,6 +401,19 @@ module Raif
 
       def write_header(record)
         write(record, mode: "w")
+      end
+
+      # A transcript is a debugging aid nothing reads back, so a failed write warns once and stops writing
+      # transcripts rather than aborting a run and every execution in flight with it.
+      def append_transcript(eval_set, transcript)
+        path = transcripts_path
+        return if path.nil? || @transcripts_failed
+
+        FileUtils.mkdir_p(path.dirname)
+        File.open(path, "a") { |file| file.puts(JSON.generate({ eval_set: eval_set }.merge(transcript))) }
+      rescue StandardError => e
+        @transcripts_failed = true
+        warn "Raif evals: writing transcripts to #{path} failed (#{e.class}: #{e.message}); the run continues without them."
       end
 
       def write(record, mode:)

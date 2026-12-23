@@ -125,6 +125,26 @@ RSpec.describe "Running evals concurrently" do
         expect(results[case_id][:usage][:model_completions]).to eq(1)
       end
     end
+
+    it "writes each worker's full completions to the transcripts file while results keep only the summary" do
+      transcripts_dir = Rails.root.join("tmp", "concurrent_run_transcripts")
+      FileUtils.rm_rf(transcripts_dir)
+      allow(Raif.config).to receive_messages(evals_transcripts_dir: transcripts_dir.to_s, evals_capture_model_completions: :summary)
+
+      run = run_with(CompletionCaptureEvalSet, concurrency: 2)
+      runner = Thread.new { run.execute }
+      process_latch.await(2)
+      process_latch.release!
+      runner.join
+
+      path = transcripts_dir.join("eval_run_20240101_120000_#{Raif.config.default_llm_model_key}.transcripts.jsonl")
+      transcripts = File.readlines(path).map { |line| JSON.parse(line) }.index_by { |line| line["case_id"] }
+      expect(transcripts.keys).to contain_exactly("alpha", "beta")
+      expect(transcripts["alpha"]["model_completions"].sole["response"]).to eq("alpha response")
+      expect(run.results["CompletionCaptureEvalSet"].first[:model_completions].first).not_to include(:response)
+    ensure
+      FileUtils.rm_rf(transcripts_dir)
+    end
   end
 
   describe "console output" do

@@ -246,7 +246,7 @@ GEM
       crass (~> 1.0.2)
       nokogiri (>= 1.19.5)
     lumberjack (1.4.2)
-    mail (2.9.0)
+    mail (2.9.1)
       logger
       mini_mime (>= 0.1.1)
       net-imap
@@ -266,7 +266,7 @@ GEM
     net-http (0.11.0)
       net-protocol (>= 0.3.0)
       uri (>= 0.11.1)
-    net-imap (0.6.4)
+    net-imap (0.7.0)
       date
       net-protocol
     net-pop (0.1.2)

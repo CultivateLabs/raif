@@ -9,7 +9,7 @@ class Raif::Llms::OpenAiBase < Raif::Llm
   end
 
   def perform_model_completion!(model_completion, &block)
-    model_completion.temperature ||= default_temperature if supports_temperature?
+    model_completion.temperature ||= fallback_temperature if supports_temperature?
 
     parameters = build_request_parameters(model_completion)
 

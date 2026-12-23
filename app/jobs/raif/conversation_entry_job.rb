@@ -32,7 +32,7 @@ module Raif
       logger.error e.backtrace.join("\n")
 
       conversation_entry.raif_conversation.update_columns(generating_entry_response: false)
-      conversation_entry.failed!
+      conversation_entry.fail_without_validation!
       conversation_entry.broadcast_replace_to conversation
     end
 
