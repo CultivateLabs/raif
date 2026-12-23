@@ -36,6 +36,11 @@ module Raif
       Array(capabilities[:reasoning_effort_levels]).map { |level| level.to_s.downcase.to_sym }
     end
 
+    # Levels for an error message, as symbols so that :none does not read as "no levels".
+    def self.describe_levels(levels)
+      levels.any? ? levels.map(&:inspect).join(", ") : "none declared"
+    end
+
     # Hosts may write either string or symbol keys, so look up both.
     def self.lookup(hash, model_key)
       return if hash.blank?

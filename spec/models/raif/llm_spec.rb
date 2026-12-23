@@ -885,10 +885,20 @@ RSpec.describe Raif::Llm, type: :model do
       expect(model_completion.request_settings).not_to have_key("reasoning_effort")
     end
 
+    it "names :none as a level when it is the only one the model accepts" do
+      expect { Raif.llm(:open_ai_gpt_5_5).chat(message: "Hi", reasoning_effort: :high) }
+        .to raise_error(ArgumentError, "open_ai_gpt_5_5 does not accept reasoning effort :high. Accepted levels: :none")
+    end
+
+    it "says a model that declares no levels has none declared" do
+      expect { Raif.llm(:open_ai_gpt_4o).chat(message: "Hi", reasoning_effort: :high) }
+        .to raise_error(ArgumentError, "open_ai_gpt_4o does not accept reasoning effort :high. Accepted levels: none declared")
+    end
+
     it "raises before creating a completion for a level the model does not accept" do
       expect do
         expect { llm.chat(message: "Hi", reasoning_effort: :none) }
-          .to raise_error(ArgumentError, /google_gemini_4_carbon does not accept reasoning effort :none.*low, medium, high/)
+          .to raise_error(ArgumentError, /google_gemini_4_carbon does not accept reasoning effort :none.*:low, :medium, :high/)
       end.not_to change(Raif::ModelCompletion, :count)
     end
 

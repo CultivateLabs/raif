@@ -139,6 +139,17 @@ If a saved level is no longer one the model declares when the batch is submitted
 
 ## Latency
 
+A request at a high level can run longer than the read timeout, which is Net::HTTP's 60 seconds unless you set `request_read_timeout`. A non-streaming request returns nothing until the model finishes. When it times out, Raif sends the whole request again, up to `llm_request_max_retries` times (2 by default), and the provider may bill each attempt. Before you use a high level, raise the timeout, which applies to every provider:
+
+```ruby
+# config/initializers/raif.rb
+Raif.configure do |config|
+  config.request_read_timeout = 300
+end
+```
+
+If you do not need the answer right away, [batch inference](task_batching) avoids the timeout, because no request stays open while the model works.
+
 A lower level is not a reliable way to speed up a search-heavy request. In one run on 2026-11-16, on Gemini 4 Carbon at `:low` with Google Search enabled, the request took 1,081 seconds and ended with `TOO_MANY_TOOL_CALLS`.
 
 ## Smoke checks

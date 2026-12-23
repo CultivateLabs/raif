@@ -249,8 +249,8 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
       batch_stub = stub_request(:post, "#{base_url}/batches")
 
       expect { llm.submit_batch!(batch) }.to raise_error(Raif::Errors::InvalidBatchError) { |error|
-        expect(error.message).to include("open_ai_gpt_6_sol does not accept the reasoning effort saved on completion ##{completion.id} (max)")
-        expect(error.message).to include("it accepts: none, low, medium, high, xhigh")
+        expect(error.message).to include("open_ai_gpt_6_sol does not accept the reasoning effort saved on completion ##{completion.id} (:max)")
+        expect(error.message).to include("it accepts: :none, :low, :medium, :high, :xhigh")
       }
       expect(file_stub).not_to have_been_requested
       expect(batch_stub).not_to have_been_requested

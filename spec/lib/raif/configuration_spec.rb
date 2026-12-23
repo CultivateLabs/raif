@@ -289,7 +289,7 @@ RSpec.describe Raif::Configuration do
         Raif.config.llm_reasoning_effort_defaults = { google_gemini_4_carbon: :xhigh }
         expect { Raif.config.validate! }.to raise_error(
           Raif::Errors::InvalidConfigError,
-          /google_gemini_4_carbon does not accept :xhigh.*low, medium, high/
+          /google_gemini_4_carbon does not accept :xhigh.*:low, :medium, :high/
         )
       end
 

@@ -214,8 +214,8 @@ protected
 
     unaccepted = completions.select { |mc| mc.reasoning_effort.present? && !accepts_reasoning_effort?(mc.reasoning_effort) }
     if unaccepted.any?
-      ids = unaccepted.map { |mc| "##{mc.id} (#{mc.reasoning_effort})" }.join(", ")
-      accepted = reasoning_effort_levels.any? ? reasoning_effort_levels.join(", ") : "none declared"
+      ids = unaccepted.map { |mc| "##{mc.id} (#{mc.reasoning_effort.inspect})" }.join(", ")
+      accepted = Raif::ReasoningEffort.describe_levels(reasoning_effort_levels)
       raise Raif::Errors::InvalidBatchError,
         "Batch ##{batch.id}: #{key} does not accept the reasoning effort saved on completion #{ids}; it accepts: #{accepted}"
     end

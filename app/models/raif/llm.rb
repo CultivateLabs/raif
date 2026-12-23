@@ -554,8 +554,8 @@ module Raif
       return if level.nil?
       return level if accepts_reasoning_effort?(level)
 
-      accepted = reasoning_effort_levels.any? ? reasoning_effort_levels.join(", ") : "none declared"
-      raise ArgumentError, "#{key} does not accept reasoning effort #{level.inspect}. Accepted levels: #{accepted}"
+      raise ArgumentError, "#{key} does not accept reasoning effort #{level.inspect}. " \
+        "Accepted levels: #{Raif::ReasoningEffort.describe_levels(reasoning_effort_levels)}"
     end
 
     def reasoning_effort_levels_are_sendable
