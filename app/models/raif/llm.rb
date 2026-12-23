@@ -718,7 +718,15 @@ module Raif
 
       handler = proc do |chunk, _size, _env|
         event_parser.feed(chunk) do |event_type, data, _id, _reconnect_time|
-          next if data.blank? || data == "[DONE]"
+          next if data.blank?
+
+          # Events after the finish reason, such as a usage-only chunk, are not
+          # applied below. Applying them here keeps them for an adapter that
+          # makes its request without with_streaming_chunk_handler.
+          if data == "[DONE]"
+            update_model_completion(model_completion, streaming_response.current_response_json, persist: false)
+            next
+          end
 
           event_data = JSON.parse(data)
           delta, finish_reason = streaming_response.process_streaming_event(event_type, event_data)

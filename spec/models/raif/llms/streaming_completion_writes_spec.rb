@@ -104,6 +104,35 @@ RSpec.describe "Streaming model completion writes" do
       expect(model_completion.reload.raw_response).to eq("orphan")
     end
 
+    it "keeps a usage chunk that follows the finish reason when an adapter does not use the wrapper" do
+      llm.define_singleton_method(:perform_model_completion!) do |model_completion, &block|
+        connection.post("chat/completions") do |req|
+          req.body = build_request_parameters(model_completion)
+          req.options.on_data = streaming_chunk_handler(model_completion, &block)
+        end
+        model_completion
+      end
+      usage_event = {
+        "id" => "gen-stream",
+        "choices" => [],
+        "usage" => { "prompt_tokens" => 7, "completion_tokens" => 11, "total_tokens" => 18 }
+      }
+      stub_open_router_stream(open_router_events(["Hello there"], usage: nil) << usage_event)
+      model_completion = nil
+
+      lengths = model_completion_raw_response_writes do
+        model_completion = llm.chat(messages: [{ role: "user", content: "Hello" }]) { |_mc, _delta, _event| nil }
+      end
+
+      expect(lengths).to eq(["Hello there".length])
+      model_completion.reload
+      expect(model_completion).to be_completed
+      expect(model_completion.raw_response).to eq("Hello there")
+      expect(model_completion.prompt_tokens).to eq(7)
+      expect(model_completion.completion_tokens).to eq(11)
+      expect(model_completion.total_tokens).to eq(18)
+    end
+
     it "persists the final state on a streamed refusal" do
       allow(Raif.config).to receive(:streaming_update_chunk_size_threshold).and_return(1_000)
       stub_open_router_stream(open_router_events(["partial refusal"], finish_reason: "content_filter"), include_done: false)

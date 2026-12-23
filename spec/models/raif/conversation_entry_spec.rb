@@ -237,6 +237,28 @@ RSpec.describe Raif::ConversationEntry, type: :model do
       end
     end
 
+    context "when text arrives after the last streaming block call" do
+      it "finalizes the entry with the whole response" do
+        completion = Raif::ModelCompletion.create!(
+          source: entry, llm_model_key: "raif_test_llm", model_api_name: "raif-test-llm", messages: [], stream_response: true
+        )
+        allow(conversation).to receive(:llm).and_return(instance_double(Raif::Llm))
+        allow(conversation).to receive(:reasoning_effort_for)
+        allow(conversation.llm).to receive(:chat) do |**_args, &block|
+          completion.raw_response = "Streamed text"
+          block.call(completion, "Streamed text", {})
+          completion.update!(raw_response: "Streamed text and the tail")
+          completion
+        end
+
+        entry.process_entry!
+
+        expect(entry.reload).to be_completed
+        expect(entry.raw_response).to eq("Streamed text and the tail")
+        expect(entry.model_response_message).to eq("Streamed text and the tail")
+      end
+    end
+
     context "when the completion carries citations" do
       let(:citations) do
         [{ "url" => "https://example.com/article", "title" => "Example Article" }]

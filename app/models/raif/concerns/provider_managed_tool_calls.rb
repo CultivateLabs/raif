@@ -12,9 +12,9 @@ module Raif::Concerns::ProviderManagedToolCalls
   # way developer-managed tool calls are. This method smooths those differences
   # into one admin-friendly structure for the model completion page.
   #
-  # Not memoized, nor is sanitized_citations: a streamed completion is saved and
-  # yielded to the chat block before the stream ends, and a memoized read there
-  # would hide the response and citations saved after it.
+  # Not memoized, nor is sanitized_citations: a streamed completion is updated in
+  # memory and yielded to the chat block before the stream ends, and a memoized
+  # read there would hide the response and citations that arrive after it.
   def provider_managed_tool_calls
     tool_calls = extract_provider_managed_tool_calls
     tool_calls += inferred_provider_managed_tool_calls if tool_calls.none? { |call| call["tool_name"] == "web_search" }

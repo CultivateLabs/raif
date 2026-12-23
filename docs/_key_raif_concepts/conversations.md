@@ -273,7 +273,7 @@ end
 {: .warning }
 `process_model_response_message` is invoked on **every streaming chunk** and on **every retry attempt** made by the [tool-call repair loop](#tool-call-repair-loop). Treat it as a pure text transformation. Do **not** put persistent side effects (database writes, Turbo broadcasts, external API calls, enqueued jobs, etc.) in here — they will run repeatedly for a single user turn and will run for attempts that are ultimately discarded. Side effects belong in [`on_entry_finalized`](#post-finalization-side-effects).
 
-While a response streams, `entry.citations` holds the citations received so far for the reply being processed. Read them from the entry rather than from its `Raif::ModelCompletion` row, which is [saved when the stream ends](../learn_more/streaming#streaming-database-writes).
+Inside `process_model_response_message`, `entry.citations` holds the citations received so far for the reply being processed. Everywhere else, it stays empty until the entry is finalized. In the hook, read citations from the entry rather than from its `Raif::ModelCompletion` row, which is [saved when the stream ends](../learn_more/streaming#streaming-database-writes).
 
 # Post-finalization Side Effects {#post-finalization-side-effects}
 

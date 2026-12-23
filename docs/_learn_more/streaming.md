@@ -63,6 +63,8 @@ The `model_completion` passed to the block holds the full response so far, but R
 
 Code that loads the completion from the database during the stream, including inside the block, does not see the text streamed so far. Use the `model_completion` passed to the block instead. To read partial text from another process, use the `raw_response` of the `Raif::Task` or `Raif::ConversationEntry` record, which Raif saves each time it calls the block. For a direct `#chat` call, save the text you need from the block.
 
+Raif calculates `prompt_token_cost`, `output_token_cost`, and `total_cost` only when it saves the row, so they are not up to date inside the block. Read them from the completion that `#chat` returns.
+
 ## Unreliable Streaming Endpoints {#streaming-unsupported-model-keys}
 
 Some provider + model combinations have streaming endpoints that are known to be unreliable — for example, Bedrock's Converse streaming API delivers corrupted/truncated `tool_use` deltas for the `openai.gpt-oss-*` models (the streamed chunks do not reconstruct to valid JSON even when the non-streaming path returns a well-formed tool call for the same prompt).

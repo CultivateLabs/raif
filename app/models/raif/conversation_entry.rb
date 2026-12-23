@@ -441,7 +441,8 @@ private
 
     transaction do
       self.raw_response = model_completion.raw_response
-      self.model_response_message = process_response_message(model_completion, model_completion.parsed_response)
+      # The end of the stream can add text after the last block call, whose parse is cached.
+      self.model_response_message = process_response_message(model_completion, model_completion.parsed_response(force_reparse: true))
       # Copy from the winning (not retried) completion so these survive
       # culling of old completion rows. Runs once per finalized entry, after
       # retry attempts resolve; all provider adapter paths (including
