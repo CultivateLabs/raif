@@ -243,21 +243,14 @@ private
 
     streaming_response = Raif::StreamingResponses::Bedrock.new
     accumulated_delta = ""
-    save_state = build_streaming_save_state(model_completion)
     llm = self
 
     handler = proc do |event|
-      save_state.pending!
       delta, finish_reason = streaming_response.process_streaming_event(event.class, event)
       accumulated_delta += delta if delta.present?
 
       if accumulated_delta.length >= Raif.config.streaming_update_chunk_size_threshold || finish_reason.present?
-        persist_streaming_completion(
-          model_completion,
-          streaming_response.current_response,
-          save_state,
-          terminal: finish_reason.present?
-        )
+        update_model_completion(model_completion, streaming_response.current_response, persist: false)
 
         if accumulated_delta.present?
           block.call(model_completion, accumulated_delta, event)
@@ -267,7 +260,7 @@ private
     end
 
     handler.define_singleton_method(:finish) do
-      llm.send(:persist_streaming_completion, model_completion, streaming_response.current_response, save_state, terminal: true)
+      llm.send(:update_model_completion, model_completion, streaming_response.current_response)
     end
     handler
   end

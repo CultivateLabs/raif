@@ -675,35 +675,29 @@ module Raif
       streaming_response_type.new
     end
 
+    # Applies each chunk to the completion in memory without writing it: a write
+    # saves the whole response so far, so writing per chunk grows with the square
+    # of the response length. The handler's `finish` applies and writes the last
+    # state; with_streaming_chunk_handler calls it.
     def streaming_chunk_handler(model_completion, &block)
       return unless model_completion.stream_response?
 
       streaming_response = build_streaming_response(model_completion)
       event_parser = EventStreamParser::Parser.new
       accumulated_delta = ""
-      save_state = build_streaming_save_state(model_completion)
       llm = self
 
       handler = proc do |chunk, _size, _env|
         event_parser.feed(chunk) do |event_type, data, _id, _reconnect_time|
-          if data.blank? || data == "[DONE]"
-            persist_streaming_completion(model_completion, streaming_response.current_response_json, save_state, terminal: true)
-            next
-          end
+          next if data.blank? || data == "[DONE]"
 
-          save_state.pending!
           event_data = JSON.parse(data)
           delta, finish_reason = streaming_response.process_streaming_event(event_type, event_data)
 
           accumulated_delta += delta if delta.present?
 
           if accumulated_delta.length >= Raif.config.streaming_update_chunk_size_threshold || finish_reason.present?
-            persist_streaming_completion(
-              model_completion,
-              streaming_response.current_response_json,
-              save_state,
-              terminal: finish_reason.present?
-            )
+            update_model_completion(model_completion, streaming_response.current_response_json, persist: false)
 
             if accumulated_delta.present?
               block.call(model_completion, accumulated_delta, event_data)
@@ -714,44 +708,9 @@ module Raif
       end
 
       handler.define_singleton_method(:finish) do
-        llm.send(
-          :persist_streaming_completion,
-          model_completion,
-          streaming_response.current_response_json,
-          save_state,
-          terminal: true
-        )
+        llm.send(:update_model_completion, model_completion, streaming_response.current_response_json)
       end
       handler
-    end
-
-    # A terminal event applies this attempt's response even when nothing arrived
-    # since the last write: a retry reuses the record, and a stream that sends
-    # only [DONE] must replace the failed attempt's text. A write that changes
-    # nothing sends no UPDATE.
-    def persist_streaming_completion(model_completion, response_json, save_state, terminal: false)
-      return unless terminal || save_state.pending?
-
-      if terminal
-        update_model_completion(model_completion, response_json)
-      else
-        update_model_completion(model_completion, response_json, persist: false)
-        return unless save_state.save_due?(model_completion.raw_response.to_s.length)
-
-        model_completion.save!
-      end
-
-      save_state.saved!(model_completion.raw_response.to_s.length)
-    end
-
-    def build_streaming_save_state(model_completion)
-      StreamingSaveState.new(baseline_length: streaming_save_baseline_length(model_completion))
-    end
-
-    # The raw_response length a handler counts growth from. 0, because a retry
-    # reuses the record with the failed attempt's text still on it.
-    def streaming_save_baseline_length(_model_completion)
-      0
     end
 
     # Writes the handler's last state when the stream ends, fails or is left
@@ -780,46 +739,6 @@ module Raif
         "Raif::Llm - could not persist final streaming state for model completion #{model_completion.id}: " \
           "#{e.class}: #{e.message}"
       )
-    end
-
-    # Each mid-stream write rewrites the whole response so far. Requiring growth
-    # by a ratio, not just elapsed time, keeps the total written linear in the
-    # response length. The clock starts at creation, so the first write waits too.
-    class StreamingSaveState
-      def initialize(baseline_length: 0)
-        @pending = false
-        @last_saved_at = clock
-        @saved_length = baseline_length
-      end
-
-      def pending!
-        @pending = true
-      end
-
-      def pending?
-        @pending
-      end
-
-      def save_due?(current_length)
-        return false if clock - @last_saved_at < Raif.config.streaming_update_save_interval
-
-        ratio = Raif.config.streaming_update_save_growth_ratio
-        return true if ratio.zero?
-
-        current_length > @saved_length && current_length >= @saved_length * (1 + ratio)
-      end
-
-      def saved!(length)
-        @pending = false
-        @last_saved_at = clock
-        @saved_length = length
-      end
-
-    private
-
-      def clock
-        Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      end
     end
 
   end

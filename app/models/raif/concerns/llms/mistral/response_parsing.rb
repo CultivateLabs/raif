@@ -105,7 +105,7 @@ private
   end
 
   # Conversations responses carry no finish reason. A response that used its whole
-  # output limit is treated as cut off; with no usage yet (a mid-stream save) there
+  # output limit is treated as cut off; with no usage yet (mid-stream) there
   # is no finish reason at all.
   def mistral_finish_reason(model_completion, usage)
     return if usage.blank?

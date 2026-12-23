@@ -42,7 +42,7 @@ class Raif::StreamingResponses::Google
 
     # A blocked prompt streams one event with promptFeedback and no candidates, text, or finish
     # reason. Its block reason is returned in the finish reason slot so the stream handler treats
-    # the event as terminal and saves it; it is not stored as the candidate's finishReason.
+    # the event as terminal and applies it; it is not stored as the candidate's finishReason.
     prompt_feedback = event["promptFeedback"]
     @response_json["promptFeedback"] = prompt_feedback if prompt_feedback.present?
 

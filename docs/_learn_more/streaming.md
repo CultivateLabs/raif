@@ -57,24 +57,9 @@ end
 
 ## When the Model Completion Is Saved {#streaming-database-writes}
 
-The `model_completion` passed to the block holds the full response so far. The `Raif::ModelCompletion` row in the database is written less often, because each write saves the whole response so far. While the response streams, Raif writes the row only when both of these hold:
+The `model_completion` passed to the block holds the full response so far, but Raif does not save it to the database while the response streams. It writes the `Raif::ModelCompletion` row when the stream ends, including when it fails. A [long decode](customization#long-decode) response is written at the end of each hop.
 
-- At least `streaming_update_save_interval` seconds have passed since the last write (default `1.0`).
-- The response text has grown by `streaming_update_save_growth_ratio` since the last write (default `0.5`, which is 50%).
-
-At the defaults, the response text written during one stream adds up to no more than about 4 times the length of the final text. Each write also rewrites the rest of the row, including any reasoning the provider returns with the text. When the stream ends, including when it fails, Raif writes the final state. A response with no text, such as one with only tool calls, is written only when the stream ends.
-
-Code that reloads the completion from the database while it streams sees the text as of the last write. At the defaults, that text can be a third shorter than the text streamed so far, or shorter still until the interval has passed. To keep the saved row closer to the stream, lower the ratio. Each write saves the whole response, so a lower ratio writes more data:
-
-```ruby
-Raif.configure do |config|
-  # Write on the interval alone, about once a second.
-  config.streaming_update_save_growth_ratio = 0 # default is 0.5
-
-  # With both set to 0, the row is written each time the block is called.
-  config.streaming_update_save_interval = 0 # default is 1.0
-end
-```
+Code that loads the completion from the database during the stream, including inside the block, does not see the text streamed so far. Use the `model_completion` passed to the block instead. To read partial text from another process, use the `raw_response` of the `Raif::Task` or `Raif::ConversationEntry` record, which Raif saves each time it calls the block. For a direct `#chat` call, save the text you need from the block.
 
 ## Unreliable Streaming Endpoints {#streaming-unsupported-model-keys}
 

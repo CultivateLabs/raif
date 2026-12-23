@@ -83,8 +83,6 @@ module Raif
       :request_write_timeout,
       :streaming_unsupported_model_keys,
       :streaming_update_chunk_size_threshold,
-      :streaming_update_save_growth_ratio,
-      :streaming_update_save_interval,
       :task_creator_optional,
       :task_retention_period,
       :prompt_studio_runs_enabled,
@@ -345,11 +343,6 @@ module Raif
       # truncated tool_use deltas. Set to [] to disable the workaround.
       @streaming_unsupported_model_keys = Raif.default_streaming_unsupported_model_keys.dup
       @streaming_update_chunk_size_threshold = 25
-      # Mid-stream, a streamed completion is written only once the interval has
-      # passed and its text has grown by the ratio since the last write (see
-      # Raif::Llm::StreamingSaveState). A ratio of 0 writes on the interval alone.
-      @streaming_update_save_growth_ratio = 0.5
-      @streaming_update_save_interval = 1.0
       @task_creator_optional = true
       # How long Raif::Task rows are retained before Raif::ArchiveTasksJob
       # archives and deletes them (e.g. 12.months). nil (the default)
@@ -370,16 +363,6 @@ module Raif
 
     def bedrock_mantle_base_url
       @bedrock_mantle_base_url || "https://bedrock-mantle.#{aws_bedrock_region}.api.aws/openai/v1"
-    end
-
-    def validate_streaming_config!
-      { streaming_update_save_interval: "number of seconds", streaming_update_save_growth_ratio: "number" }.each do |setting, kind|
-        value = public_send(setting)
-        next if value.is_a?(Numeric) && value >= 0
-
-        raise Raif::Errors::InvalidConfigError,
-          "Raif.config.#{setting} must be a non-negative #{kind} (got #{value.inspect})"
-      end
     end
 
     # A deadline that is not a positive duration would end every tool call the
@@ -455,7 +438,6 @@ module Raif
       end
 
       validate_durable_run_config!
-      validate_streaming_config!
 
       if authorize_controller_action.respond_to?(:call)
         authorize_controller_action.freeze

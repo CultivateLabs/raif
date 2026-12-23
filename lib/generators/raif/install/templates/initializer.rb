@@ -200,15 +200,6 @@ Raif.configure do |config|
   # The chunk size threshold for streaming updates. Defaults to 25.
   # config.streaming_update_chunk_size_threshold = 25
 
-  # While a response streams, the Raif::ModelCompletion is written to the
-  # database only once streaming_update_save_interval seconds have passed since
-  # its last write and its text has grown by streaming_update_save_growth_ratio
-  # (0.5 = 50%) since then. The block passed to #chat is still called on the
-  # chunk size threshold above, and the final state is always written. Set the
-  # ratio to 0 to write on the interval alone. Defaults to 1.0 and 0.5.
-  # config.streaming_update_save_interval = 1.0
-  # config.streaming_update_save_growth_ratio = 0.5
-
   # Raif model keys whose streaming path is unreliable. When a caller passes
   # a block to Raif::Llm#chat for one of these models, Raif transparently
   # falls back to the non-streaming path. Each entry may be a String, Symbol,

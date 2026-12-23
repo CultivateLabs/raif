@@ -79,55 +79,6 @@ RSpec.describe Raif::Configuration do
     end
   end
 
-  describe "streaming_update_save_interval" do
-    around do |example|
-      original = Raif.config.streaming_update_save_interval
-      example.run
-    ensure
-      Raif.config.streaming_update_save_interval = original
-    end
-
-    it "defaults to a positive number of seconds" do
-      interval = described_class.new.streaming_update_save_interval
-
-      expect(interval).to be_a(Numeric)
-      expect(interval).to be_positive
-    end
-
-    it "rejects a negative or non-numeric interval during validation" do
-      Raif.config.streaming_update_save_interval = -1
-      expect { Raif.config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /streaming_update_save_interval/)
-
-      Raif.config.streaming_update_save_interval = "1"
-      expect { Raif.config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /streaming_update_save_interval/)
-    end
-  end
-
-  describe "streaming_update_save_growth_ratio" do
-    around do |example|
-      original = Raif.config.streaming_update_save_growth_ratio
-      example.run
-    ensure
-      Raif.config.streaming_update_save_growth_ratio = original
-    end
-
-    it "defaults to 0.5" do
-      expect(described_class.new.streaming_update_save_growth_ratio).to eq(0.5)
-    end
-
-    it "accepts 0, which turns the growth condition off" do
-      Raif.config.streaming_update_save_growth_ratio = 0
-      expect { Raif.config.validate! }.not_to raise_error
-    end
-
-    it "rejects a negative, nil or non-numeric ratio during validation" do
-      [-0.5, nil, "0.5"].each do |ratio|
-        Raif.config.streaming_update_save_growth_ratio = ratio
-        expect { Raif.config.validate! }.to raise_error(Raif::Errors::InvalidConfigError, /streaming_update_save_growth_ratio/)
-      end
-    end
-  end
-
   describe "#validate!" do
     describe "model_completion_authorizer" do
       around do |example|

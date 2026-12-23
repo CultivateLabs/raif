@@ -95,7 +95,7 @@ private
   end
 
   # A long decode completion's row holds every kept hop joined to the current
-  # one, so each save (per hop, or per streamed chunk) goes through the merge.
+  # one, so each update (per hop, or per streamed chunk) goes through the merge.
   def update_model_completion(model_completion, response_json, persist: true)
     model_completion.prompt_block_reason = prompt_block_reason(response_json)
 
@@ -210,12 +210,6 @@ private
 
   def build_streaming_response(model_completion)
     super.tap { |streaming_response| model_completion.long_decode_state&.current_stream = streaming_response }
-  end
-
-  # A long decode row already holds the kept hops when a hop's handler is built,
-  # so the hop's mid-stream writes wait for growth past the whole row.
-  def streaming_save_baseline_length(model_completion)
-    model_completion.long_decode_state ? model_completion.raw_response.to_s.length : super
   end
 
   # restore_json already holds the kept hops and billed usage, so it is saved

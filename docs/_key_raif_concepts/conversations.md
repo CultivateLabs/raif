@@ -273,6 +273,8 @@ end
 {: .warning }
 `process_model_response_message` is invoked on **every streaming chunk** and on **every retry attempt** made by the [tool-call repair loop](#tool-call-repair-loop). Treat it as a pure text transformation. Do **not** put persistent side effects (database writes, Turbo broadcasts, external API calls, enqueued jobs, etc.) in here — they will run repeatedly for a single user turn and will run for attempts that are ultimately discarded. Side effects belong in [`on_entry_finalized`](#post-finalization-side-effects).
 
+While a response streams, `entry.citations` holds the citations received so far for the reply being processed. Read them from the entry rather than from its `Raif::ModelCompletion` row, which is [saved when the stream ends](../learn_more/streaming#streaming-database-writes).
+
 # Post-finalization Side Effects {#post-finalization-side-effects}
 
 For per-entry side effects — creating dependent records, enqueuing follow-up work, broadcasting UI updates tied to the final response, etc. — override `on_entry_finalized` in your conversation class. This hook is called once per `Raif::ConversationEntry`, immediately after the entry has been successfully finalized (model response saved, tool calls validated and invoked, entry transitioned to `completed`). It is never invoked for attempts that were discarded by the retry loop.
@@ -331,7 +333,7 @@ Raif.configure do |config|
 end
 ```
 
-The entry's `Raif::ModelCompletion` row is saved less often while the response streams. See [When the Model Completion Is Saved](../learn_more/streaming#streaming-database-writes).
+The entry's `Raif::ModelCompletion` row is saved when the stream ends, not on each update. See [When the Model Completion Is Saved](../learn_more/streaming#streaming-database-writes).
 
 # Limiting Conversation History {#limiting-conversation-history}
 
