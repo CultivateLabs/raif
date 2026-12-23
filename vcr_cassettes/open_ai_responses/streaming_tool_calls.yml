@@ -6,14 +6,14 @@ http_interactions:
     body:
       encoding: UTF-8
       string: '{"model":"gpt-4o","input":[{"role":"user","content":[{"type":"input_text","text":"What''s
-        on the homepage of https://www.wsj.com today?"}]}],"store":false,"temperature":0.7,"stream":true,"tools":[{"type":"function","name":"fetch_url","description":"Fetch
+        on the homepage of https://www.wsj.com today?"}]}],"store":false,"stream":true,"tools":[{"type":"function","name":"fetch_url","description":"Fetch
         a URL and return the page content as markdown","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The
         URL to fetch content from"}},"required":["url"]}}]}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.13.1
+      - Faraday v2.15.1
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -26,84 +26,102 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Mon, 09 Jun 2025 19:59:52 GMT
+      - Thu, 03 Dec 2026 21:49:02 GMT
       Content-Type:
       - text/event-stream; charset=utf-8
       Transfer-Encoding:
       - chunked
       Connection:
       - keep-alive
-      Openai-Version:
-      - '2020-10-01'
-      Openai-Organization:
-      - "<OPENAI_ORGANIZATION>"
-      X-Request-Id:
-      - "<REQUEST_ID>"
-      Openai-Processing-Ms:
-      - '150'
-      Strict-Transport-Security:
-      - max-age=31536000; includeSubDomains; preload
+      Cf-Ray:
+      - a645c76878571ee4-ORD
       Cf-Cache-Status:
       - DYNAMIC
-      X-Content-Type-Options:
-      - nosniff
       Server:
       - cloudflare
-      Cf-Ray:
-      - 94d3363f4bbb4532-ATL
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains; preload
+      X-Content-Type-Options:
+      - nosniff
+      Access-Control-Expose-Headers:
+      - CF-Ray
+      - CF-Ray
+      - X-Request-ID, Server-Timing-Total, X-OpenAI-Inference-Capacity-Reason
+      Openai-Organization:
+      - "<OPENAI_ORGANIZATION>"
+      Openai-Processing-Ms:
+      - '468'
+      Openai-Project:
+      - "<OPENAI_PROJECT_ID>"
+      Openai-Version:
+      - '2020-10-01'
+      X-Ratelimit-Limit-Requests:
+      - '10000'
+      X-Ratelimit-Limit-Tokens:
+      - '30000000'
+      X-Ratelimit-Remaining-Requests:
+      - '9999'
+      X-Ratelimit-Remaining-Tokens:
+      - '29999720'
+      X-Ratelimit-Reset-Requests:
+      - 6ms
+      X-Ratelimit-Reset-Tokens:
+      - 0s
+      X-Request-Id:
+      - "<REQUEST_ID>"
       Alt-Svc:
       - h3=":443"; ma=86400
     body:
       encoding: UTF-8
       string: |+
         event: response.created
-        data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_abc123","object":"response","created_at":1749499192,"status":"in_progress","background":false,"error":null,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"model":"gpt-4o-2024-08-06","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"service_tier":"auto","store":true,"temperature":0.7,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[{"type":"function","description":"Fetch a URL and return the page content as markdown","name":"fetch_url","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The URL to fetch content from"}},"required":["url"]},"strict":true}],"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}}}
+        data: {"type":"response.created","response":{"id":"resp_abc123","object":"response","created_at":1796334542,"status":"in_progress","access_programs":null,"background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4o-2024-08-06","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"function","description":"Fetch a URL and return the page content as markdown","name":"fetch_url","output_schema":null,"parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The URL to fetch content from"}},"required":["url"]},"strict":true}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":0}
 
         event: response.in_progress
-        data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"resp_abc123","object":"response","created_at":1749499192,"status":"in_progress","background":false,"error":null,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"model":"gpt-4o-2024-08-06","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"service_tier":"auto","store":true,"temperature":0.7,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[{"type":"function","description":"Fetch a URL and return the page content as markdown","name":"fetch_url","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The URL to fetch content from"}},"required":["url"]},"strict":true}],"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}}}
+        data: {"type":"response.in_progress","response":{"id":"resp_abc123","object":"response","created_at":1796334542,"status":"in_progress","access_programs":null,"background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4o-2024-08-06","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"function","description":"Fetch a URL and return the page content as markdown","name":"fetch_url","output_schema":null,"parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The URL to fetch content from"}},"required":["url"]},"strict":true}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":1}
 
         event: response.output_item.added
-        data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"fc_abc123","type":"function_call","status":"in_progress","arguments":"","call_id":"call_abc123","name":"fetch_url"}}
+        data: {"type":"response.output_item.added","item":{"id":"fc_abc123","type":"function_call","status":"in_progress","arguments":"","call_id":"call_abc123","name":"fetch_url"},"output_index":0,"sequence_number":2}
 
         event: response.function_call_abc123.delta
-        data: {"type":"response.function_call_abc123.delta","sequence_number":3,"item_id":"fc_abc123","output_index":0,"delta":"{\""}
+        data: {"type":"response.function_call_abc123.delta","delta":"{\"","item_id":"fc_abc123","obfuscation":"59SKxSKnlLJOZI","output_index":0,"sequence_number":3}
 
         event: response.function_call_abc123.delta
-        data: {"type":"response.function_call_abc123.delta","sequence_number":4,"item_id":"fc_abc123","output_index":0,"delta":"url"}
+        data: {"type":"response.function_call_abc123.delta","delta":"url","item_id":"fc_abc123","obfuscation":"GGduVfYEjFAtz","output_index":0,"sequence_number":4}
 
         event: response.function_call_abc123.delta
-        data: {"type":"response.function_call_abc123.delta","sequence_number":5,"item_id":"fc_abc123","output_index":0,"delta":"\":\""}
+        data: {"type":"response.function_call_abc123.delta","delta":"\":\"","item_id":"fc_abc123","obfuscation":"985UkhFAD13Uw","output_index":0,"sequence_number":5}
 
         event: response.function_call_abc123.delta
-        data: {"type":"response.function_call_abc123.delta","sequence_number":6,"item_id":"fc_abc123","output_index":0,"delta":"https"}
+        data: {"type":"response.function_call_abc123.delta","delta":"https","item_id":"fc_abc123","obfuscation":"hHFzkmrQab2","output_index":0,"sequence_number":6}
 
         event: response.function_call_abc123.delta
-        data: {"type":"response.function_call_abc123.delta","sequence_number":7,"item_id":"fc_abc123","output_index":0,"delta":"://"}
+        data: {"type":"response.function_call_abc123.delta","delta":"://","item_id":"fc_abc123","obfuscation":"3zl3roHiUwHQm","output_index":0,"sequence_number":7}
 
         event: response.function_call_abc123.delta
-        data: {"type":"response.function_call_abc123.delta","sequence_number":8,"item_id":"fc_abc123","output_index":0,"delta":"www"}
+        data: {"type":"response.function_call_abc123.delta","delta":"www","item_id":"fc_abc123","obfuscation":"gzluqxnjYmQQh","output_index":0,"sequence_number":8}
 
         event: response.function_call_abc123.delta
-        data: {"type":"response.function_call_abc123.delta","sequence_number":9,"item_id":"fc_abc123","output_index":0,"delta":".ws"}
+        data: {"type":"response.function_call_abc123.delta","delta":".ws","item_id":"fc_abc123","obfuscation":"FzFuW4jNcrCXx","output_index":0,"sequence_number":9}
 
         event: response.function_call_abc123.delta
-        data: {"type":"response.function_call_abc123.delta","sequence_number":10,"item_id":"fc_abc123","output_index":0,"delta":"j"}
+        data: {"type":"response.function_call_abc123.delta","delta":"j","item_id":"fc_abc123","obfuscation":"rhNPJILsVlc3kFg","output_index":0,"sequence_number":10}
 
         event: response.function_call_abc123.delta
-        data: {"type":"response.function_call_abc123.delta","sequence_number":11,"item_id":"fc_abc123","output_index":0,"delta":".com"}
+        data: {"type":"response.function_call_abc123.delta","delta":".com","item_id":"fc_abc123","obfuscation":"7Mn86bWlGQmG","output_index":0,"sequence_number":11}
 
         event: response.function_call_abc123.delta
-        data: {"type":"response.function_call_abc123.delta","sequence_number":12,"item_id":"fc_abc123","output_index":0,"delta":"\"}"}
+        data: {"type":"response.function_call_abc123.delta","delta":"\"}","item_id":"fc_abc123","obfuscation":"FBQgGxLB0uVOll","output_index":0,"sequence_number":12}
 
         event: response.function_call_abc123.done
-        data: {"type":"response.function_call_abc123.done","sequence_number":13,"item_id":"fc_abc123","output_index":0,"arguments":"{\"url\":\"https://www.wsj.com\"}"}
+        data: {"type":"response.function_call_abc123.done","arguments":"{\"url\":\"https://www.wsj.com\"}","item_id":"fc_abc123","output_index":0,"sequence_number":13}
 
         event: response.output_item.done
-        data: {"type":"response.output_item.done","sequence_number":14,"output_index":0,"item":{"id":"fc_abc123","type":"function_call","status":"completed","arguments":"{\"url\":\"https://www.wsj.com\"}","call_id":"call_abc123","name":"fetch_url"}}
+        data: {"type":"response.output_item.done","item":{"id":"fc_abc123","type":"function_call","status":"completed","arguments":"{\"url\":\"https://www.wsj.com\"}","call_id":"call_abc123","name":"fetch_url"},"output_index":0,"sequence_number":14}
 
         event: response.completed
-        data: {"type":"response.completed","sequence_number":15,"response":{"id":"resp_abc123","object":"response","created_at":1749499192,"status":"completed","background":false,"error":null,"incomplete_details":null,"instructions":null,"max_output_tokens":null,"model":"gpt-4o-2024-08-06","output":[{"id":"fc_abc123","type":"function_call","status":"completed","arguments":"{\"url\":\"https://www.wsj.com\"}","call_id":"call_abc123","name":"fetch_url"}],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"service_tier":"default","store":true,"temperature":0.7,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[{"type":"function","description":"Fetch a URL and return the page content as markdown","name":"fetch_url","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The URL to fetch content from"}},"required":["url"]},"strict":true}],"top_p":1.0,"truncation":"disabled","usage":{"input_tokens":63,"input_tokens_details":{"cached_tokens":0},"output_tokens":20,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":83},"user":null,"metadata":{}}}
+        data: {"type":"response.completed","response":{"id":"resp_abc123","object":"response","created_at":1796334542,"status":"completed","access_programs":null,"background":false,"completed_at":1796334542,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":null,"max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4o-2024-08-06","moderation":null,"output":[{"id":"fc_abc123","type":"function_call","status":"completed","arguments":"{\"url\":\"https://www.wsj.com\"}","call_id":"call_abc123","name":"fetch_url"}],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"default","store":false,"temperature":1.0,"text":{"format":{"type":"text"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[{"type":"function","description":"Fetch a URL and return the page content as markdown","name":"fetch_url","output_schema":null,"parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The URL to fetch content from"}},"required":["url"]},"strict":true}],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":{"input_tokens":63,"input_tokens_details":{"cache_write_tokens":0,"cache_write_tokens_details":{"ttl_12h_tokens":0,"ttl_30m_tokens":0},"cached_tokens":0},"output_tokens":20,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":83},"user":null,"metadata":{}},"sequence_number":15}
 
-  recorded_at: Mon, 09 Jun 2025 19:59:53 GMT
-recorded_with: VCR 6.3.1
+  recorded_at: Thu, 03 Dec 2026 21:49:02 GMT
+recorded_with: VCR 6.4.1
 ...

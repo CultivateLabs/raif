@@ -444,6 +444,21 @@ RSpec.describe Raif::Conversation, type: :model do
       expect(entry.reload.failed_at).to eq(failed_at)
     end
 
+    it "saves the failure of an entry whose failed_at was set only in memory" do
+      conversation = FB.create(:raif_conversation, :with_entries, entries_count: 1, creator: creator)
+      entry = conversation.entries.first
+      entry.update_columns(failed_at: nil)
+      stub_raif_conversation(conversation) do |_messages|
+        entry.failed_at = Time.current
+        raise StandardError, "Model error"
+      end
+      allow(Rails.error).to receive(:report)
+
+      conversation.prompt_model_for_entry_response(entry: entry)
+
+      expect(Raif::ConversationEntry.find(entry.id).failed_at).to be_present
+    end
+
     it "fails an entry that no longer validates" do
       conversation = FB.create(:raif_conversation, :with_entries, entries_count: 1, creator: creator)
       entry = conversation.entries.first
