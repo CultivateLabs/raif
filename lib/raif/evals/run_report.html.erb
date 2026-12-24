@@ -311,10 +311,13 @@
       Captured in full: the prompts and responses above are in this file. Treat it as you would the
       model's own inputs before sending it anywhere.
     <% elsif capture_mode == "summary" -%>
-      Captured as a summary: model, token counts and cost, with no prompt or response text.
+      Captured as a summary: model, token counts, cost, and each tool call's name and arguments, with
+      no prompts or other response text. Tool arguments can contain text from the eval's inputs.
     <% else -%>
       No model completions were captured, so only usage totals are shown.
     <% end -%>
+    Expectations show their descriptions, errors and metadata whatever was captured, and those can
+    contain model output and tool arguments.
   </p>
 </div>
 </body>
