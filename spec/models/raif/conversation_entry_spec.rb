@@ -237,6 +237,28 @@ RSpec.describe Raif::ConversationEntry, type: :model do
       end
     end
 
+    context "when text arrives after the last streaming block call" do
+      it "finalizes the entry with the whole response" do
+        completion = Raif::ModelCompletion.create!(
+          source: entry, llm_model_key: "raif_test_llm", model_api_name: "raif-test-llm", messages: [], stream_response: true
+        )
+        allow(conversation).to receive(:llm).and_return(instance_double(Raif::Llm))
+        allow(conversation).to receive(:reasoning_effort_for)
+        allow(conversation.llm).to receive(:chat) do |**_args, &block|
+          completion.raw_response = "Streamed text"
+          block.call(completion, "Streamed text", {})
+          completion.update!(raw_response: "Streamed text and the tail")
+          completion
+        end
+
+        entry.process_entry!
+
+        expect(entry.reload).to be_completed
+        expect(entry.raw_response).to eq("Streamed text and the tail")
+        expect(entry.model_response_message).to eq("Streamed text and the tail")
+      end
+    end
+
     context "when the completion carries citations" do
       let(:citations) do
         [{ "url" => "https://example.com/article", "title" => "Example Article" }]
@@ -256,6 +278,52 @@ RSpec.describe Raif::ConversationEntry, type: :model do
         entry.reload
         expect(entry.citations).to eq(citations)
         expect(entry.llm_model_key).to eq(entry.raif_model_completion.llm_model_key)
+      end
+
+      it "gives the message hook the reply's citations while it streams, and shows them as sources only once finalized" do
+        completion = Raif::ModelCompletion.create!(
+          source: entry, llm_model_key: "raif_test_llm", model_api_name: "raif-test-llm", messages: [], stream_response: true
+        )
+        allow(conversation).to receive(:llm).and_return(instance_double(Raif::Llm))
+        allow(conversation).to receive(:reasoning_effort_for)
+        allow(conversation.llm).to receive(:chat) do |**_args, &block|
+          completion.assign_attributes(raw_response: "Cited", citations: citations)
+          block.call(completion, "Cited", {})
+          completion.update!(raw_response: "Cited response")
+          completion
+        end
+        seen_by_hook = []
+        allow(conversation).to receive(:process_model_response_message) do |message:, entry:|
+          seen_by_hook << [entry.citations, entry.raif_model_completions.pick(:citations)]
+          message
+        end
+        shown_as_sources = []
+        allow(entry).to receive(:broadcast_replace_to) { shown_as_sources << entry.citations }
+
+        entry.process_entry!
+
+        # The completion row has no citations yet at the first call, mid-stream.
+        expect(seen_by_hook).to eq([[citations, []], [citations, citations]])
+        expect(shown_as_sources.first).to be_blank
+        expect(entry.reload.citations).to eq(citations)
+      end
+
+      it "leaves no citations on an entry that fails after streaming a cited reply" do
+        completion = Raif::ModelCompletion.create!(
+          source: entry, llm_model_key: "raif_test_llm", model_api_name: "raif-test-llm", messages: [], stream_response: true
+        )
+        allow(conversation).to receive(:llm).and_return(instance_double(Raif::Llm))
+        allow(conversation).to receive(:reasoning_effort_for)
+        allow(conversation.llm).to receive(:chat) do |**_args, &block|
+          completion.assign_attributes(raw_response: "Cited", citations: citations)
+          block.call(completion, "Cited", {})
+          raise Faraday::ConnectionFailed, "stream dropped"
+        end
+
+        entry.process_entry!
+
+        expect(entry.reload).to be_failed
+        expect(entry.citations).to be_blank
       end
 
       it "keeps citations and llm_model_key readable after the completion rows are culled" do

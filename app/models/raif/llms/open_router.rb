@@ -10,9 +10,11 @@ class Raif::Llms::OpenRouter < Raif::Llm
     model_completion.temperature ||= fallback_temperature if supports_temperature?
 
     parameters = build_request_parameters(model_completion)
-    response = connection.post("chat/completions") do |req|
-      req.body = parameters
-      req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
+    response = with_streaming_chunk_handler(model_completion, block) do |handler|
+      connection.post("chat/completions") do |req|
+        req.body = parameters
+        req.options.on_data = handler if handler
+      end
     end
 
     unless model_completion.stream_response?
@@ -45,7 +47,7 @@ private
     Raif::StreamingResponses::OpenAiCompletions
   end
 
-  def update_model_completion(model_completion, response_json)
+  def update_model_completion(model_completion, response_json, persist: true)
     return if response_json.nil?
 
     raw_response = if model_completion.response_format_json?
@@ -54,7 +56,7 @@ private
       extract_text_response(response_json)
     end
 
-    model_completion.update!(
+    attributes = {
       response_id: response_json["id"],
       response_finish_reason: response_json.dig("choices", 0, "finish_reason"),
       response_tool_calls: extract_response_tool_calls(response_json),
@@ -64,7 +66,8 @@ private
       prompt_tokens: response_json.dig("usage", "prompt_tokens"),
       total_tokens: response_json.dig("usage", "total_tokens"),
       cache_read_input_tokens: response_json.dig("usage", "prompt_tokens_details", "cached_tokens")
-    )
+    }
+    persist ? model_completion.update!(attributes) : model_completion.assign_attributes(attributes)
   end
 
   def build_request_parameters(model_completion)

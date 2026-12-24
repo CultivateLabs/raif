@@ -273,6 +273,8 @@ end
 {: .warning }
 `process_model_response_message` is invoked on **every streaming chunk** and on **every retry attempt** made by the [tool-call repair loop](#tool-call-repair-loop). Treat it as a pure text transformation. Do **not** put persistent side effects (database writes, Turbo broadcasts, external API calls, enqueued jobs, etc.) in here — they will run repeatedly for a single user turn and will run for attempts that are ultimately discarded. Side effects belong in [`on_entry_finalized`](#post-finalization-side-effects).
 
+Inside `process_model_response_message`, `entry.citations` holds the citations received so far for the reply being processed. Everywhere else, it stays empty until the entry is finalized. In the hook, read citations from the entry rather than from its `Raif::ModelCompletion` row, which is [saved when the stream ends](../learn_more/streaming#streaming-database-writes).
+
 # Post-finalization Side Effects {#post-finalization-side-effects}
 
 For per-entry side effects — creating dependent records, enqueuing follow-up work, broadcasting UI updates tied to the final response, etc. — override `on_entry_finalized` in your conversation class. This hook is called once per `Raif::ConversationEntry`, immediately after the entry has been successfully finalized (model response saved, tool calls validated and invoked, entry transitioned to `completed`). It is never invoked for attempts that were discarded by the retry loop.
@@ -323,14 +325,15 @@ The hook receives completed and failed entries, including failures in a separate
 
 ## Streaming Chunk Size Configuration
 
-By default, Raif will update the conversation entry's associated `Raif::ModelCompletion` and call `broadcast_replace_to(conversation)` after 25 characters have been accumulated from the streaming response. If you want this to happen more or less frequently,
-you can change the `streaming_update_chunk_size_threshold` configuration option in your initializer:
+Raif updates the conversation entry and calls `broadcast_replace_to(conversation)` each time at least 25 characters have accumulated from the streaming response. To do this more or less often, set `streaming_update_chunk_size_threshold` in your initializer:
 
 ```ruby
 Raif.configure do |config|
   config.streaming_update_chunk_size_threshold = 100 # default is 25
 end
 ```
+
+The entry's `Raif::ModelCompletion` row is saved when the stream ends, not on each update. See [When the Model Completion Is Saved](../learn_more/streaming#streaming-database-writes).
 
 # Limiting Conversation History {#limiting-conversation-history}
 

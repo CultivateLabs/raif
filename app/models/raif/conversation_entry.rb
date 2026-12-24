@@ -408,10 +408,7 @@ private
   def prompt_for_attempt(extra_messages:)
     raif_conversation.prompt_model_for_entry_response(entry: self, extra_messages: extra_messages) do |model_completion, _delta, _sse_event|
       self.raw_response = model_completion.raw_response
-      self.model_response_message = raif_conversation.process_model_response_message(
-        message: model_completion.parsed_response(force_reparse: true),
-        entry: self
-      )
+      self.model_response_message = process_response_message(model_completion, model_completion.parsed_response(force_reparse: true))
 
       update_columns(
         model_response_message: model_response_message,
@@ -423,6 +420,18 @@ private
     end
   end
 
+  # Lets the hook read this reply's citations from the entry: the completion row
+  # has none until the stream ends. They are put back afterwards because the
+  # entry's views list its citations as sources, which only a finalized entry
+  # should show.
+  def process_response_message(model_completion, message)
+    previous_citations = citations
+    self.citations = model_completion.citations
+    raif_conversation.process_model_response_message(message: message, entry: self)
+  ensure
+    self.citations = previous_citations
+  end
+
   # Saves the winning response and creates one invocation row per tool call.
   # An entry without tool calls completes here. An entry with tool calls waits
   # behind its barrier: each call runs (in this job when there is only one,
@@ -432,10 +441,8 @@ private
 
     transaction do
       self.raw_response = model_completion.raw_response
-      self.model_response_message = raif_conversation.process_model_response_message(
-        message: model_completion.parsed_response,
-        entry: self
-      )
+      # The end of the stream can add text after the last block call, whose parse is cached.
+      self.model_response_message = process_response_message(model_completion, model_completion.parsed_response(force_reparse: true))
       # Copy from the winning (not retried) completion so these survive
       # culling of old completion rows. Runs once per finalized entry, after
       # retry attempts resolve; all provider adapter paths (including

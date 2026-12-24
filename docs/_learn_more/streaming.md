@@ -49,16 +49,21 @@ The task's `raw_response` is kept in sync on each streaming update, so you can r
 
 ## Streaming Chunk Size Configuration
 
-By default, Raif will update the `Raif::ModelCompletion` and call the block after 25 characters have been accumulated from the streaming response. If you want this to happen more or less frequently, you can change the `streaming_update_chunk_size_threshold` configuration option in your initializer:
+Raif calls the block each time at least 25 characters have accumulated from the streaming response. To call it more or less often, set `streaming_update_chunk_size_threshold` in your initializer:
 
 ```ruby
 Raif.configure do |config|
-  # Control how often the model completion is updated & the block is called when streaming.
-  # Lower values = more frequent updates but more database writes.
-  # Higher values = less frequent updates but fewer database writes.
   config.streaming_update_chunk_size_threshold = 50 # default is 25
 end
 ```
+
+## When the Model Completion Is Saved {#streaming-database-writes}
+
+The `model_completion` passed to the block holds the full response so far, but Raif does not save it to the database while the response streams. It writes the `Raif::ModelCompletion` row when the stream ends, including when it fails. A [long decode](customization#long-decode) response is written at the end of each hop.
+
+Code that loads the completion from the database during the stream, including inside the block, does not see the text streamed so far. Use the `model_completion` passed to the block instead. To read partial text from another process, use the `raw_response` of the `Raif::Task` or `Raif::ConversationEntry` record, which Raif saves each time it calls the block. For a direct `#chat` call, save the text you need from the block.
+
+Raif calculates `prompt_token_cost`, `output_token_cost`, and `total_cost` only when it saves the row, so they are not up to date inside the block. Read them from the completion that `#chat` returns.
 
 ## Unreliable Streaming Endpoints {#streaming-unsupported-model-keys}
 

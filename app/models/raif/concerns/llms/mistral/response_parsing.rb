@@ -42,10 +42,11 @@ module Raif::Concerns::Llms::Mistral::ResponseParsing
 
 private
 
-  def update_model_completion(model_completion, response_json)
+  def update_model_completion(model_completion, response_json, persist: true)
     return if response_json.nil?
 
-    model_completion.update!(mistral_response_attributes(model_completion, response_json))
+    attributes = mistral_response_attributes(model_completion, response_json)
+    persist ? model_completion.update!(attributes) : model_completion.assign_attributes(attributes)
   end
 
   def mistral_response_attributes(model_completion, response_json)
@@ -104,7 +105,7 @@ private
   end
 
   # Conversations responses carry no finish reason. A response that used its whole
-  # output limit is treated as cut off; with no usage yet (a mid-stream save) there
+  # output limit is treated as cut off; with no usage yet (mid-stream) there
   # is no finish reason at all.
   def mistral_finish_reason(model_completion, usage)
     return if usage.blank?
