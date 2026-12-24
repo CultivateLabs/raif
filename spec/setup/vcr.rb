@@ -153,6 +153,7 @@ VCR.configure do |config|
     interaction.response.headers.delete("Request-Id")
     interaction.response.headers.delete("X-Generation-Id")
     interaction.response.headers.delete("Anthropic-Organization-Id")
+    interaction.response.headers.delete("Anthropic-Workspace-Id")
     # Replace the header in place. filter_sensitive_data would also rewrite any request body
     # text equal to the header's value, and that body would then never match on replay.
     project_header = interaction.response.headers.keys.find { |name| name.casecmp?("Openai-Project") }

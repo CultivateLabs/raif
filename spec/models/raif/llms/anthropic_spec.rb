@@ -1110,6 +1110,44 @@ RSpec.describe Raif::Llms::Anthropic, type: :model do
     end
   end
 
+  it "saves the web search citations of a streamed response" do
+    citation = { type: "web_search_result_location", url: "https://example.com/ruby", title: "Ruby", cited_text: "Ruby", encrypted_index: "abc" }
+    events = [
+      { type: "message_start", message: { id: "msg_123", content: [], usage: { input_tokens: 10 } } },
+      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Ruby is a language." } },
+      { type: "content_block_delta", index: 0, delta: { type: "citations_delta", citation: citation } },
+      { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 5 } },
+      { type: "message_stop" }
+    ]
+    stub_request(:post, "https://api.anthropic.com/v1/messages").to_return(
+      status: 200,
+      body: events.map { |event| "event: #{event[:type]}\ndata: #{event.to_json}\n\n" }.join
+    )
+
+    model_completion = Raif.llm(:anthropic_claude_4_6_sonnet).chat(
+      message: "What is Ruby?",
+      available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch]
+    ) { |_model_completion, _delta, _event| nil }
+
+    expect(model_completion.reload.raw_response).to eq("Ruby is a language.")
+    expect(model_completion.citations).to eq([{ "url" => "https://example.com/ruby", "title" => "Ruby" }])
+  end
+
+  it "saves the search and citations of a recorded web search stream", vcr: { cassette_name: "anthropic/streaming_web_search" } do
+    model_completion = Raif.llm(:anthropic_claude_5_6_sonnet).chat(
+      message: "Search the web once: what is the latest stable version of Ruby? Answer in one sentence and cite your source.",
+      available_model_tools: [Raif::ModelTools::ProviderManaged::WebSearch]
+    ) { |_model_completion, _delta, _event| nil }
+
+    search = model_completion.reload.response_array.find { |block| block["type"] == "server_tool_use" }
+    expect(search["input"]).to match("query" => be_present)
+    expect(model_completion.raw_response).to include("Ruby")
+    expect(model_completion.citations).to be_present
+    expect(model_completion.citations).to all(include("url" => a_string_starting_with("https://"), "title" => be_present))
+  end
+
   describe "a response that never matched its schema" do
     let(:llm) { Raif.llm(:anthropic_claude_4_6_sonnet) }
     let(:source) { Raif::TestJsonTask.new(creator: FB.build(:raif_test_user)) }
