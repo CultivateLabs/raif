@@ -6,7 +6,7 @@ module Raif
   # maps a level to its own request field. nil means "no level from this source" and
   # is distinct from :none, which asks the provider to turn reasoning off.
   module ReasoningEffort
-    LEVELS = [:none, :minimal, :low, :medium, :high, :xhigh].freeze
+    LEVELS = [:none, :minimal, :low, :medium, :high, :xhigh, :max].freeze
 
     def self.normalize(value)
       return if value.nil?
@@ -34,6 +34,11 @@ module Raif
       return if capabilities.nil?
 
       Array(capabilities[:reasoning_effort_levels]).map { |level| level.to_s.downcase.to_sym }
+    end
+
+    # Levels for an error message, as symbols so that :none does not read as "no levels".
+    def self.describe_levels(levels)
+      levels.any? ? levels.map(&:inspect).join(", ") : "none declared"
     end
 
     # Hosts may write either string or symbol keys, so look up both.

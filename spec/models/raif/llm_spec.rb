@@ -111,6 +111,25 @@ RSpec.describe Raif::Llm, type: :model do
     end
   end
 
+  describe "OpenAI reasoning effort levels" do
+    it "declares OpenAI reasoning effort levels per endpoint" do
+      expect(Raif.llm(:open_ai_gpt_6_sol).reasoning_effort_levels).to eq(%i[none low medium high xhigh])
+      expect(Raif.llm(:open_ai_responses_gpt_6_sol).reasoning_effort_levels).to eq(%i[none low medium high xhigh max])
+      expect(Raif.llm(:open_ai_responses_gpt_6_astra).reasoning_effort_levels).to eq(%i[low medium high xhigh max])
+      expect(Raif.llm(:open_ai_gpt_6_3_astra).reasoning_effort_levels).to eq(%i[low medium high xhigh])
+      expect(Raif.llm(:open_ai_responses_gpt_6_3_astra).reasoning_effort_levels).to eq(%i[low medium high xhigh max])
+      expect(Raif.llm(:open_ai_responses_gpt_5_5_pro).reasoning_effort_levels).to eq(%i[medium high xhigh])
+      expect(Raif.llm(:open_ai_gpt_4o).reasoning_effort_levels).to eq([])
+    end
+
+    it "raises for a level the OpenAI model does not accept" do
+      expect { Raif.llm(:open_ai_gpt_5_5).chat(message: "hi", reasoning_effort: :low) }.to raise_error(ArgumentError, /does not accept/)
+      expect { Raif.llm(:open_ai_responses_gpt_5_5).chat(message: "hi", reasoning_effort: :max) }.to raise_error(ArgumentError, /does not accept/)
+      expect { Raif.llm(:open_ai_gpt_6_astra).chat(message: "hi", reasoning_effort: :none) }.to raise_error(ArgumentError)
+      expect { Raif.llm(:open_ai_gpt_6_sol).chat(message: "hi", reasoning_effort: :max) }.to raise_error(ArgumentError, /does not accept/)
+    end
+  end
+
   describe ".llm" do
     it "accepts a String key as well as a Symbol" do
       expect(Raif.llm("raif_test_llm").key).to eq(:raif_test_llm)
@@ -790,6 +809,16 @@ RSpec.describe Raif::Llm, type: :model do
       expect(described_class.supports_reasoning_effort?).to be(false)
       expect(Raif::Llms::Anthropic.supports_reasoning_effort?).to be(false)
       expect(Raif::Llms::Google.supports_reasoning_effort?).to be(true)
+      expect(Raif::Llms::OpenAiCompletions.supports_reasoning_effort?).to be(true)
+      expect(Raif::Llms::OpenAiResponses.supports_reasoning_effort?).to be(true)
+      expect(Raif::Llms::OpenAiBase.supports_reasoning_effort?).to be(false)
+    end
+
+    it "is invalid on a host subclass of Raif::Llms::OpenAiBase, which inherits no request builder that sends a level" do
+      stub_const("HostOpenAiAdapter", Class.new(Raif::Llms::OpenAiBase))
+      llm = HostOpenAiAdapter.new(key: :custom, api_name: "custom-model", capabilities: { reasoning_effort_levels: [:low] })
+      expect(llm).not_to be_valid
+      expect(llm.errors.full_messages.join).to include("does not send a reasoning effort")
     end
 
     it "is invalid when an adapter that would drop the level declares one" do
@@ -856,10 +885,20 @@ RSpec.describe Raif::Llm, type: :model do
       expect(model_completion.request_settings).not_to have_key("reasoning_effort")
     end
 
+    it "names :none as a level when it is the only one the model accepts" do
+      expect { Raif.llm(:open_ai_gpt_5_5).chat(message: "Hi", reasoning_effort: :high) }
+        .to raise_error(ArgumentError, "open_ai_gpt_5_5 does not accept reasoning effort :high. Accepted levels: :none")
+    end
+
+    it "says a model that declares no levels has none declared" do
+      expect { Raif.llm(:open_ai_gpt_4o).chat(message: "Hi", reasoning_effort: :high) }
+        .to raise_error(ArgumentError, "open_ai_gpt_4o does not accept reasoning effort :high. Accepted levels: none declared")
+    end
+
     it "raises before creating a completion for a level the model does not accept" do
       expect do
         expect { llm.chat(message: "Hi", reasoning_effort: :none) }
-          .to raise_error(ArgumentError, /google_gemini_4_carbon does not accept reasoning effort :none.*low, medium, high/)
+          .to raise_error(ArgumentError, /google_gemini_4_carbon does not accept reasoning effort :none.*:low, :medium, :high/)
       end.not_to change(Raif::ModelCompletion, :count)
     end
 

@@ -96,7 +96,8 @@ RSpec.describe Raif::Concerns::LlmReasoningEffort do
     it "raises on the first resolve, on any model, for a level the named model does not accept" do
       klass = declaring_class { llm_reasoning_effort google_gemini_4_carbon: :none }
 
-      expect { klass.new.reasoning_effort_for(haiku) }.to raise_error(ArgumentError, /google_gemini_4_carbon does not accept :none/)
+      expect { klass.new.reasoning_effort_for(haiku) }
+        .to raise_error(ArgumentError, /google_gemini_4_carbon does not accept :none.*:low, :medium, :high/)
     end
 
     it "checks a subclass's own declaration even after its parent passed" do

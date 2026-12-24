@@ -3,6 +3,10 @@
 class Raif::Llms::OpenAiCompletions < Raif::Llms::OpenAiBase
   include Raif::Concerns::Llms::OpenAiCompletions::Protocol
 
+  def self.supports_reasoning_effort?
+    true
+  end
+
   def batch_endpoint_path
     "/v1/chat/completions"
   end
@@ -24,5 +28,6 @@ private
     apply_chat_completions_tool_parameters!(parameters, model_completion)
     apply_chat_completions_streaming_parameters!(parameters, model_completion)
     apply_chat_completions_response_format!(parameters, model_completion)
+    apply_chat_completions_reasoning!(parameters, model_completion)
   end
 end

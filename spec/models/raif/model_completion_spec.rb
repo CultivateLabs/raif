@@ -1143,11 +1143,19 @@ RSpec.describe Raif::ModelCompletion, type: :model do
       expect(model_completion.request_settings).to eq({})
     end
 
+    it "accepts max as a reasoning_effort" do
+      model_completion.request_settings = { "reasoning_effort" => "max" }
+      model_completion.valid?
+
+      expect(model_completion.errors[:request_settings]).to be_empty
+    end
+
     it "rejects a reasoning_effort outside the shared levels" do
       model_completion.request_settings = { "reasoning_effort" => "extreme" }
 
       expect(model_completion).not_to be_valid
-      expect(model_completion.errors[:request_settings].join).to include("reasoning_effort must be one of: none, minimal, low, medium, high, xhigh")
+      expect(model_completion.errors[:request_settings].join)
+        .to include("reasoning_effort must be one of: none, minimal, low, medium, high, xhigh, max")
     end
 
     it "rejects an open_router_data_collection outside allow/deny" do

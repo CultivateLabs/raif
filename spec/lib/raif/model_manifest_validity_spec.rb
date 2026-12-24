@@ -24,6 +24,10 @@ RSpec.describe "model manifest definitions validity" do
     expect(manifest.embedding_entries).not_to be_empty
   end
 
+  it "has no Chat Completions key for a Pro model" do
+    expect(all_keys.grep(/\Aopen_ai_gpt_5_\d_pro\z/)).to be_empty
+  end
+
   it "loaded a nonempty set of provider files" do
     expect(manifest.provider_files).not_to be_empty
   end

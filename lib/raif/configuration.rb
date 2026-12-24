@@ -582,7 +582,7 @@ module Raif
 
         raise Raif::Errors::InvalidConfigError,
           "Raif.config.llm_reasoning_effort_defaults: #{model_key} does not accept #{level.inspect}. " \
-            "Accepted levels: #{accepted.any? ? accepted.join(", ") : "none declared"}"
+            "Accepted levels: #{Raif::ReasoningEffort.describe_levels(accepted)}"
       end
     end
 

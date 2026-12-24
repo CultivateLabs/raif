@@ -433,6 +433,40 @@ RSpec.describe Raif::Llms::OpenAiResponses, type: :model do
     end
   end
 
+  describe "reasoning effort" do
+    let(:model_completion) do
+      Raif::ModelCompletion.new(
+        messages: [{ role: "user", content: "Hello" }],
+        llm_model_key: "open_ai_responses_gpt_4o",
+        model_api_name: "gpt-4o",
+        response_format: "text"
+      )
+    end
+
+    it "is supported by the Responses adapter" do
+      expect(described_class.supports_reasoning_effort?).to be(true)
+    end
+
+    it "sends reasoning.effort" do
+      model_completion.reasoning_effort = "low"
+
+      expect(llm.send(:build_request_parameters, model_completion)[:reasoning]).to eq({ effort: "low" })
+    end
+
+    it "sends it on a streaming request" do
+      model_completion.stream_response = true
+      model_completion.reasoning_effort = "high"
+      parameters = llm.send(:build_request_parameters, model_completion)
+
+      expect(parameters[:stream]).to be(true)
+      expect(parameters[:reasoning]).to eq({ effort: "high" })
+    end
+
+    it "omits reasoning when no level is set" do
+      expect(llm.send(:build_request_parameters, model_completion)).not_to have_key(:reasoning)
+    end
+  end
+
   describe "#build_request_parameters" do
     let(:parameters) { llm.send(:build_request_parameters, model_completion) }
 
