@@ -464,6 +464,62 @@ RSpec.describe Raif::Task, type: :model do
     end
   end
 
+  describe "saving the prompts before the request" do
+    let(:user) { FB.create(:raif_test_user) }
+
+    it "keeps the prompts of a task whose request failed, so it can be re-run" do
+      stub_raif_task(Raif::TestTask) { raise StandardError, "provider down" }
+      failed_task = Raif::Task.find(Raif::TestTask.run(creator: user).id)
+
+      expect(failed_task).to be_failed
+      expect(failed_task.prompt).to eq("Tell me a joke")
+      expect(failed_task.system_prompt).to eq("You are a helpful assistant.\nYou are also good at telling jokes.")
+
+      sent = nil
+      stub_raif_task(failed_task) do |messages, model_completion|
+        sent = [messages, model_completion.system_prompt]
+        "A joke"
+      end
+      failed_task.re_run
+
+      expect(sent.first.to_s).to include("Tell me a joke")
+      expect(sent.last).to eq(failed_task.system_prompt)
+    end
+
+    it "saves them before the model is called" do
+      saved = nil
+      stub_raif_task(Raif::TestTask) do |_messages, _model_completion, task|
+        saved = Raif::Task.where(id: task.id).pick(:prompt)
+        "A joke"
+      end
+
+      Raif::TestTask.run(creator: user)
+
+      expect(saved).to eq("Tell me a joke")
+    end
+
+    it "does not write the prompts back to a task redacted during the request" do
+      stub_raif_task(Raif::TestTask) do |_messages, _model_completion, task|
+        Raif::Task.where(id: task.id).update_all(prompt: nil, system_prompt: nil, redacted_at: Time.current)
+        "A joke"
+      end
+
+      task = Raif::TestTask.run(creator: user)
+
+      expect(Raif::Task.where(id: task.id).pick(:prompt, :system_prompt)).to eq([nil, nil])
+    end
+
+    it "does not write the prompts to a task redacted after it was loaded" do
+      task = FB.create(:raif_test_task, creator: user, prompt: nil, system_prompt: nil)
+      stub_raif_task(task) { "This should never be reached" }
+      Raif::Task.where(id: task.id).update_all(redacted_at: Time.current)
+
+      expect { task.run }.to raise_error(Raif::Errors::RedactedSourceError)
+
+      expect(Raif::Task.where(id: task.id).pick(:prompt, :system_prompt)).to eq([nil, nil])
+    end
+  end
+
   describe "#process_completion!" do
     let(:task) { FB.create(:raif_test_task, started_at: Time.current) }
     let(:completion_attributes) { { llm_model_key: "raif_test_llm", model_api_name: "raif-test-llm", source: task } }

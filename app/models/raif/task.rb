@@ -155,7 +155,7 @@ module Raif
       # populate_prompts sets validated attributes (e.g. requested_language_key), so
       # a task that passed validation on create can be invalid now. Raise before the
       # LLM request rather than paying for a response that can't be saved.
-      validate!
+      save_before_request!
 
       streaming_block = if block_given?
         proc do |model_completion, delta, sse_event|
@@ -479,6 +479,18 @@ module Raif
     # A redacted task is final: running it again would write its prompt back after redaction.
     def ensure_not_redacted!
       raise Raif::Errors::RedactedSourceError, "Raif::Task #{id} was redacted and cannot run again" if redacted_at?
+    end
+
+    # Saves the prompts before the request, so a run that fails or is killed keeps
+    # them for #re_run, and a save after the response does not write them back to a
+    # row redacted in the meantime. The lock covers a row redacted since it was loaded.
+    def save_before_request!
+      transaction do
+        self.redacted_at = Raif::Task.lock.where(id: id).pick(:redacted_at)
+        clear_attribute_changes([:redacted_at])
+        ensure_not_redacted!
+        save!
+      end
     end
 
     def ensure_batch_model_key!(batch)
