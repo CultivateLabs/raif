@@ -5,13 +5,13 @@ require "rails_helper"
 RSpec.describe "Running stored records whose model was retired" do
   let(:creator) { FB.create(:raif_test_user) }
 
-  it "fails a stored task that is re-run and raises RetiredModelError" do
+  it "refuses to re-run a stored task, raising RetiredModelError and leaving the task unchanged" do
     task = FB.create(:raif_test_task, creator: creator, llm_model_key: "raif_test_llm")
     retire_llm_key(:raif_test_llm)
     task = Raif::Task.find(task.id)
 
     expect { task.re_run }.to raise_error(Raif::Errors::RetiredModelError)
-    expect(task.reload.status).to eq(:failed)
+    expect(task.reload.status).to eq(:pending)
   end
 
   it "fails a native tool calling agent run in process" do

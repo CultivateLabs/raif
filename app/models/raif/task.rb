@@ -190,8 +190,22 @@ module Raif
       raise
     end
 
+    # Runs the task again with its saved prompts. completed_at and failed_at are
+    # cleared first, so status and the scopes describe this run. raw_response
+    # keeps the earlier response until this run receives one.
+    #
+    # Raises before writing anything when the task is redacted, read-only or
+    # invalid (ActiveRecord::RecordInvalid), is waiting for its batch
+    # (ArgumentError), or has a key Raif.llm cannot resolve (ArgumentError, or
+    # Raif::Errors::RetiredModelError for a retired key).
     def re_run(&block)
-      update_columns(started_at: Time.current)
+      ensure_not_redacted!
+      validate!
+      ensure_not_waiting_for_batch!
+      llm # raises for a key that cannot be resolved
+
+      now = Time.current
+      update_columns(started_at: now, completed_at: nil, failed_at: nil, updated_at: now)
       run(skip_prompt_population: true, &block)
     end
 
@@ -486,6 +500,16 @@ module Raif
 
       raise ArgumentError, "#{self.class.name}#{" ##{id}" if persisted?} uses #{llm_model_key}, " \
         "but Raif::ModelCompletionBatch ##{batch.id} uses #{batch.llm_model_key}"
+    end
+
+    # A batched task stays pending until its batch's result is applied to it. That
+    # result could land on a re-run started before then.
+    def ensure_not_waiting_for_batch!
+      return unless status == :pending
+      return unless Raif::ModelCompletion.where(source: self).where.not(raif_model_completion_batch_id: nil).exists?
+
+      raise ArgumentError, "#{self.class.name} ##{id} is waiting for its batch's result. " \
+        "If that result will never be applied, call run(skip_prompt_population: true) instead."
     end
 
     # Inside a transaction, a save callback that raises ActiveRecord::Rollback
