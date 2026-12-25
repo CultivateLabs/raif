@@ -19,7 +19,8 @@ class WidenRaifPromptAndResponseColumnsOnMysql < ActiveRecord::Migration[7.1]
   }.freeze
 
   def up
-    return unless connection.adapter_name.downcase.in?(["mysql2", "trilogy"])
+    adapter = connection.adapter_name.downcase
+    return unless adapter.include?("mysql") || adapter.include?("trilogy")
 
     COLUMNS.each do |table, names|
       narrow = connection.columns(table).select do |column|
