@@ -34,7 +34,7 @@ RSpec.describe "Prompts and responses over 64 KB" do
     stub_raif_conversation(conversation) { long_text }
     entry = FB.create(:raif_conversation_entry, raif_conversation: conversation, creator: creator, user_message: long_text)
 
-    # Renders the whole message again for each of the 880 chunks.
+    # Stubbed because it renders the whole message again for every chunk.
     allow(entry).to receive(:broadcast_replace_to)
 
     entry.process_entry!

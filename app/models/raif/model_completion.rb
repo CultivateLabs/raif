@@ -325,13 +325,11 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   # payloads without bloating storage.
   FAILURE_RESPONSE_BODY_MAX_CHARS = 4_000
 
-  # Columns that hold what the model returned. One response can put the same
-  # unsaveable text in several of them.
+  # One response can put the same unsaveable text in several of these.
   RESPONSE_PAYLOAD_COLUMNS = %w[raw_response response_id response_array response_tool_calls citations].freeze
 
-  # Marks the completion failed. When its unsaved response is what the database
-  # rejects, the response is dropped, so the failure, the usage and the cost are
-  # still saved.
+  # When the database rejects the unsaved response, the response is dropped, so
+  # the failure, the usage and the cost are still saved.
   def record_failure!(exception)
     # A completed! whose save failed leaves its timestamp assigned.
     self.completed_at = nil

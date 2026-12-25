@@ -26,7 +26,7 @@ class Raif::ApplicationRecord < Raif.config.model_superclass.constantize
     end
   end
 
-  # MySQL's "Incorrect string value", for text the column's character set cannot hold.
+  # Raised for text the column's character set cannot hold.
   MYSQL_INCORRECT_STRING_VALUE = 1366
 
   # Whether a save failed because of a value in it: text too long for its column, or text
