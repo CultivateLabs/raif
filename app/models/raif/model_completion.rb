@@ -73,7 +73,6 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
 
   attr_accessor :anthropic_prompt_caching_enabled, :bedrock_prompt_caching_enabled
 
-  # raw_response is normalized in Raif::Concerns::LlmResponseParsing.
   normalizes :response_array, :response_tool_calls, :citations, with: ->(value) { Raif::Utils::NullBytes.strip(value) }
 
   # Not persisted. Set by Raif::Llms::Google from the response it is reading, so the check after

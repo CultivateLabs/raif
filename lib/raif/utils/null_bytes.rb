@@ -3,8 +3,7 @@
 # PostgreSQL cannot store a null byte in a text or jsonb column, so a single one makes
 # the whole save fail.
 module Raif::Utils::NullBytes
-  # Removes null bytes from a string, or from every string value in nested hashes and
-  # arrays. Hash keys are left as they are. Returns any other value unchanged.
+  # Hash keys are not stripped, so a null byte in a key still fails the save on PostgreSQL.
   def self.strip(value)
     case value
     when String
