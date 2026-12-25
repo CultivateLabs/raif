@@ -53,6 +53,28 @@ RSpec.describe Raif::Llms::Bedrock, type: :model do
       expect(model_completion.response_finish_reason).to eq("end_turn")
       expect(model_completion).not_to be_truncated
     end
+
+    # The response array is assigned as SDK structs, not hashes.
+    it "strips null bytes from the content blocks" do
+      types = Aws::BedrockRuntime::Types
+      tool_use = types::ToolUseBlock.new(tool_use_id: "tool_1", name: "fetch_url", input: { "url" => "https://example.com/a\u0000b" })
+      response = converse_response_with_stop_reason("tool_use")
+      response.output.message.content = [
+        types::ContentBlock::Text.new(text: "Hel\u0000lo"),
+        types::ContentBlock::ToolUse.new(tool_use: tool_use)
+      ]
+
+      llm.send(:update_model_completion, model_completion, response)
+
+      expect(Raif::ModelCompletion.find(model_completion.id)).to have_attributes(
+        raw_response: "Hello",
+        response_array: [
+          { "text" => "Hello" },
+          { "tool_use" => { "tool_use_id" => "tool_1", "name" => "fetch_url", "input" => { "url" => "https://example.com/ab" } } }
+        ],
+        response_tool_calls: [a_hash_including("arguments" => { "url" => "https://example.com/ab" })]
+      )
+    end
   end
 
   describe "#chat" do
