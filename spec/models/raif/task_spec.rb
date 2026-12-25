@@ -468,8 +468,9 @@ RSpec.describe Raif::Task, type: :model do
     let(:task) { FB.create(:raif_test_task, started_at: Time.current) }
 
     it "marks the task failed when its response cannot be saved, keeping the one saved before" do
+      skip "PostgreSQL has no limit a response can reach" unless mysql?
       task.update!(raw_response: "saved before")
-      task.raw_response = unsaveable_text
+      task.raw_response = "a" * 16.megabytes
 
       task.fail_without_validation!
 

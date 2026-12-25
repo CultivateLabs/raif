@@ -11,17 +11,17 @@ RSpec.describe Raif::ApplicationRecord do
       e
     end
 
-    it "is true for text a column cannot store" do
+    it "is true for a value the database rejects" do
       completion = FB.create(:raif_model_completion, llm_model_key: "raif_test_llm", model_api_name: "raif-test-llm")
 
-      expect(described_class.unsaveable_value_error?(error_from { completion.update!(raw_response: unsaveable_text) })).to be(true)
+      expect(described_class.unsaveable_value_error?(error_from { completion.update!(unsaveable_response) })).to be(true)
     end
 
-    it "is true for a null byte in a PostgreSQL JSON column" do
+    it "is true for a null byte in a PostgreSQL text column" do
       skip "PostgreSQL only" if mysql?
       completion = FB.create(:raif_model_completion, llm_model_key: "raif_test_llm", model_api_name: "raif-test-llm")
 
-      expect(described_class.unsaveable_value_error?(error_from { completion.update!(citations: [{ "title" => "a\u0000b" }]) })).to be(true)
+      expect(described_class.unsaveable_value_error?(error_from { completion.update!(response_id: "a\u0000b") })).to be(true)
     end
 
     it "is true for a character outside a MySQL column's character set" do

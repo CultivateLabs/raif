@@ -503,17 +503,7 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
       end
 
       it "fails that entry and saves the ones before and after it" do
-        finalize_with(entry("bad_id", unsaveable_text))
-
-        expect_only_the_bad_entry_failed
-      end
-
-      # Unlike a null byte in a text column, which the adapter rejects before the
-      # query, this one fails in the database and aborts the open transaction.
-      it "does so when PostgreSQL rejects a null byte in a JSON column" do
-        skip "PostgreSQL only" if mysql?
-
-        finalize_with(entry("bad_id", "A joke.", annotations: [{ type: "url_citation", title: "a\u0000b", url: "https://example.com" }]))
+        finalize_with(entry("bad_id", mysql? ? "a" * 16.megabytes : "A joke.", annotations: [{ start_index: 10**131_072 }]))
 
         expect_only_the_bad_entry_failed
       end

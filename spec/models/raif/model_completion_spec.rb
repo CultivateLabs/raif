@@ -1008,14 +1008,15 @@ RSpec.describe Raif::ModelCompletion, type: :model do
         before do
           model_completion.update!(started_at: Time.current)
           model_completion.assign_attributes(
-            raw_response: unsaveable_text,
+            raw_response: "partial",
             response_id: "resp_1",
             response_array: [{ "text" => "partial" }],
             response_tool_calls: [{ "name" => "a_tool" }],
             citations: [{ "url" => "https://example.com" }],
             response_finish_reason: "stop",
             prompt_tokens: 10,
-            completion_tokens: 20
+            completion_tokens: 20,
+            **unsaveable_response
           )
         end
 
@@ -1040,10 +1041,9 @@ RSpec.describe Raif::ModelCompletion, type: :model do
         end
 
         it "keeps a response saved earlier" do
-          text = model_completion.raw_response
-          model_completion.restore_attributes(["raw_response"])
+          model_completion.restore_attributes
           model_completion.update!(raw_response: "saved earlier")
-          model_completion.raw_response = text
+          model_completion.assign_attributes(raw_response: "later text", **unsaveable_response)
 
           model_completion.record_failure!(error)
 
@@ -1059,7 +1059,7 @@ RSpec.describe Raif::ModelCompletion, type: :model do
         end
 
         it "logs the dropped response without its content" do
-          model_completion.raw_response = "secret text #{unsaveable_text}"
+          model_completion.raw_response = "secret text #{model_completion.raw_response}"
           allow(Raif.logger).to receive(:error)
 
           model_completion.record_failure!(error)

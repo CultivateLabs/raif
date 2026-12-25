@@ -197,7 +197,7 @@ module Raif
       # results) that can contain NUL bytes, which Postgres cannot store in a
       # jsonb column. Strip them before persisting so a single poisoned tool
       # result doesn't abort the whole agent run.
-      entry_stringified = strip_null_bytes(entry.stringify_keys)
+      entry_stringified = Raif::Utils::NullBytes.strip(entry.stringify_keys)
       if @buffered_history_entries
         @buffered_history_entries << entry_stringified
         return
@@ -211,19 +211,6 @@ module Raif
       # transaction around #complete! or #fail! keeps the lock until it commits.
       (@conversation_history_callback_queue ||= []) << entry_stringified
       flush_conversation_history_callbacks unless @run_transaction_depth.to_i > 0
-    end
-
-    def strip_null_bytes(value)
-      case value
-      when String
-        value.delete("\u0000")
-      when Hash
-        value.transform_values { |v| strip_null_bytes(v) }
-      when Array
-        value.map { |v| strip_null_bytes(v) }
-      else
-        value
-      end
     end
 
     def fail_run!(reason)

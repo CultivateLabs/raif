@@ -73,6 +73,8 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
 
   attr_accessor :anthropic_prompt_caching_enabled, :bedrock_prompt_caching_enabled
 
+  normalizes :response_array, :response_tool_calls, :citations, with: ->(value) { Raif::Utils::NullBytes.strip(value) }
+
   # Not persisted. Set by Raif::Llms::Google from the response it is reading, so the check after
   # the request sees this completion's prompt block and not another request's.
   attr_accessor :prompt_block_reason
