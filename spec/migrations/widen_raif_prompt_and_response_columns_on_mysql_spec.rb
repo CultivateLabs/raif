@@ -67,6 +67,15 @@ RSpec.describe WidenRaifPromptAndResponseColumnsOnMysql do
       )
     end
 
+    it "widens the columns on an adapter built on mysql2 with a name of its own" do
+      set_column_types(:raif_tasks, prompt: "text")
+      allow(connection).to receive(:adapter_name).and_return("Mysql2Rgeo")
+
+      run_migration
+
+      expect(column_types(:raif_tasks)).to include("prompt" => "mediumtext")
+    end
+
     it "runs no ALTER when every column is wide enough" do
       expect(run_migration).to be_empty
     end
