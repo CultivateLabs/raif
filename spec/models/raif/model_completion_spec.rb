@@ -998,6 +998,86 @@ RSpec.describe Raif::ModelCompletion, type: :model do
         end
       end
 
+      context "when the response cannot be saved" do
+        let(:error) do
+          model_completion.save!
+        rescue StandardError => e
+          e
+        end
+
+        before do
+          model_completion.update!(started_at: Time.current)
+          model_completion.assign_attributes(
+            raw_response: unsaveable_text,
+            response_id: "resp_1",
+            response_array: [{ "text" => "partial" }],
+            response_tool_calls: [{ "name" => "a_tool" }],
+            citations: [{ "url" => "https://example.com" }],
+            response_finish_reason: "stop",
+            prompt_tokens: 10,
+            completion_tokens: 20
+          )
+        end
+
+        it "records the failure without the response, keeping its usage and cost" do
+          model_completion.record_failure!(error)
+
+          reloaded = described_class.find(model_completion.id)
+          expect(reloaded).to be_failed
+          expect(reloaded).to have_attributes(
+            failure_error: error.class.name,
+            raw_response: nil,
+            response_id: nil,
+            response_array: [],
+            response_tool_calls: nil,
+            citations: [],
+            response_finish_reason: "stop",
+            prompt_tokens: 10,
+            completion_tokens: 20
+          )
+          expect(reloaded.total_cost).to be > 0
+          expect(reloaded.raif_inference_cost_event).to have_attributes(completion_tokens: 20, total_cost: reloaded.total_cost)
+        end
+
+        it "keeps a response saved earlier" do
+          text = model_completion.raw_response
+          model_completion.restore_attributes(["raw_response"])
+          model_completion.update!(raw_response: "saved earlier")
+          model_completion.raw_response = text
+
+          model_completion.record_failure!(error)
+
+          expect(described_class.find(model_completion.id).raw_response).to eq("saved earlier")
+        end
+
+        it "does not leave the completion both completed and failed" do
+          expect { model_completion.completed! }.to raise_error(StandardError)
+
+          model_completion.record_failure!(error)
+
+          expect(described_class.find(model_completion.id)).to have_attributes(completed_at: nil, failed_at: be_present)
+        end
+
+        it "logs the dropped response without its content" do
+          model_completion.raw_response = "secret text #{unsaveable_text}"
+          allow(Raif.logger).to receive(:error)
+
+          model_completion.record_failure!(error)
+
+          expect(Raif.logger).to have_received(:error).once.with(
+            a_string_including("##{model_completion.id}", error.class.name).and(satisfy { |line| line.exclude?("secret") })
+          )
+        end
+      end
+
+      it "raises a database error that is not about the response, keeping the response in memory" do
+        model_completion.raw_response = "a response"
+        allow(model_completion).to receive(:save!).and_raise(ActiveRecord::Deadlocked, "deadlock")
+
+        expect { model_completion.record_failure!(StandardError.new("kaboom")) }.to raise_error(ActiveRecord::Deadlocked)
+        expect(model_completion.raw_response).to eq("a response")
+      end
+
       context "when called twice with different exception kinds" do
         it "clears stale response metadata from a prior Faraday failure" do
           first = Faraday::BadRequestError.new(

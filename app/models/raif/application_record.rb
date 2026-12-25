@@ -26,6 +26,29 @@ class Raif::ApplicationRecord < Raif.config.model_superclass.constantize
     end
   end
 
+  # MySQL's "Incorrect string value", for text the column's character set cannot hold.
+  MYSQL_INCORRECT_STRING_VALUE = 1366
+
+  # Whether a save failed because of a value in it: text too long for its column, or text
+  # the database cannot store, such as a null byte on PostgreSQL. Saving again without the
+  # value can succeed. A deadlock or a lost connection is false: it can end the whole
+  # transaction, so its caller must see it.
+  def self.unsaveable_value_error?(error)
+    case error
+    when ActiveRecord::ValueTooLong
+      true
+    when ActiveRecord::StatementInvalid
+      cause = error.cause
+      return true if defined?(PG::DataException) && cause.is_a?(PG::DataException)
+
+      (cause.try(:error_number) || cause.try(:error_code)) == MYSQL_INCORRECT_STRING_VALUE
+    when ArgumentError
+      error.message.include?("null byte")
+    else
+      false
+    end
+  end
+
   def self.table_name_prefix
     "raif_"
   end

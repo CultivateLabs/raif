@@ -131,11 +131,22 @@ protected
   ].freeze
 
   # Every adapter's #apply_batch_result calls this for an entry the provider reports as successful.
+  #
+  # Raif::ModelCompletionBatch#finalize! holds one transaction open for the whole batch, so each
+  # entry gets a savepoint: a response the database cannot store fails its own entry and leaves
+  # the others. Any other database error is raised, and the results are fetched again.
   def complete_batch_entry!(model_completion, response_body)
-    update_model_completion(model_completion, response_body)
-    ensure_model_completion_present!(model_completion)
-    model_completion.completed!
-  rescue *BATCH_ENTRY_FAILURES => e
+    Raif::ModelCompletion.transaction(requires_new: true) do
+      update_model_completion(model_completion, response_body)
+      ensure_model_completion_present!(model_completion)
+      model_completion.completed!
+    rescue *BATCH_ENTRY_FAILURES => e
+      # Rescued inside the savepoint, which holds the response and usage saved above.
+      model_completion.record_failure!(e)
+    end
+  rescue StandardError => e
+    raise unless Raif::ModelCompletion.unsaveable_value_error?(e)
+
     model_completion.record_failure!(e)
   end
 

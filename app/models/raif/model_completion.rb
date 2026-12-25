@@ -325,7 +325,16 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
   # payloads without bloating storage.
   FAILURE_RESPONSE_BODY_MAX_CHARS = 4_000
 
+  # Columns that hold what the model returned. One response can put the same
+  # unsaveable text in several of them.
+  RESPONSE_PAYLOAD_COLUMNS = %w[raw_response response_id response_array response_tool_calls citations].freeze
+
+  # Marks the completion failed. When its unsaved response is what the database
+  # rejects, the response is dropped, so the failure, the usage and the cost are
+  # still saved.
   def record_failure!(exception)
+    # A completed! whose save failed leaves its timestamp assigned.
+    self.completed_at = nil
     self.failed_at = Time.current
     self.failure_error = exception.class.name
     self.failure_reason = exception.message.truncate(255)
@@ -344,7 +353,18 @@ class Raif::ModelCompletion < Raif::ApplicationRecord
       self.failure_response_body = body.to_s.first(FAILURE_RESPONSE_BODY_MAX_CHARS) if body.present?
     end
 
-    save!
+    begin
+      # A savepoint, so an open transaction can still take the second save.
+      self.class.transaction(requires_new: true) { save! }
+    rescue StandardError => e
+      unsaved_columns = RESPONSE_PAYLOAD_COLUMNS & changed_attribute_names_to_save
+      raise if unsaved_columns.empty? || !self.class.unsaveable_value_error?(e)
+
+      # The error's message is left out because it can quote the response.
+      Raif.logger.error("Raif::ModelCompletion ##{id}: dropped a response that could not be saved (#{e.class})")
+      restore_attributes(unsaved_columns)
+      save!
+    end
   end
 
   # Columns copied onto the inference cost event. A post-terminal change to
