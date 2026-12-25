@@ -354,7 +354,7 @@ module Raif
           next entry if invocation.nil? || invocation.tool_name != entry["name"]
 
           result = invocation.format_result_for_llm.presence || invocation.result
-          entry.merge("result" => strip_null_bytes(result))
+          entry.merge("result" => Raif::Utils::NullBytes.strip(result))
         end
       end
 

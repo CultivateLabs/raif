@@ -6,7 +6,7 @@ module Raif::Concerns::LlmResponseParsing
   ASCII_CONTROL_CHARS = /[\x00-\x1f\x7f]/
 
   included do
-    normalizes :raw_response, with: ->(text){ text&.strip }
+    normalizes :raw_response, with: ->(text){ Raif::Utils::NullBytes.strip(text).strip }
 
     enum :response_format, Raif::Llm.valid_response_formats, prefix: true
 
