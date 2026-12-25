@@ -224,14 +224,22 @@ module Raif
 
     # Marks a persisted task failed even when it is invalid, so a task that
     # raised mid-run (including on a failed validation) still reaches a terminal
-    # state. Any raw_response already received is persisted along with it.
+    # state. Any raw_response already received is persisted along with it, unless
+    # the database cannot store it.
     def fail_without_validation!
       return unless persisted?
       # A failed update! leaves its unsaved values assigned, so check what was persisted.
       return if failed_at_in_database.present?
 
       restore_attributes([:completed_at]) if will_save_change_to_completed_at?
-      update_columns(failed_at: Time.current, raw_response: raw_response, updated_at: Time.current)
+      now = Time.current
+      begin
+        update_columns(failed_at: now, raw_response: raw_response, updated_at: now)
+      rescue StandardError => e
+        raise unless self.class.unsaveable_value_error?(e)
+
+        update_columns(failed_at: now, updated_at: now)
+      end
     end
 
     # Builds a Raif::Task and a pending Raif::ModelCompletion attached to the
