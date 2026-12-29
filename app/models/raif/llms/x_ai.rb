@@ -6,9 +6,11 @@ class Raif::Llms::XAi < Raif::Llm
 
   def perform_model_completion!(model_completion, &block)
     parameters = build_request_parameters(model_completion)
-    response = connection.post("chat/completions") do |req|
-      req.body = parameters
-      req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
+    response = with_streaming_chunk_handler(model_completion, block) do |handler|
+      connection.post("chat/completions") do |req|
+        req.body = parameters
+        req.options.on_data = handler if handler
+      end
     end
 
     unless model_completion.stream_response?
@@ -29,12 +31,11 @@ private
     end
   end
 
-  def update_model_completion(model_completion, response_json)
+  def update_model_completion(model_completion, response_json, persist: true)
     return if response_json.nil?
 
-    model_completion.update!(
-      chat_completions_response_attributes(response_json).merge(completion_tokens: derive_completion_tokens(response_json))
-    )
+    attributes = chat_completions_response_attributes(response_json).merge(completion_tokens: derive_completion_tokens(response_json))
+    persist ? model_completion.update!(attributes) : model_completion.assign_attributes(attributes)
   end
 
   # xAI reports usage.completion_tokens as visible-output-only and exposes

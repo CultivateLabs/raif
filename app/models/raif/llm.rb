@@ -704,17 +704,27 @@ module Raif
       streaming_response_type.new
     end
 
+    # Applies each chunk to the completion in memory without writing it: a write
+    # saves the whole response so far, so writing per chunk grows with the square
+    # of the response length. The handler's `finish` applies and writes the last
+    # state; with_streaming_chunk_handler calls it.
     def streaming_chunk_handler(model_completion, &block)
       return unless model_completion.stream_response?
 
       streaming_response = build_streaming_response(model_completion)
       event_parser = EventStreamParser::Parser.new
       accumulated_delta = ""
+      llm = self
 
-      proc do |chunk, _size, _env|
+      handler = proc do |chunk, _size, _env|
         event_parser.feed(chunk) do |event_type, data, _id, _reconnect_time|
-          if data.blank? || data == "[DONE]"
-            update_model_completion(model_completion, streaming_response.current_response_json)
+          next if data.blank?
+
+          # Events after the finish reason, such as a usage-only chunk, are not
+          # applied below. Applying them here keeps them for an adapter that
+          # makes its request without with_streaming_chunk_handler.
+          if data == "[DONE]"
+            update_model_completion(model_completion, streaming_response.current_response_json, persist: false)
             next
           end
 
@@ -724,7 +734,7 @@ module Raif
           accumulated_delta += delta if delta.present?
 
           if accumulated_delta.length >= Raif.config.streaming_update_chunk_size_threshold || finish_reason.present?
-            update_model_completion(model_completion, streaming_response.current_response_json)
+            update_model_completion(model_completion, streaming_response.current_response_json, persist: false)
 
             if accumulated_delta.present?
               block.call(model_completion, accumulated_delta, event_data)
@@ -733,6 +743,39 @@ module Raif
           end
         end
       end
+
+      handler.define_singleton_method(:finish) do
+        llm.send(:update_model_completion, model_completion, streaming_response.current_response_json)
+      end
+      handler
+    end
+
+    # Writes the handler's last state when the stream ends, fails or is left
+    # early. After a request error, including one outside StandardError such as
+    # Interrupt or a timeout, a failed final write is logged so the request
+    # error still propagates.
+    def with_streaming_chunk_handler(model_completion, streaming_block)
+      handler = streaming_chunk_handler(model_completion, &streaming_block)
+      return yield(handler) unless handler
+
+      failed = false
+      begin
+        yield handler
+      rescue Exception
+        failed = true
+        raise
+      ensure
+        failed ? finish_streaming_after_error(model_completion, handler) : handler.finish
+      end
+    end
+
+    def finish_streaming_after_error(model_completion, handler)
+      handler.finish
+    rescue StandardError => e
+      Raif.logger.warn(
+        "Raif::Llm - could not persist final streaming state for model completion #{model_completion.id}: " \
+          "#{e.class}: #{e.message}"
+      )
     end
 
   end

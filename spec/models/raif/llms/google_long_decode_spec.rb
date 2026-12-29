@@ -31,6 +31,7 @@ RSpec.describe Raif::Llms::Google, "long decode" do
         events = stream_replies.shift || raise("no stream queued for request #{sent_bodies.size}")
         events.each do |event|
           raise Faraday::ConnectionFailed, "stream dropped" if event == :drop
+          raise event if event.is_a?(Class)
 
           chunk = "data: #{event.to_json}\r\n\r\n"
           env.request.on_data.call(chunk, chunk.bytesize, env)
@@ -300,6 +301,34 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(model_completion.long_decode_hops).to eq(2)
     end
 
+    it "writes the row once per hop and persists the complete response" do
+      text_event = ->(text) { { "candidates" => [{ "content" => { "role" => "model", "parts" => [{ "text" => text }] }, "index" => 0 }] } }
+      hop1_text_chunks = Array.new(200) { "a" * 10 }
+      hop2_text_chunks = Array.new(50) { "c" * 10 }
+      hop1_events = hop1_text_chunks.map(&text_event) << response(parts: [], finish: "CONTINUATION", token: "TOKEN_SYNTH_1")
+      hop2_events = hop2_text_chunks.map(&text_event) << response(parts: [], finish: "STOP")
+      stream_replies.push(hop1_events, hop2_events)
+      captured_deltas = []
+      model_completion = nil
+      full_text = hop1_text_chunks.join + hop2_text_chunks.join
+
+      lengths = model_completion_raw_response_writes do
+        model_completion = llm.chat(messages: messages, long_decode: true, max_completion_tokens: 76_000) do |_mc, delta, _event|
+          captured_deltas << delta
+        end
+      end
+
+      # Each hop's end and the hop boundary that follows send one UPDATE between
+      # them, because the boundary assigns the same values.
+      expect(lengths).to eq([2_000, 2_500])
+      expect(captured_deltas.join).to eq(full_text)
+      expect(model_completion.reload.raw_response).to eq(full_text)
+      expect(model_completion.response_finish_reason).to eq("STOP")
+      expect(model_completion.long_decode_hops).to eq(2)
+      expect(model_completion.prompt_tokens).to be > 0
+      expect(model_completion.completion_tokens).to be > 0
+    end
+
     it "bills nothing for a stream dropped before its first checkpoint" do
       stream_replies.push(stream_hop1, [:drop], stream_hop2)
       model_completion = stream_chat
@@ -339,6 +368,17 @@ RSpec.describe Raif::Llms::Google, "long decode" do
       expect(model_completion.long_decode_hops).to eq(1)
       expect(model_completion.prompt_tokens).to eq(69_645 + (3 * 135_181))
       expect(model_completion.completion_tokens).to eq(65_536 + (3 * 3_835))
+    end
+
+    it "rolls back to the kept hop when an exception outside StandardError ends a later hop" do
+      stub_const("StreamAborted", Class.new(Exception))
+      stream_replies.push(stream_hop1, [stream_hop2.first, StreamAborted])
+
+      expect { stream_chat }.to raise_error(StreamAborted)
+
+      model_completion = Raif::ModelCompletion.last
+      expect(model_completion.raw_response).to eq(text_of(stream_hop1).strip)
+      expect(model_completion.long_decode_hops).to eq(1)
     end
 
     it "saves billed usage when hop 1 drops before a checkpoint on every attempt" do

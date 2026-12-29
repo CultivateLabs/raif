@@ -29,19 +29,20 @@ class Raif::Llms::Bedrock < Raif::Llm
     params = build_request_parameters(model_completion)
 
     if model_completion.stream_response?
-      bedrock_client.converse_stream(params) do |stream|
-        stream.on_error_event do |event|
-          raise Raif::Errors::StreamingError.new(
-            message: event.error_message,
-            type: event.event_type,
-            code: event.error_code,
-            event: event
-          )
-        end
+      with_streaming_chunk_handler(model_completion, block) do |handler|
+        bedrock_client.converse_stream(params) do |stream|
+          stream.on_error_event do |event|
+            raise Raif::Errors::StreamingError.new(
+              message: event.error_message,
+              type: event.event_type,
+              code: event.error_code,
+              event: event
+            )
+          end
 
-        handler = streaming_chunk_handler(model_completion, &block)
-        stream.on_event do |event|
-          handler.call(event)
+          stream.on_event do |event|
+            handler.call(event)
+          end
         end
       end
     else
@@ -90,7 +91,7 @@ private
     ]
   end
 
-  def update_model_completion(model_completion, resp)
+  def update_model_completion(model_completion, resp, persist: true)
     return if resp.nil?
 
     model_completion.raw_response = if model_completion.response_format_json?
@@ -107,7 +108,7 @@ private
     model_completion.total_tokens = resp.usage.total_tokens
     model_completion.cache_read_input_tokens = resp.usage.try(:cache_read_input_tokens)
     model_completion.cache_creation_input_tokens = resp.usage.try(:cache_write_input_tokens)
-    model_completion.save!
+    model_completion.save! if persist
   end
 
   def build_request_parameters(model_completion)
@@ -243,13 +244,14 @@ private
 
     streaming_response = Raif::StreamingResponses::Bedrock.new
     accumulated_delta = ""
+    llm = self
 
-    proc do |event|
+    handler = proc do |event|
       delta, finish_reason = streaming_response.process_streaming_event(event.class, event)
       accumulated_delta += delta if delta.present?
 
       if accumulated_delta.length >= Raif.config.streaming_update_chunk_size_threshold || finish_reason.present?
-        update_model_completion(model_completion, streaming_response.current_response)
+        update_model_completion(model_completion, streaming_response.current_response, persist: false)
 
         if accumulated_delta.present?
           block.call(model_completion, accumulated_delta, event)
@@ -257,6 +259,11 @@ private
         end
       end
     end
+
+    handler.define_singleton_method(:finish) do
+      llm.send(:update_model_completion, model_completion, streaming_response.current_response)
+    end
+    handler
   end
 
   def resolve_model_api_name(model_api_name)

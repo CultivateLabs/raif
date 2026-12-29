@@ -13,9 +13,11 @@ class Raif::Llms::OpenAiBase < Raif::Llm
 
     parameters = build_request_parameters(model_completion)
 
-    response = connection.post(api_path) do |req|
-      req.body = parameters
-      req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
+    response = with_streaming_chunk_handler(model_completion, block) do |handler|
+      connection.post(api_path) do |req|
+        req.body = parameters
+        req.options.on_data = handler if handler
+      end
     end
 
     unless model_completion.stream_response?

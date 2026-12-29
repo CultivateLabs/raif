@@ -8,15 +8,17 @@ class Raif::Llms::BedrockMantle < Raif::Llm
 
   def perform_model_completion!(model_completion, &block)
     parameters = build_request_parameters(model_completion)
-    response = connection.post("chat/completions") do |req|
-      req.body = JSON.generate(parameters)
-      req.headers.merge!(request_signer.sign_request(
-        http_method: "POST",
-        url: connection.build_url(req.path, req.params),
-        headers: { "Content-Type" => "application/json" },
-        body: req.body
-      ).headers)
-      req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
+    response = with_streaming_chunk_handler(model_completion, block) do |handler|
+      connection.post("chat/completions") do |req|
+        req.body = JSON.generate(parameters)
+        req.headers.merge!(request_signer.sign_request(
+          http_method: "POST",
+          url: connection.build_url(req.path, req.params),
+          headers: { "Content-Type" => "application/json" },
+          body: req.body
+        ).headers)
+        req.options.on_data = handler if handler
+      end
     end
 
     unless model_completion.stream_response?

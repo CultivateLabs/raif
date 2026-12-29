@@ -3,7 +3,7 @@
 # Rebuilds a Conversations response body ({conversation_id, outputs, usage}) from its
 # stream events, so Raif::Llms::Mistral parses streamed and synchronous responses the
 # same way. The body stays valid after every event: Raif::Llm#streaming_chunk_handler
-# saves it mid-stream, and `usage` stays nil until conversation.response.done.
+# parses it mid-stream, and `usage` stays nil until conversation.response.done.
 class Raif::StreamingResponses::Mistral
 
   def initialize

@@ -23,12 +23,16 @@ class Raif::Llms::Anthropic < Raif::Llm
 
   def perform_model_completion!(model_completion, &block)
     params = build_request_parameters(model_completion)
-    response = connection.post("messages") do |req|
-      req.body = params
-      req.options.on_data = streaming_chunk_handler(model_completion, &block) if model_completion.stream_response?
+    response = with_streaming_chunk_handler(model_completion, block) do |handler|
+      connection.post("messages") do |req|
+        req.body = params
+        req.options.on_data = handler if handler
+      end
     end
 
-    unless model_completion.stream_response?
+    if model_completion.stream_response?
+      validate_native_json_response!(model_completion)
+    else
       update_model_completion(model_completion, response.body)
     end
 
@@ -59,7 +63,7 @@ private
     Raif::StreamingResponses::Anthropic
   end
 
-  def update_model_completion(model_completion, response_json)
+  def update_model_completion(model_completion, response_json, persist: true)
     model_completion.raw_response = if model_completion.response_format_json?
       extract_json_response(response_json, model_completion)
     else
@@ -76,8 +80,12 @@ private
     model_completion.total_tokens = model_completion.completion_tokens.to_i + model_completion.prompt_tokens.to_i
     model_completion.cache_read_input_tokens = response_json&.dig("usage", "cache_read_input_tokens")
     model_completion.cache_creation_input_tokens = response_json&.dig("usage", "cache_creation_input_tokens")
+    return unless persist
+
     model_completion.save!
-    validate_native_json_response!(model_completion)
+    # A stream validates once in perform_model_completion!, after its final
+    # write, so a bad response is not reported as a failed write.
+    validate_native_json_response!(model_completion) unless model_completion.stream_response?
   end
 
   def build_request_parameters(model_completion)
