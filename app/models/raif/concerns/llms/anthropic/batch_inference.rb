@@ -16,57 +16,9 @@ module Raif::Concerns::Llms::Anthropic::BatchInference
     Raif::ModelCompletionBatches::Anthropic
   end
 
-  # Submits all child Raif::ModelCompletion records of the batch as a single
-  # Anthropic Messages Batch. Each entry's `params` body is identical to what
-  # the synchronous /v1/messages endpoint would receive.
-  #
-  # The batch + child writes happen in a transaction so a partial failure
-  # (e.g. the network call succeeds but the child started_at update raises)
-  # leaves no submitted-but-unstamped state behind.
-  def submit_batch!(batch)
-    completions = submittable_batch_completions(batch)
-
-    requests = completions.map do |mc|
-      if mc.batch_custom_id.blank?
-        raise Raif::Errors::InvalidBatchError, "Raif::ModelCompletion ##{mc.id} has blank batch_custom_id"
-      end
-
-      { custom_id: mc.batch_custom_id, params: build_request_parameters(mc) }
-    end
-
-    response = with_batch_transient_retry(:submit, batch_id: batch.id) do
-      batch_connection.post("messages/batches") do |req|
-        req.body = { requests: requests }
-      end
-    end
-
-    body = response.body
-    submitted_at = Time.current
-
-    Raif::ModelCompletionBatch.transaction do
-      batch.update!(
-        provider_batch_id: body["id"],
-        status: map_processing_status(body["processing_status"]) || "submitted",
-        submitted_at: submitted_at,
-        started_at: submitted_at,
-        provider_response: (batch.provider_response || {}).merge(
-          "results_url" => body["results_url"],
-          "cancel_url" => body["cancel_url"]
-        ),
-        request_counts: body["request_counts"] || {}
-      )
-
-      # Single UPDATE for all children that don't already have a started_at,
-      # filtered in SQL so we can't stomp a started_at that was set by another
-      # process between when we loaded `completions` and now.
-      batch.raif_model_completions.where(started_at: nil).update_all(started_at: submitted_at)
-      persist_batch_completion_settings!(completions)
-    end
-
-    batch
-  end
-
   def fetch_batch_status!(batch)
+    batch.assert_submitted!
+
     response = with_batch_transient_retry(:fetch_status, batch_id: batch.id) do
       batch_connection.get("messages/batches/#{batch.provider_batch_id}")
     end
@@ -134,6 +86,8 @@ module Raif::Concerns::Llms::Anthropic::BatchInference
   end
 
   def fetch_batch_results!(batch)
+    batch.assert_submitted!
+
     raise Raif::Errors::InvalidBatchError, "Batch ##{batch.id} has no results_url" if batch.results_url.blank?
 
     completions_by_id = batch.raif_model_completions.index_by(&:batch_custom_id)
@@ -200,6 +154,27 @@ module Raif::Concerns::Llms::Anthropic::BatchInference
   end
 
 private
+
+  def build_batch_submission(_batch, completions)
+    requests = completions.map do |mc|
+      if mc.batch_custom_id.blank?
+        raise Raif::Errors::InvalidBatchError, "Raif::ModelCompletion ##{mc.id} has blank batch_custom_id"
+      end
+
+      { custom_id: mc.batch_custom_id, params: build_request_parameters(mc) }
+    end
+
+    ["messages/batches", { requests: requests }]
+  end
+
+  def batch_submission_attributes(body)
+    {
+      provider_batch_id: body["id"],
+      status: map_processing_status(body["processing_status"]) || "submitted",
+      provider_response: { "results_url" => body["results_url"], "cancel_url" => body["cancel_url"] },
+      request_counts: body["request_counts"] || {}
+    }
+  end
 
   def batch_connection
     @batch_connection ||= Faraday.new(url: "https://api.anthropic.com/v1", request: Raif.default_request_options) do |f|

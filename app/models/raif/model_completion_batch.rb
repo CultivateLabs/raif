@@ -42,8 +42,9 @@
 #
 module Raif
   class ModelCompletionBatch < Raif::ApplicationRecord
-    STATUSES = %w[pending submitted in_progress ended canceled expired failed].freeze
+    UNRESOLVED_SUBMISSION_STATUSES = %w[submitting submission_unknown].freeze
     TERMINAL_STATUSES = %w[ended canceled expired failed].freeze
+    STATUSES = ["pending", *UNRESOLVED_SUBMISSION_STATUSES, "submitted", "in_progress", *TERMINAL_STATUSES].freeze
 
     belongs_to :creator, polymorphic: true, optional: true
 
@@ -62,14 +63,28 @@ module Raif
     after_initialize -> { self.provider_response ||= {} }
     after_initialize -> { self.request_counts ||= {} }
 
+    # Keep the poll deadline in the same write as acceptance. A worker can
+    # stop after this transaction commits and before it reaches the queue.
+    before_update :stamp_first_poll, if: -> { @auto_poll && will_save_change_to_provider_batch_id? && provider_batch_id.present? }
+
     scope :pending, -> { where(status: "pending") }
+    scope :submission_unresolved, -> { where(status: UNRESOLVED_SUBMISSION_STATUSES) }
     scope :submitted, -> { where(status: "submitted") }
     scope :in_progress, -> { where(status: "in_progress") }
     scope :ended, -> { where(status: "ended") }
     scope :failed, -> { where(status: "failed") }
     scope :terminal, -> { where(status: TERMINAL_STATUSES) }
     scope :non_terminal, -> { where.not(status: TERMINAL_STATUSES) }
-    scope :due_for_poll, ->(at: Time.current) { non_terminal.where(arel_table[:next_poll_at].lteq(at)) }
+    scope :due_for_poll, ->(at: Time.current) { where(status: %w[submitted in_progress], next_poll_at: ..at) }
+
+    scope :stalled_polls, ->(at:) do
+      finished = terminal.where(next_poll_at: ..at)
+        .where("COALESCE(ended_at, failed_at, submitted_at) > ?", Raif.config.model_completion_batch_max_age.ago)
+      due_for_poll(at: at)
+        .or(finished.where(results_fetched_at: nil))
+        .or(finished.where(handler_dispatched_at: nil).where.not(completion_handler_class_name: [nil, ""]))
+        .where.not(provider_batch_id: [nil, ""])
+    end
 
     def terminal?
       TERMINAL_STATUSES.include?(status)
@@ -135,12 +150,54 @@ module Raif
     # own. Pass enqueue_poll: false if your host app is driving its own
     # poll scheduler off the Raif::ModelCompletionBatch.due_for_poll scope.
     #
+    # A returned batch may still be awaiting confirmation. Check
+    # #submission_unresolved? before attempting any fallback.
+    #
     # @param enqueue_poll [Boolean] whether to auto-enqueue the polling job
     # @return [Raif::ModelCompletionBatch] self
     def submit!(enqueue_poll: true)
-      result = llm.submit_batch!(self)
-      enqueue_first_poll! if enqueue_poll
-      result
+      with_initial_poll(enqueue_poll) { llm.submit_batch!(self) }
+    end
+
+    def submission_key
+      provider_response["submission_key"]
+    end
+
+    def submission_unresolved?
+      UNRESOLVED_SUBMISSION_STATUSES.include?(status)
+    end
+
+    # Use the key from the attempt you verified. A different attempt may
+    # already be in flight by the time the operator records the outcome.
+    def confirm_nonacceptance!(submission_key:)
+      with_lock do
+        verify_submission_key!(submission_key)
+        update!(status: "pending", provider_response: provider_response.except(
+          "submission_key", "submission_started_at", "submission_error", "reported_batch_id", "input_file_id"
+        ))
+      end
+      self
+    end
+
+    def confirm_submission!(submission_key:, provider_batch_id:, enqueue_poll: true, status: "submitted", request_counts: {}, provider_response: {})
+      unless provider_batch_id.is_a?(String) && provider_batch_id.match?(/\A[[:alnum:]_-][[:alnum:]_.~-]*\z/)
+        raise Raif::Errors::InvalidBatchError, "Batch ##{id} requires a provider batch id"
+      end
+
+      with_initial_poll(enqueue_poll) do
+        confirmed = with_lock do
+          verify_submission_key!(submission_key)
+          submitted_at = Time.current
+          update!(
+            provider_batch_id: provider_batch_id, status: status, submitted_at: submitted_at, started_at: submitted_at,
+            provider_response: self.provider_response.merge(provider_response), request_counts: request_counts
+          )
+          raif_model_completions.where(started_at: nil).update_all(started_at: submitted_at)
+        end
+        raise Raif::Errors::InvalidBatchError, "Batch ##{id} confirmation rolled back" unless confirmed
+
+        self
+      end
     end
 
     # Stamps next_poll_at and enqueues the first Raif::PollModelCompletionBatchJob
@@ -167,9 +224,9 @@ module Raif
             "for a terminal batch (status=#{status})."
       end
 
-      delay = Array(Raif.config.model_completion_batch_poll_schedule).first || 1.minute
-      update_column(:next_poll_at, delay.from_now)
-      Raif::PollModelCompletionBatchJob.set(wait: delay).perform_later(id)
+      stamp_first_poll
+      update_column(:next_poll_at, next_poll_at)
+      enqueue_scheduled_poll!
     end
 
     def fetch_status!
@@ -189,6 +246,12 @@ module Raif
       llm(allow_retired: true).cancel_batch!(self)
     end
 
+    def assert_submitted!
+      return if provider_batch_id.present? && !submission_unresolved?
+
+      raise Raif::Errors::InvalidBatchError, "Batch ##{id} has no confirmed provider_batch_id"
+    end
+
     # Idempotency guard for batch submission. Raises Raif::Errors::InvalidBatchError
     # if the batch already has a provider_batch_id or has moved past `pending`,
     # so a duplicate batch.submit! / llm.submit_batch!(batch) call cannot create
@@ -199,8 +262,7 @@ module Raif
 
       raise Raif::Errors::InvalidBatchError,
         "Raif::ModelCompletionBatch ##{id} is not submittable: status=#{status}, " \
-          "provider_batch_id=#{provider_batch_id.inspect}. submit! / submit_batch! " \
-          "is single-shot; use #cancel! and create a new batch if you need to retry."
+          "provider_batch_id=#{provider_batch_id.inspect}."
     end
 
     # Called from SupportsBatchInference#submittable_batch_completions before
@@ -318,6 +380,7 @@ module Raif
     # provider's done with it) or hasn't been submitted yet (no
     # provider_batch_id to cancel).
     def expire!(reason:)
+      known_provider_id = provider_batch_id
       if !terminal? && provider_batch_id.present?
         begin
           llm(allow_retired: true).cancel_batch!(self)
@@ -330,7 +393,13 @@ module Raif
         end
       end
 
-      force_fail!(reason: reason)
+      with_lock do
+        # A successful poll can win the race with expiry before fetching
+        # results. Failing here would mark those results as fetched.
+        next if successful? || submission_unresolved? || provider_batch_id != known_provider_id
+
+        fail_unfinished!(reason)
+      end
     end
 
     # Marks every non-terminal child completion as failed and sets the batch to
@@ -345,28 +414,30 @@ module Raif
     # Local-only: does not touch the provider. Use #expire! when expiring a
     # batch the provider hasn't finalized yet, so the provider-side batch is
     # canceled on a best-effort basis.
+    #
+    # @raise [Raif::Errors::InvalidBatchError] when the provider may have accepted
+    #   the batch, or another process recorded its acceptance after this record was
+    #   loaded. Failing it then could lead a caller to run billed work again.
     def force_fail!(reason:)
-      reason_str = reason.to_s.truncate(255)
-
-      transaction do
-        unless terminal?
-          update!(status: "failed", failed_at: Time.current, failure_reason: reason_str)
+      known_provider_id = provider_batch_id
+      with_lock do
+        if submission_unresolved?
+          raise Raif::Errors::InvalidBatchError,
+            "Batch ##{id} may have been accepted (status=#{status}). Call confirm_nonacceptance! or confirm_submission! first."
+        end
+        if provider_batch_id != known_provider_id
+          raise Raif::Errors::InvalidBatchError, "Batch ##{id} was accepted as #{provider_batch_id.inspect} after this record was loaded"
         end
 
-        raif_model_completions.each do |mc|
-          mc.reload
-          next if mc.completed? || mc.failed?
-
-          mc.failure_error = "Raif::ModelCompletionBatch ##{id} #{status}"
-          mc.failure_reason = reason_str
-          mc.started_at = started_at if mc.started_at.nil? && started_at.present?
-          mc.failed_at = Time.current
-          # Skips validation so a child that no longer validates still fails.
-          mc.save!(validate: false)
-        end
-
-        update_column(:results_fetched_at, Time.current) if results_fetched_at.blank?
+        fail_unfinished!(reason)
       end
+    end
+
+    # Spaces out the recovery sweep's attempts on a finished batch: each wait is as
+    # long as the time since it finished, so a lasting failure is retried a few times.
+    def defer_recovery!
+      finished_at = ended_at || failed_at || submitted_at
+      update_column(:next_poll_at, Time.current + (Time.current - finished_at))
     end
 
     # Aggregates total_cost / prompt_token_cost / output_token_cost from child completions
@@ -407,6 +478,60 @@ module Raif
     end
 
   private
+
+    def fail_unfinished!(reason)
+      reason_str = reason.to_s.truncate(255)
+
+      unless terminal?
+        update!(status: "failed", failed_at: Time.current, failure_reason: reason_str)
+      end
+
+      raif_model_completions.each do |mc|
+        mc.reload
+        next if mc.completed? || mc.failed?
+
+        mc.failure_error = "Raif::ModelCompletionBatch ##{id} #{status}"
+        mc.failure_reason = reason_str
+        mc.started_at = started_at if mc.started_at.nil? && started_at.present?
+        mc.failed_at = Time.current
+        # Skips validation so a child that no longer validates still fails.
+        mc.save!(validate: false)
+      end
+
+      update_column(:results_fetched_at, Time.current) if results_fetched_at.blank?
+    end
+
+    def with_initial_poll(enabled)
+      outer_poll = @auto_poll
+      return yield if outer_poll || !enabled
+
+      @auto_poll = true
+      result = yield
+      ActiveRecord.after_all_transactions_commit { enqueue_scheduled_poll! } unless submission_unresolved?
+      result
+    ensure
+      @auto_poll = outer_poll
+    end
+
+    def stamp_first_poll
+      delay = Array(Raif.config.model_completion_batch_poll_schedule).first || 1.minute
+      self.next_poll_at = terminal? ? Time.current : delay.from_now
+    end
+
+    def enqueue_scheduled_poll!
+      assert_submitted!
+      if terminal?
+        Raif::PollModelCompletionBatchJob.perform_later(id)
+      else
+        Raif::PollModelCompletionBatchJob.set(wait_until: next_poll_at).perform_later(id)
+      end
+    end
+
+    def verify_submission_key!(key)
+      return if submission_unresolved? && provider_batch_id.blank? && key.present? && key == submission_key
+
+      raise Raif::Errors::InvalidBatchError, "Batch ##{id} has no matching unresolved submission"
+    end
 
     def assert_compatible_llm!(llm)
       return if llm.class.supports_batch_inference? && llm.batch_compatible?(self)

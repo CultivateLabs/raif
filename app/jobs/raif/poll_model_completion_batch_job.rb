@@ -41,6 +41,8 @@ module Raif
         return
       end
 
+      return if batch.submission_unresolved?
+
       Raif.logger.info(
         "Raif::PollModelCompletionBatchJob ##{batch.id}: polling " \
           "(attempt=#{attempt}, provider=#{batch.class.name}, llm_model_key=#{batch.llm_model_key.inspect}, " \

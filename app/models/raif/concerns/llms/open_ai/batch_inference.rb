@@ -32,58 +32,9 @@ module Raif::Concerns::Llms::OpenAi::BatchInference
     raise NotImplementedError, "#{self.class.name} must implement #batch_endpoint_path"
   end
 
-  # Submits all child Raif::ModelCompletion records as a single OpenAI batch.
-  # Three-step flow: build the JSONL string, upload it as a file with
-  # purpose=batch, then create the batch referencing the file.
-  #
-  # The batch + child writes happen in a transaction so a partial failure
-  # (e.g. the network call succeeds but the child started_at update raises)
-  # leaves no submitted-but-unstamped state behind.
-  def submit_batch!(batch)
-    completions = submittable_batch_completions(batch)
-
-    jsonl = build_batch_jsonl(completions)
-    input_file_id = with_batch_transient_retry(:submit_upload_input, batch_id: batch.id) do
-      upload_batch_input_file!(jsonl)
-    end
-
-    response = with_batch_transient_retry(:submit_create, batch_id: batch.id) do
-      batch_connection.post("batches") do |req|
-        req.body = {
-          input_file_id: input_file_id,
-          endpoint: batch_endpoint_path,
-          completion_window: Raif.config.open_ai_batch_completion_window
-        }
-      end
-    end
-
-    body = response.body
-    submitted_at = Time.current
-
-    Raif::ModelCompletionBatch.transaction do
-      batch.update!(
-        provider_batch_id: body["id"],
-        status: map_batch_status(body["status"]) || "submitted",
-        submitted_at: submitted_at,
-        started_at: submitted_at,
-        provider_response: (batch.provider_response || {}).merge(
-          "input_file_id" => input_file_id,
-          "endpoint" => batch_endpoint_path
-        ),
-        request_counts: body["request_counts"] || {}
-      )
-
-      # Single UPDATE for all children that don't already have a started_at,
-      # filtered in SQL so we can't stomp a started_at that was set by another
-      # process between when we loaded `completions` and now.
-      batch.raif_model_completions.where(started_at: nil).update_all(started_at: submitted_at)
-      persist_batch_completion_settings!(completions)
-    end
-
-    batch
-  end
-
   def fetch_batch_status!(batch)
+    batch.assert_submitted!
+
     response = with_batch_transient_retry(:fetch_status, batch_id: batch.id) do
       batch_connection.get("batches/#{batch.provider_batch_id}")
     end
@@ -185,6 +136,24 @@ module Raif::Concerns::Llms::OpenAi::BatchInference
   end
 
 private
+
+  def build_batch_submission(batch, completions)
+    body = {
+      input_file_id: upload_batch_input(batch, completions),
+      endpoint: batch_endpoint_path,
+      completion_window: Raif.config.open_ai_batch_completion_window
+    }
+    ["batches", body]
+  end
+
+  def batch_submission_attributes(body)
+    {
+      provider_batch_id: body["id"],
+      status: map_batch_status(body["status"]) || "submitted",
+      provider_response: body.slice("output_file_id", "error_file_id").merge("endpoint" => batch_endpoint_path),
+      request_counts: body["request_counts"] || {}
+    }
+  end
 
   # Faraday connection for OpenAI batch endpoints. Reuses the same auth +
   # base_url config as the streaming/sync connection, but lives separately so

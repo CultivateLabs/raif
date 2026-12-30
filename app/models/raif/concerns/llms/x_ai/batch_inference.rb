@@ -65,51 +65,9 @@ module Raif::Concerns::Llms::XAi::BatchInference
     Raif::ModelCompletionBatches::XAi
   end
 
-  def submit_batch!(batch)
-    completions = submittable_batch_completions(batch)
-
-    jsonl = build_batch_jsonl(completions)
-    input_file_id = with_batch_transient_retry(:submit_upload_input, batch_id: batch.id) do
-      upload_batch_input_file!(jsonl)
-    end
-
-    response = with_batch_transient_retry(:submit_create, batch_id: batch.id) do
-      batch_connection.post("batches") do |req|
-        req.body = { name: "raif_batch_#{batch.id}", input_file_id: input_file_id }
-      end
-    end
-    body = response.body.is_a?(Hash) ? response.body : {}
-    provider_batch_id = body["batch_id"] || body["id"]
-
-    if provider_batch_id.blank?
-      raise Raif::Errors::InvalidBatchError,
-        "xAI batch create returned no batch id (body=#{response.body.inspect})"
-    end
-
-    submitted_at = Time.current
-
-    Raif::ModelCompletionBatch.transaction do
-      batch.update!(
-        provider_batch_id: provider_batch_id,
-        status: "submitted",
-        submitted_at: submitted_at,
-        started_at: submitted_at,
-        provider_response: (batch.provider_response || {}).merge(
-          "input_file_id" => input_file_id,
-          "expire_time" => body["expire_time"],
-          "cost_breakdown" => body["cost_breakdown"]
-        ).compact,
-        request_counts: derive_request_counts(body) || batch.request_counts
-      )
-
-      batch.raif_model_completions.where(started_at: nil).update_all(started_at: submitted_at)
-      persist_batch_completion_settings!(completions)
-    end
-
-    batch
-  end
-
   def fetch_batch_status!(batch)
+    batch.assert_submitted!
+
     response = with_batch_transient_retry(:fetch_status, batch_id: batch.id) do
       batch_connection.get("batches/#{batch.provider_batch_id}")
     end
@@ -138,6 +96,8 @@ module Raif::Concerns::Llms::XAi::BatchInference
   end
 
   def fetch_batch_results!(batch)
+    batch.assert_submitted!
+
     completions_by_id = batch.raif_model_completions.index_by(&:batch_custom_id)
 
     pagination_token = nil
@@ -201,6 +161,18 @@ module Raif::Concerns::Llms::XAi::BatchInference
   end
 
 private
+
+  def build_batch_submission(batch, completions)
+    ["batches", { name: "raif_batch_#{batch.id}", input_file_id: upload_batch_input(batch, completions) }]
+  end
+
+  def batch_submission_attributes(body)
+    {
+      provider_batch_id: body["batch_id"] || body["id"],
+      provider_response: { "expire_time" => body["expire_time"], "cost_breakdown" => body["cost_breakdown"] }.compact,
+      request_counts: derive_request_counts(body) || {}
+    }
+  end
 
   # Persists a status-poll / cancel-ack response onto the batch. Returns the
   # status actually in force afterwards, which is the batch's existing status

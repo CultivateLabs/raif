@@ -13,6 +13,8 @@ module Raif::Concerns::Llms::FilesApiBatchInference
   # The error file holds the entries the provider rejected before running them, in the
   # output file's envelope.
   def fetch_batch_results!(batch)
+    batch.assert_submitted!
+
     completions_by_id = batch.raif_model_completions.index_by(&:batch_custom_id)
 
     apply_batch_result_file!(batch, batch.output_file_id, completions_by_id) if batch.output_file_id.present?
@@ -22,6 +24,14 @@ module Raif::Concerns::Llms::FilesApiBatchInference
   end
 
 private
+
+  # Retried, unlike the batch create request: an upload alone starts no inference.
+  def upload_batch_input(batch, completions)
+    jsonl = build_batch_jsonl(completions)
+    with_batch_transient_retry(:submit_upload_input, batch_id: batch.id) do
+      upload_batch_input_file!(jsonl)
+    end
+  end
 
   def build_batch_jsonl(completions)
     completions.map do |mc|

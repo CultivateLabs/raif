@@ -247,7 +247,7 @@ RSpec.describe Raif::Llms::XAi, "batch inference" do
       expect(create_stub).not_to have_been_requested
     end
 
-    it "raises if /v1/batches returns no batch id" do
+    it "leaves acceptance unresolved if /v1/batches returns no batch id" do
       stub_request(:post, "#{base_url}/files").to_return(
         status: 200,
         headers: { "Content-Type" => "application/json" },
@@ -259,7 +259,7 @@ RSpec.describe Raif::Llms::XAi, "batch inference" do
         body: {}.to_json
       )
 
-      expect { llm.submit_batch!(batch) }.to raise_error(Raif::Errors::InvalidBatchError, /no batch id/)
+      expect(llm.submit_batch!(batch)).to be_submission_unresolved
     end
   end
 

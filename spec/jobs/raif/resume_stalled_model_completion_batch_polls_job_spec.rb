@@ -3,6 +3,8 @@
 require "rails_helper"
 
 RSpec.describe Raif::ResumeStalledModelCompletionBatchPollsJob, type: :job do
+  include ActiveSupport::Testing::TimeHelpers
+
   describe "#perform" do
     it "enqueues a poll job for non-terminal batches whose next_poll_at is past the grace window" do
       stalled = FB.create(
@@ -19,13 +21,87 @@ RSpec.describe Raif::ResumeStalledModelCompletionBatchPollsJob, type: :job do
       end.to have_enqueued_job(Raif::PollModelCompletionBatchJob).with(stalled.id)
     end
 
-    it "skips batches that have already reached a terminal status" do
+    it "resumes an interrupted completion handler without refetching results" do
+      handler = Class.new do
+        def self.handle_batch_completion(_batch)
+        end
+      end
+      stub_const("RecoverableBatchHandler", handler)
+      allow(handler).to receive(:handle_batch_completion)
+      batch = FB.create(
+        :raif_model_completion_batch_anthropic,
+        status: "ended",
+        provider_batch_id: "accepted",
+        submitted_at: 1.hour.ago,
+        results_fetched_at: 20.minutes.ago,
+        next_poll_at: 30.minutes.ago,
+        completion_handler_class_name: handler.name
+      )
+
+      2.times { perform_enqueued_jobs { described_class.perform_now } }
+
+      expect(batch.reload.handler_dispatched_at).to be_present
+      expect(handler).to have_received(:handle_batch_completion).with(batch).once
+    end
+
+    it "retries a handler that keeps failing at growing intervals, then stops" do
+      handler = Class.new do
+        def self.handle_batch_completion(_batch)
+          raise "still broken"
+        end
+      end
+      stub_const("BrokenBatchHandler", handler)
+      allow(handler).to receive(:handle_batch_completion).and_call_original
+      finished_at = Time.current
+      FB.create(
+        :raif_model_completion_batch_anthropic,
+        status: "ended", provider_batch_id: "accepted", submitted_at: 1.hour.ago, ended_at: finished_at,
+        results_fetched_at: finished_at, next_poll_at: finished_at, completion_handler_class_name: handler.name
+      )
+
+      attempts = []
+      (0..(30 * 12)).each do |tick|
+        travel_to(finished_at + (tick * 5).minutes) do
+          described_class.perform_now
+          next if enqueued_jobs.empty?
+
+          attempts << tick * 5
+          expect { perform_enqueued_jobs }.to raise_error("still broken")
+        end
+      end
+
+      expect(attempts.size).to be_between(5, 10)
+      expect(attempts.each_cons(2).map { |a, b| b - a }).to eq(attempts.each_cons(2).map { |a, b| b - a }.sort)
+      expect(attempts.last).to be < 26 * 60
+      expect(handler).to have_received(:handle_batch_completion).exactly(attempts.size).times
+    end
+
+    it "leaves unfinished work on batches past the maximum age alone" do
+      FB.create(
+        :raif_model_completion_batch_anthropic,
+        status: "ended", provider_batch_id: "old", submitted_at: 3.months.ago, ended_at: 3.months.ago,
+        next_poll_at: 3.months.ago, completion_handler_class_name: "RemovedHandler"
+      )
+
+      expect { described_class.perform_now }.not_to have_enqueued_job(Raif::PollModelCompletionBatchJob)
+    end
+
+    it "skips unresolved attempts and batches without a confirmed id even with a stale poll time" do
+      %w[submitting submission_unknown submitted].each do |status|
+        FB.create(:raif_model_completion_batch_anthropic, status: status, next_poll_at: 15.minutes.ago)
+      end
+
+      expect { described_class.perform_now }.not_to have_enqueued_job(Raif::PollModelCompletionBatchJob)
+    end
+
+    it "skips terminal batches with results and no pending handler" do
       ended = FB.create(
         :raif_model_completion_batch_anthropic,
         status: "ended",
         provider_batch_id: "msgbatch_ended",
         submitted_at: 1.hour.ago,
         ended_at: 30.minutes.ago,
+        results_fetched_at: 20.minutes.ago,
         next_poll_at: 30.minutes.ago
       )
 

@@ -14,41 +14,9 @@ module Raif::Concerns::Llms::Mistral::BatchInference
     Raif::ModelCompletionBatches::Mistral
   end
 
-  def submit_batch!(batch)
-    completions = submittable_batch_completions(batch)
-
-    jsonl = build_batch_jsonl(completions)
-    input_file_id = with_batch_transient_retry(:submit_upload_input, batch_id: batch.id) do
-      upload_batch_input_file!(jsonl)
-    end
-
-    response = with_batch_transient_retry(:submit_create, batch_id: batch.id) do
-      batch_connection.post("batch/jobs") do |req|
-        req.body = { input_files: [input_file_id], endpoint: BATCH_ENDPOINT, model: batch.model_api_name }
-      end
-    end
-
-    body = response.body
-    submitted_at = Time.current
-
-    Raif::ModelCompletionBatch.transaction do
-      batch.update!(
-        provider_batch_id: body["id"],
-        status: map_batch_status(body["status"]),
-        submitted_at: submitted_at,
-        started_at: submitted_at,
-        provider_response: (batch.provider_response || {}).merge("input_file_id" => input_file_id),
-        request_counts: batch_request_counts(body)
-      )
-
-      batch.raif_model_completions.where(started_at: nil).update_all(started_at: submitted_at)
-      persist_batch_completion_settings!(completions)
-    end
-
-    batch
-  end
-
   def fetch_batch_status!(batch)
+    batch.assert_submitted!
+
     response = with_batch_transient_retry(:fetch_status, batch_id: batch.id) do
       batch_connection.get("batch/jobs/#{batch.provider_batch_id}")
     end
@@ -93,6 +61,14 @@ module Raif::Concerns::Llms::Mistral::BatchInference
   end
 
 private
+
+  def build_batch_submission(batch, completions)
+    ["batch/jobs", { input_files: [upload_batch_input(batch, completions)], endpoint: BATCH_ENDPOINT, model: batch.model_api_name }]
+  end
+
+  def batch_submission_attributes(body)
+    { provider_batch_id: body["id"], status: map_batch_status(body["status"]), request_counts: batch_request_counts(body) }
+  end
 
   # Mistral's error file can hold the body as a JSON string instead of an object.
   def batch_error_message(body)
