@@ -80,6 +80,31 @@ RSpec.describe Raif::Configuration do
   end
 
   describe "#validate!" do
+    describe "model_completion_batch_submission_timeout" do
+      around do |example|
+        original = Raif.config.model_completion_batch_submission_timeout
+        example.run
+      ensure
+        Raif.config.model_completion_batch_submission_timeout = original
+      end
+
+      it "defaults to an hour and allows nil" do
+        expect(Raif::Configuration.new.model_completion_batch_submission_timeout).to eq(1.hour)
+
+        Raif.config.model_completion_batch_submission_timeout = nil
+        expect { Raif.config.validate! }.to_not raise_error
+      end
+
+      it "raises for anything but a positive duration" do
+        [0.minutes, -1.hour, 3600].each do |value|
+          Raif.config.model_completion_batch_submission_timeout = value
+          expect { Raif.config.validate! }.to raise_error(
+            Raif::Errors::InvalidConfigError, /model_completion_batch_submission_timeout must be nil or a positive duration/
+          )
+        end
+      end
+    end
+
     describe "model_completion_authorizer" do
       around do |example|
         original = Raif.config.model_completion_authorizer

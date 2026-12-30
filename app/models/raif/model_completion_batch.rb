@@ -163,6 +163,10 @@ module Raif
       provider_response["submission_key"]
     end
 
+    def submission_started_at
+      Time.zone.parse(provider_response["submission_started_at"].to_s) || updated_at
+    end
+
     def submission_unresolved?
       UNRESOLVED_SUBMISSION_STATUSES.include?(status)
     end
@@ -402,6 +406,19 @@ module Raif
       end
     end
 
+    # Gives up on a batch the provider never confirmed accepting, then runs its
+    # completion handler. Both happen in one transaction: the recovery sweep skips
+    # a batch with no provider ID, so a handler that raises must leave this one
+    # unresolved for the next expiry run.
+    def expire_unconfirmed_submission!(timeout:)
+      with_lock do
+        next unless submission_unresolved? && submission_started_at <= timeout.ago
+
+        fail_unfinished!("The provider did not confirm the batch within #{timeout.inspect}")
+        dispatch_completion_handler!
+      end
+    end
+
     # Marks every non-terminal child completion as failed and sets the batch to
     # `failed` (preserving an already-terminal status, e.g. `canceled`). Idempotent:
     # children already completed or failed are skipped.
@@ -507,7 +524,7 @@ module Raif
 
       @auto_poll = true
       result = yield
-      ActiveRecord.after_all_transactions_commit { enqueue_scheduled_poll! } unless submission_unresolved?
+      ActiveRecord.after_all_transactions_commit { enqueue_scheduled_poll! } if provider_batch_id.present?
       result
     ensure
       @auto_poll = outer_poll

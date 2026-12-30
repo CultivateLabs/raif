@@ -11,6 +11,10 @@ module Raif
   # then dispatches the configured completion handler so any waiting workflow
   # step can advance.
   #
+  # Also gives up on batches the provider has not confirmed accepting within
+  # Raif.config.model_completion_batch_submission_timeout. Those have no
+  # submitted_at and no provider ID to cancel.
+  #
   # Should be scheduled hourly by the host app via whichever cron / recurring
   # job mechanism the host's queue adapter uses.
   class ExpireStuckModelCompletionBatchesJob < ApplicationJob
@@ -25,23 +29,38 @@ module Raif
         .where(batches_table[:submitted_at].not_eq(nil))
         .where(batches_table[:submitted_at].lt(cutoff))
         .find_each do |batch|
-          batch.expire!(reason: "Batch exceeded Raif.config.model_completion_batch_max_age (#{max_age})")
-          batch.dispatch_completion_handler!
-        rescue StandardError => e
-          # Per-batch rescue so a single bad handler (or a transient DB hiccup
-          # mid-force_fail!) doesn't block expiry of every later batch in the
-          # sweep. The next hourly tick re-enters and retries any batch that's
-          # still non-terminal; a batch that expired locally but whose handler
-          # raised will be picked up by the polling job's handler-retry path
-          # via handler_dispatched_at gating.
-          Raif.logger.error(
-            "Raif::ExpireStuckModelCompletionBatchesJob: failed to expire batch ##{batch.id}: #{e.class}: #{e.message}"
-          )
-          Raif.logger.error(e.backtrace.first(20).join("\n")) if e.backtrace.present?
-
-          Rails.error.report(e, handled: true, severity: :error,
-            context: { component: "raif_expire_stuck_model_completion_batches_job", batch_id: batch.id })
+          rescue_per_batch(batch) do
+            batch.expire!(reason: "Batch exceeded Raif.config.model_completion_batch_max_age (#{max_age})")
+            batch.dispatch_completion_handler!
+          end
         end
+
+      timeout = Raif.config.model_completion_batch_submission_timeout
+      return if timeout.nil?
+
+      Raif::ModelCompletionBatch.submission_unresolved.find_each do |batch|
+        rescue_per_batch(batch) { batch.expire_unconfirmed_submission!(timeout: timeout) }
+      end
+    end
+
+  private
+
+    # Per-batch rescue so a single bad handler (or a transient DB hiccup
+    # mid-force_fail!) doesn't block expiry of every later batch in the
+    # sweep. The next hourly tick re-enters and retries any batch that's
+    # still non-terminal; a batch that expired locally but whose handler
+    # raised will be picked up by the polling job's handler-retry path
+    # via handler_dispatched_at gating.
+    def rescue_per_batch(batch)
+      yield
+    rescue StandardError => e
+      Raif.logger.error(
+        "Raif::ExpireStuckModelCompletionBatchesJob: failed to expire batch ##{batch.id}: #{e.class}: #{e.message}"
+      )
+      Raif.logger.error(e.backtrace.first(20).join("\n")) if e.backtrace.present?
+
+      Rails.error.report(e, handled: true, severity: :error,
+        context: { component: "raif_expire_stuck_model_completion_batches_job", batch_id: batch.id })
     end
 
   end

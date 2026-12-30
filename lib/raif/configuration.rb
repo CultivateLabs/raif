@@ -60,6 +60,7 @@ module Raif
       :model_completion_authorizer,
       :model_completion_batch_max_age,
       :model_completion_batch_poll_schedule,
+      :model_completion_batch_submission_timeout,
       :model_completion_retention_period,
       :model_superclass,
       :model_tool_invocation_authorizer,
@@ -265,6 +266,12 @@ module Raif
       # If the cancel fails (network, 5xx, etc.), the local force-fail still
       # happens and the provider-side batch may continue and be billed.
       @model_completion_batch_max_age = 26.hours
+      # How long a batch may wait for confirmation that the provider accepted it.
+      # The hourly sweep then fails it and runs its completion handler. Must exceed
+      # the longest submission, including a retried file upload. If the provider did
+      # accept the batch, a handler that runs the work again pays for it twice. nil
+      # waits until the outcome is confirmed by hand.
+      @model_completion_batch_submission_timeout = 1.hour
       @mistral_api_key = default_disable_llm_api_requests? ? "placeholder-mistral-api-key" : ENV["MISTRAL_API_KEY"]
       @mistral_base_url = "https://api.mistral.ai/v1"
       @mistral_models_enabled = @mistral_api_key.present?
@@ -384,11 +391,12 @@ module Raif
         raise Raif::Errors::InvalidConfigError, "Raif.config.#{setting} must be a positive duration (e.g. 10.minutes)"
       end
 
-      resume_after = agent_stalled_turn_resume_after
-      return if resume_after.nil? || (resume_after.is_a?(ActiveSupport::Duration) && resume_after.positive?)
+      [:agent_stalled_turn_resume_after, :model_completion_batch_submission_timeout].each do |setting|
+        value = public_send(setting)
+        next if value.nil? || (value.is_a?(ActiveSupport::Duration) && value.positive?)
 
-      raise Raif::Errors::InvalidConfigError,
-        "Raif.config.agent_stalled_turn_resume_after must be nil or a positive duration (e.g. 30.minutes)"
+        raise Raif::Errors::InvalidConfigError, "Raif.config.#{setting} must be nil or a positive duration (e.g. 30.minutes)"
+      end
     end
 
     def validate!

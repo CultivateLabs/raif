@@ -188,7 +188,11 @@ protected
       details = { "submission_error" => error.class.name, "reported_batch_id" => attributes&.dig(:provider_batch_id) }.compact
       batch.update!(status: "submission_unknown", provider_response: batch.provider_response.merge(details))
     end
-    Raif.logger.error("Batch ##{batch.id} submission #{key} needs reconciliation after #{error.class}") if batch.submission_unresolved?
+    if batch.submission_unresolved?
+      Raif.logger.error("Batch ##{batch.id} submission #{key} needs reconciliation after #{error.class}")
+    elsif attributes && batch.provider_batch_id.blank?
+      Raif.logger.error("Batch ##{batch.id} was given up on before the provider accepted it as #{attributes[:provider_batch_id]}")
+    end
     batch
   end
 
