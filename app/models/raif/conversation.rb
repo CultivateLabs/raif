@@ -228,6 +228,7 @@ class Raif::Conversation < Raif::ApplicationRecord
       tool_invocations.each_with_index do |invocation, index|
         arguments = llm_tool_call_arguments(invocation)
         unless arguments.is_a?(Hash)
+          messages << Raif::Messages::AssistantMessage.new(content: assistant_message).to_h if index.zero? && assistant_message
           messages << Raif::Messages::AssistantMessage.new(content: "Tool exchange withheld.").to_h
           next
         end
@@ -257,8 +258,9 @@ class Raif::Conversation < Raif::ApplicationRecord
     entry.model_response_message
   end
 
-  # Return nil to withhold the call and its paired result. An empty hash
-  # is a valid set of arguments for a tool with no parameters.
+  # Return nil to withhold the call and its paired result. The text before the
+  # first call is still sent; #llm_assistant_message_content controls it. An
+  # empty hash is a valid set of arguments for a tool with no parameters.
   def llm_tool_call_arguments(invocation)
     invocation.tool_arguments
   end

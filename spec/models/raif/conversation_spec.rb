@@ -255,16 +255,25 @@ RSpec.describe Raif::Conversation, type: :model do
         expect(messages.pluck("arguments").compact).to eq([{}, {}])
       end
 
-      it "withholds a call, its preface and its result together, without dropping the next pair" do
+      it "withholds the first call and its result but keeps the preface and the next pair" do
         conversation.define_singleton_method(:llm_tool_call_arguments) do |invocation|
           invocation.tool_arguments unless invocation.provider_tool_call_id == "first"
         end
 
         expect(conversation.llm_messages.drop(3)).to eq([
+          { "role" => "assistant", "content" => entry.model_response_message },
           { "role" => "assistant", "content" => "Tool exchange withheld." },
           second.as_tool_call_message,
           second.as_tool_call_result_message(result: second.format_result_for_llm)
         ])
+      end
+
+      it "sends no preface when the first call and the reply are both withheld" do
+        conversation.define_singleton_method(:llm_assistant_message_content) { |_entry| nil }
+        conversation.define_singleton_method(:llm_tool_call_arguments) { |_invocation| nil }
+
+        withheld = { "role" => "assistant", "content" => "Tool exchange withheld." }
+        expect(conversation.llm_messages.drop(2)).to eq([withheld, withheld])
       end
 
       it "also withholds an unsafe later call and its result" do
