@@ -263,7 +263,7 @@ RSpec.describe "Batch submission", type: :model do
         stale_failure = batch.class.find(batch.id)
         create = stub_request(:post, create_url).to_return(headers: headers, body: accepted.to_json)
         batch.submit!
-        stale_failure.force_fail!(reason: "Stale worker")
+        expect { stale_failure.force_fail!(reason: "Stale worker") }.to raise_error(Raif::Errors::InvalidBatchError, /accepted as/)
         expect(batch.reload).not_to be_terminal
         expect { stale.submit! }.to raise_error(Raif::Errors::InvalidBatchError)
         expect(create).to have_been_requested.once
@@ -323,7 +323,7 @@ RSpec.describe "Batch submission", type: :model do
         expect { batch.assert_submittable! }.to raise_error(Raif::Errors::InvalidBatchError)
         expect(batch.submitted_at).to be_nil
         expect(batch.next_poll_at).to be_nil
-        stale.force_fail!(reason: "No response")
+        expect { stale.force_fail!(reason: "No response") }.to raise_error(Raif::Errors::InvalidBatchError, /confirm_nonacceptance!/)
         batch.expire!(reason: "Timed out")
         Raif::PollModelCompletionBatchJob.perform_now(batch.id)
         expect(batch.reload.submit!).to be_submission_unresolved

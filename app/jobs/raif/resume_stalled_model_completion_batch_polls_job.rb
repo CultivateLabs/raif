@@ -4,6 +4,8 @@ module Raif
   # A terminal provider status can commit before the worker fetches results
   # or dispatches the completion handler. PollModelCompletionBatchJob resumes
   # both steps under their existing locks without polling the provider again.
+  # A finished batch is retried at growing intervals until it is older than
+  # Raif.config.model_completion_batch_max_age.
   class ResumeStalledModelCompletionBatchPollsJob < ApplicationJob
 
     # Skip batches whose next_poll_at landed within this window. A poll job
@@ -20,6 +22,7 @@ module Raif
         .stalled_polls(at: cutoff)
         .find_each do |batch|
           Raif::PollModelCompletionBatchJob.perform_later(batch.id)
+          batch.defer_recovery! if batch.terminal?
           Raif.logger.info(
             "Raif::ResumeStalledModelCompletionBatchPollsJob: enqueued poll for batch ##{batch.id} " \
               "(status=#{batch.status}, next_poll_at=#{batch.next_poll_at&.iso8601 || "nil"}, " \

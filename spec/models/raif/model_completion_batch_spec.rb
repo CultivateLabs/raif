@@ -651,6 +651,19 @@ RSpec.describe Raif::ModelCompletionBatch, type: :model do
     end
   end
 
+  describe "#force_fail! on a finished batch" do
+    it "gives up on results that cannot be fetched" do
+      batch = FB.create(:raif_model_completion_batch_anthropic, status: "ended", provider_batch_id: "accepted", submitted_at: 1.hour.ago)
+      task = Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "one", creator: FB.build(:raif_test_user))
+
+      batch.force_fail!(reason: "Results are gone")
+
+      expect(batch.reload.status).to eq("ended")
+      expect(batch.results_fetched_at).to be_present
+      expect(task.raif_model_completion.reload).to be_failed
+    end
+  end
+
   describe "#force_fail! transactional rollback" do
     it "rolls back the batch-status update if a child completion write raises mid-loop" do
       batch = FB.create(:raif_model_completion_batch_anthropic, status: "in_progress", started_at: 1.minute.ago)

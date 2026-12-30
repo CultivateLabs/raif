@@ -79,6 +79,7 @@ module Raif
 
     scope :stalled_polls, ->(at:) do
       finished = terminal.where(next_poll_at: ..at)
+        .where("COALESCE(ended_at, failed_at, submitted_at) > ?", Raif.config.model_completion_batch_max_age.ago)
       due_for_poll(at: at)
         .or(finished.where(results_fetched_at: nil))
         .or(finished.where(handler_dispatched_at: nil).where.not(completion_handler_class_name: [nil, ""]))
@@ -379,6 +380,7 @@ module Raif
     # provider's done with it) or hasn't been submitted yet (no
     # provider_batch_id to cancel).
     def expire!(reason:)
+      known_provider_id = provider_batch_id
       if !terminal? && provider_batch_id.present?
         begin
           llm(allow_retired: true).cancel_batch!(self)
@@ -391,7 +393,13 @@ module Raif
         end
       end
 
-      force_fail!(reason: reason)
+      with_lock do
+        # A successful poll can win the race with expiry before fetching
+        # results. Failing here would mark those results as fetched.
+        next if successful? || submission_unresolved? || provider_batch_id != known_provider_id
+
+        fail_unfinished!(reason)
+      end
     end
 
     # Marks every non-terminal child completion as failed and sets the batch to
@@ -406,33 +414,30 @@ module Raif
     # Local-only: does not touch the provider. Use #expire! when expiring a
     # batch the provider hasn't finalized yet, so the provider-side batch is
     # canceled on a best-effort basis.
+    #
+    # @raise [Raif::Errors::InvalidBatchError] when the provider may have accepted
+    #   the batch, or another process recorded its acceptance after this record was
+    #   loaded. Failing it then could lead a caller to run billed work again.
     def force_fail!(reason:)
-      reason_str = reason.to_s.truncate(255)
-
       known_provider_id = provider_batch_id
       with_lock do
-        # A successful poll can win the race with expiry before fetching
-        # results. Force-failing here would mark those results as fetched.
-        return if successful? || submission_unresolved? || provider_batch_id != known_provider_id
-
-        unless terminal?
-          update!(status: "failed", failed_at: Time.current, failure_reason: reason_str)
+        if submission_unresolved?
+          raise Raif::Errors::InvalidBatchError,
+            "Batch ##{id} may have been accepted (status=#{status}). Call confirm_nonacceptance! or confirm_submission! first."
+        end
+        if provider_batch_id != known_provider_id
+          raise Raif::Errors::InvalidBatchError, "Batch ##{id} was accepted as #{provider_batch_id.inspect} after this record was loaded"
         end
 
-        raif_model_completions.each do |mc|
-          mc.reload
-          next if mc.completed? || mc.failed?
-
-          mc.failure_error = "Raif::ModelCompletionBatch ##{id} #{status}"
-          mc.failure_reason = reason_str
-          mc.started_at = started_at if mc.started_at.nil? && started_at.present?
-          mc.failed_at = Time.current
-          # Skips validation so a child that no longer validates still fails.
-          mc.save!(validate: false)
-        end
-
-        update_column(:results_fetched_at, Time.current) if results_fetched_at.blank?
+        fail_unfinished!(reason)
       end
+    end
+
+    # Spaces out the recovery sweep's attempts on a finished batch: each wait is as
+    # long as the time since it finished, so a lasting failure is retried a few times.
+    def defer_recovery!
+      finished_at = ended_at || failed_at || submitted_at
+      update_column(:next_poll_at, Time.current + (Time.current - finished_at))
     end
 
     # Aggregates total_cost / prompt_token_cost / output_token_cost from child completions
@@ -473,6 +478,28 @@ module Raif
     end
 
   private
+
+    def fail_unfinished!(reason)
+      reason_str = reason.to_s.truncate(255)
+
+      unless terminal?
+        update!(status: "failed", failed_at: Time.current, failure_reason: reason_str)
+      end
+
+      raif_model_completions.each do |mc|
+        mc.reload
+        next if mc.completed? || mc.failed?
+
+        mc.failure_error = "Raif::ModelCompletionBatch ##{id} #{status}"
+        mc.failure_reason = reason_str
+        mc.started_at = started_at if mc.started_at.nil? && started_at.present?
+        mc.failed_at = Time.current
+        # Skips validation so a child that no longer validates still fails.
+        mc.save!(validate: false)
+      end
+
+      update_column(:results_fetched_at, Time.current) if results_fetched_at.blank?
+    end
 
     def with_initial_poll(enabled)
       outer_poll = @auto_poll

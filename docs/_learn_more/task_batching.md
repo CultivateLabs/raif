@@ -99,6 +99,8 @@ Equivalent to the `new` + `add_task` pair above; reach for it when the loop body
 3. For confirmed acceptance, call `batch.confirm_submission!(submission_key: key, provider_batch_id: verified_id)`. Use the bare ID, without Google's `batches/` prefix. This starts polling unless you pass `enqueue_poll: false`.
 4. For confirmed nonacceptance, call `batch.confirm_nonacceptance!(submission_key: key)`. The batch returns to `pending`. You can retry or use your fallback. If the outcome remains uncertain, leave it unresolved.
 
+`batch.force_fail!` raises `Raif::Errors::InvalidBatchError` on an unresolved batch, because the provider may still be running it. Confirm nonacceptance first.
+
 Both confirmation methods raise `Raif::Errors::InvalidBatchError` if the key differs or the attempt is already resolved. Raif retries transient errors on status and result reads. It sends each batch create request once, even when you configure extra retries.
 
 # The polling lifecycle
@@ -118,7 +120,7 @@ If a batch outlives `Raif.config.model_completion_batch_max_age` (default 26 hou
 
 **Schedule both recovery jobs in your app.**
 
-1. Run `Raif::ResumeStalledModelCompletionBatchPollsJob` every five minutes. It requeues work on confirmed batches when the scheduled poll is at least five minutes overdue. On a terminal batch it resumes any missing result fetch or completion handler without requesting provider status again. A handler that raises can run again, so make its external effects idempotent.
+1. Run `Raif::ResumeStalledModelCompletionBatchPollsJob` every five minutes. It requeues work on confirmed batches when the scheduled poll is at least five minutes overdue. On a terminal batch it resumes any missing result fetch or completion handler without requesting provider status again. A handler that raises can run again, so make its external effects idempotent. Retries on a terminal batch are spaced further apart each time and stop once the batch finished longer ago than `model_completion_batch_max_age`. After that, call `batch.force_fail!(reason: "...")` to fail the children whose results never arrived, then `batch.dispatch_completion_handler!`.
 2. Run `Raif::ExpireStuckModelCompletionBatchesJob` hourly. It expires non-terminal batches whose `submitted_at` is older than `model_completion_batch_max_age`.
 
 ```yaml
