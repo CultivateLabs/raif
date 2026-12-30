@@ -383,10 +383,9 @@ module Raif
     # the same way #prepare_for_batch! formats it.
     #
     # The state checks read the locked row, so a copy loaded before another
-    # process submitted or failed the batch is refused. They cannot see a
-    # submission whose provider request is still in flight, because
-    # submit_batch! stamps the batch only after the provider accepts it, so
-    # call this before submit_batch! or from an assert_submittable! override.
+    # process submitted or failed the batch is refused, as is one whose
+    # submission is still in flight. Call this before submit_batch! or from an
+    # assert_submittable! override.
     # The batch is not checked through assert_submittable! because such an
     # override would then recurse.
     #
