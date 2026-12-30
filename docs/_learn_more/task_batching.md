@@ -71,7 +71,7 @@ Check `batch.submission_unresolved?` after `submit!`. A return from this method 
 | --- | --- |
 | `provider_batch_id` present | Follow the existing batch. When automatic polling is enabled, Raif saves the first poll time together with the provider ID. |
 | `pending` after a local error, a connection that never opened or a definite rejection such as HTTP 429 | Handle the exception. Fix the request or wait as appropriate before submitting again. |
-| `submitting` or `submission_unknown` | Keep the tasks pending. Avoid a replacement batch or synchronous fallback. Both can duplicate billable work. |
+| `submitting` or `submission_unknown` | Keep the tasks pending. Avoid a replacement batch or synchronous fallback, because both can duplicate billable work. Raif gives up after `model_completion_batch_submission_timeout` and runs your completion handler, which can then fall back. |
 
 ## One-call shortcut
 
@@ -92,12 +92,16 @@ Equivalent to the `new` + `add_task` pair above; reach for it when the loop body
 
 ## Reconciling a submission {#reconciling-a-submission}
 
-`Raif::ModelCompletionBatch.submission_unresolved` lists both unresolved states. A worker that stops during the create request leaves `submitting` behind. A read timeout, connection reset, server error or missing batch ID leaves `submission_unknown`. A worker shutdown while preparing or uploading the input, or a connection that never opened (refused, failed DNS lookup or connect timeout), returns the batch to `pending` and raises. Raif keeps the original work in both cases and skips polling and expiry until acceptance is confirmed.
+`Raif::ModelCompletionBatch.submission_unresolved` lists both unresolved states. A worker that stops during the create request leaves `submitting` behind. A read timeout, connection reset, server error or missing batch ID leaves `submission_unknown`. A worker shutdown while preparing or uploading the input, or a connection that never opened (refused, failed DNS lookup or connect timeout), returns the batch to `pending` and raises. Raif keeps the original work in both cases and does not poll until acceptance is confirmed.
+
+Reconciling by hand is optional. `Raif::ExpireStuckModelCompletionBatchesJob` gives up on a submission that started longer ago than `Raif.config.model_completion_batch_submission_timeout` (default 1 hour). It marks the batch and its children `failed` and runs your completion handler, as for any other failed batch. If the provider did accept the batch, a handler that runs the work again pays for it twice. Raif has no provider ID to cancel. If the provider did return an ID and only saving it failed, Raif follows that batch instead. A handler that raises runs again on each later run until the batch failed longer ago than `model_completion_batch_max_age`, so make its external effects idempotent. Raif reports a batch the provider accepts after the timeout through `Rails.error`. Set the timeout to `nil` to wait until you confirm the outcome yourself.
+
+To settle one sooner:
 
 1. Check that the submitting worker has stopped. Save `key = batch.submission_key` for the attempt you are investigating. In the admin batch details, **Provider response** includes this local key and the submission time. Look for `input_file_id` on file uploads or `reported_batch_id` if saving an accepted response failed.
 2. Verify the outcome with the provider. The local key guards against applying a decision to a later attempt. It does not guarantee that the provider can look up or deduplicate a request. An elapsed timeout or an empty search alone cannot prove rejection.
 3. For confirmed acceptance, call `batch.confirm_submission!(submission_key: key, provider_batch_id: verified_id)`. Use the bare ID, without Google's `batches/` prefix. This starts polling unless you pass `enqueue_poll: false`.
-4. For confirmed nonacceptance, call `batch.confirm_nonacceptance!(submission_key: key)`. The batch returns to `pending`. You can retry or use your fallback. If the outcome remains uncertain, leave it unresolved.
+4. For confirmed nonacceptance, call `batch.confirm_nonacceptance!(submission_key: key)`. The batch returns to `pending`. You can retry or use your fallback. If the outcome remains uncertain, leave it for the timeout.
 
 `batch.force_fail!` raises `Raif::Errors::InvalidBatchError` on an unresolved batch, because the provider may still be running it. Confirm nonacceptance first.
 
@@ -121,7 +125,7 @@ If a batch outlives `Raif.config.model_completion_batch_max_age` (default 26 hou
 **Schedule both recovery jobs in your app.**
 
 1. Run `Raif::ResumeStalledModelCompletionBatchPollsJob` every five minutes. It requeues work on confirmed batches when the scheduled poll is at least five minutes overdue. On a terminal batch it resumes any missing result fetch or completion handler without requesting provider status again. A handler that raises can run again, so make its external effects idempotent. Retries on a terminal batch are spaced further apart each time and stop once the batch finished longer ago than `model_completion_batch_max_age`. After that, call `batch.force_fail!(reason: "...")` to fail the children whose results never arrived, then `batch.dispatch_completion_handler!`.
-2. Run `Raif::ExpireStuckModelCompletionBatchesJob` hourly. It expires non-terminal batches whose `submitted_at` is older than `model_completion_batch_max_age`.
+2. Run `Raif::ExpireStuckModelCompletionBatchesJob` hourly. It expires non-terminal batches whose `submitted_at` is older than `model_completion_batch_max_age`, and [gives up on submissions](#reconciling-a-submission) the provider has not confirmed within `model_completion_batch_submission_timeout`.
 
 ```yaml
 # config/schedule.yml (sidekiq-cron example)
@@ -257,6 +261,12 @@ Raif.configure do |config|
   # Hard ceiling on a submitted non-terminal batch. The hourly safety sweep
   # force-fails older batches so the workflow can advance.
   config.model_completion_batch_max_age = 26.hours
+
+  # How long to wait for confirmation that the provider accepted a batch before
+  # the hourly sweep fails it and runs its handler. Keep it longer than your
+  # slowest submission, including a retried file upload. nil waits for you to
+  # confirm the outcome.
+  config.model_completion_batch_submission_timeout = 1.hour
 
   # OpenAI-only: the completion_window passed when creating an OpenAI batch.
   # OpenAI currently only accepts "24h".

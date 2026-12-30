@@ -163,6 +163,10 @@ module Raif
       provider_response["submission_key"]
     end
 
+    def submission_started_at
+      Time.zone.parse(provider_response["submission_started_at"].to_s) || updated_at
+    end
+
     def submission_unresolved?
       UNRESOLVED_SUBMISSION_STATUSES.include?(status)
     end
@@ -402,6 +406,18 @@ module Raif
       end
     end
 
+    # Gives up on a batch the provider never confirmed accepting. When the provider
+    # did return an ID and only saving it failed, follows that batch instead, since
+    # running the work again would pay for it twice.
+    def expire_unconfirmed_submission!(timeout:)
+      with_lock do
+        next unless submission_unresolved? && submission_started_at <= timeout.ago
+        next if confirm_reported_batch!
+
+        fail_unfinished!("The provider did not confirm the batch within #{timeout.inspect}")
+      end
+    end
+
     # Marks every non-terminal child completion as failed and sets the batch to
     # `failed` (preserving an already-terminal status, e.g. `canceled`). Idempotent:
     # children already completed or failed are skipped.
@@ -479,6 +495,17 @@ module Raif
 
   private
 
+    def confirm_reported_batch!
+      reported_id = provider_response["reported_batch_id"]
+      return false if reported_id.blank?
+
+      confirm_submission!(submission_key: submission_key, provider_batch_id: reported_id)
+      true
+    rescue Raif::Errors::InvalidBatchError
+      # An ID that fails the format check can never be polled.
+      false
+    end
+
     def fail_unfinished!(reason)
       reason_str = reason.to_s.truncate(255)
 
@@ -507,7 +534,7 @@ module Raif
 
       @auto_poll = true
       result = yield
-      ActiveRecord.after_all_transactions_commit { enqueue_scheduled_poll! } unless submission_unresolved?
+      ActiveRecord.after_all_transactions_commit { enqueue_scheduled_poll! } if provider_batch_id.present?
       result
     ensure
       @auto_poll = outer_poll
