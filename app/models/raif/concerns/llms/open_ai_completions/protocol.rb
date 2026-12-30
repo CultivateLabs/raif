@@ -66,6 +66,13 @@ private
     params
   end
 
+  # Sent by Raif::Llms::OpenAiCompletions only. XAi and BedrockMantle share this
+  # protocol but do not send a reasoning effort, so they do not call it.
+  def apply_chat_completions_reasoning!(params, model_completion)
+    params[:reasoning_effort] = model_completion.reasoning_effort.to_s if model_completion.reasoning_effort.present?
+    params
+  end
+
   # Only JSON completions carry a response_format: a source may define a
   # json_response_schema while asking for text, so response_format_json? is checked
   # first. The schema is sent natively only when the model supports structured

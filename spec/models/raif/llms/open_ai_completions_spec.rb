@@ -61,7 +61,7 @@ RSpec.describe Raif::Llms::OpenAiCompletions, type: :model do
         expect(model_completion).to be_persisted
         expect(model_completion.messages).to eq([{ "role" => "user", "content" => [{ "text" => "Hello", "type" => "text" }] }])
         expect(model_completion.system_prompt).to eq("You are a helpful assistant")
-        expect(model_completion.temperature).to eq(0.7)
+        expect(model_completion.temperature).to be_nil
         expect(model_completion.max_completion_tokens).to eq(nil)
         expect(model_completion.response_format).to eq("text")
         expect(model_completion.source).to be_nil
@@ -110,11 +110,11 @@ RSpec.describe Raif::Llms::OpenAiCompletions, type: :model do
 
         model_completion = llm.chat(messages: messages, response_format: :json, system_prompt: system_prompt)
 
-        expect(model_completion.raw_response).to eq("{\n    \"joke\": \"Why don't scientists trust atoms? Because they make up everything!\"\n}")
-        expect(model_completion.parsed_response).to eq({ "joke" => "Why don't scientists trust atoms? Because they make up everything!" })
-        expect(model_completion.completion_tokens).to eq(20)
+        expect(model_completion.raw_response).to eq("{\n  \"joke\": \"Why did the scarecrow win an award? Because he was outstanding in his field!\"\n}") # rubocop:disable Layout/LineLength
+        expect(model_completion.parsed_response).to eq({ "joke" => "Why did the scarecrow win an award? Because he was outstanding in his field!" })
+        expect(model_completion.completion_tokens).to eq(25)
         expect(model_completion.prompt_tokens).to eq(90)
-        expect(model_completion.total_tokens).to eq(110)
+        expect(model_completion.total_tokens).to eq(115)
         expect(model_completion).to be_persisted
         expect(model_completion.messages).to eq([
           { "role" => "user", "content" => [{ "text" => "Hello", "type" => "text" }] },
@@ -122,7 +122,7 @@ RSpec.describe Raif::Llms::OpenAiCompletions, type: :model do
           { "role" => "user", "content" => [{ "text" => "Can you you tell me a joke? Respond in json.", "type" => "text" }] }
         ])
         expect(model_completion.system_prompt).to eq(system_prompt)
-        expect(model_completion.temperature).to eq(0.7)
+        expect(model_completion.temperature).to be_nil
         expect(model_completion.max_completion_tokens).to eq(nil)
         expect(model_completion.response_format).to eq("json")
         expect(model_completion.source).to be_nil
@@ -135,7 +135,7 @@ RSpec.describe Raif::Llms::OpenAiCompletions, type: :model do
             "index" => 0,
             "message" => {
               "role" => "assistant",
-              "content" => "{\n    \"joke\": \"Why don't scientists trust atoms? Because they make up everything!\"\n}",
+              "content" => "{\n  \"joke\": \"Why did the scarecrow win an award? Because he was outstanding in his field!\"\n}",
               "refusal" => nil,
               "annotations" => []
             },
@@ -440,6 +440,44 @@ RSpec.describe Raif::Llms::OpenAiCompletions, type: :model do
         }
       }
       expect(llm.validate_json_schema!(schema)).to eq(true)
+    end
+  end
+
+  describe "reasoning effort" do
+    def completion_for(**attrs)
+      Raif::ModelCompletion.new(
+        messages: [{ role: "user", content: "Hello" }],
+        llm_model_key: "open_ai_gpt_4o",
+        model_api_name: "gpt-4o",
+        response_format: "text",
+        **attrs
+      )
+    end
+
+    it "is supported by the Chat Completions adapter but not by XAi or BedrockMantle" do
+      expect(described_class.supports_reasoning_effort?).to be(true)
+      expect(Raif::Llms::XAi.supports_reasoning_effort?).to be(false)
+      expect(Raif::Llms::BedrockMantle.supports_reasoning_effort?).to be(false)
+    end
+
+    it "sends reasoning_effort as a top-level parameter" do
+      model_completion = completion_for
+      model_completion.reasoning_effort = "low"
+
+      expect(llm.send(:build_request_parameters, model_completion)[:reasoning_effort]).to eq("low")
+    end
+
+    it "sends it on a streaming request" do
+      model_completion = completion_for(stream_response: true)
+      model_completion.reasoning_effort = "high"
+      parameters = llm.send(:build_request_parameters, model_completion)
+
+      expect(parameters[:stream]).to be(true)
+      expect(parameters[:reasoning_effort]).to eq("high")
+    end
+
+    it "omits reasoning_effort when no level is set" do
+      expect(llm.send(:build_request_parameters, completion_for)).not_to have_key(:reasoning_effort)
     end
   end
 

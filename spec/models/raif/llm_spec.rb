@@ -11,10 +11,12 @@ RSpec.describe Raif::Llm, type: :model do
   end
 
   describe "#supports_long_decode?" do
-    it "reports long decode support only for the Google Gemini 4 entries" do
+    it "reports long decode support only for the Google Gemini 4 and Helium entries" do
       keys = Raif.available_llm_keys.select { |key| Raif.llm(key).supports_long_decode? }
 
-      expect(keys.sort).to eq(%i[google_gemini_4_argon google_gemini_4_carbon google_gemini_4_hydrogen google_gemini_4_neon])
+      expect(keys.sort).to eq(
+        %i[google_gemini_4_carbon google_gemini_4_hydrogen google_gemini_4_neon google_gemini_helium]
+      )
     end
   end
 
@@ -106,6 +108,25 @@ RSpec.describe Raif::Llm, type: :model do
       Raif.reset_deprecation_warnings!
       expect(Raif.logger).not_to receive(:warn)
       Raif.llm(:raif_test_llm)
+    end
+  end
+
+  describe "OpenAI reasoning effort levels" do
+    it "declares OpenAI reasoning effort levels per endpoint" do
+      expect(Raif.llm(:open_ai_gpt_6_sol).reasoning_effort_levels).to eq(%i[none low medium high xhigh])
+      expect(Raif.llm(:open_ai_responses_gpt_6_sol).reasoning_effort_levels).to eq(%i[none low medium high xhigh max])
+      expect(Raif.llm(:open_ai_responses_gpt_6_astra).reasoning_effort_levels).to eq(%i[low medium high xhigh max])
+      expect(Raif.llm(:open_ai_gpt_6_3_astra).reasoning_effort_levels).to eq(%i[low medium high xhigh])
+      expect(Raif.llm(:open_ai_responses_gpt_6_3_astra).reasoning_effort_levels).to eq(%i[low medium high xhigh max])
+      expect(Raif.llm(:open_ai_responses_gpt_5_5_pro).reasoning_effort_levels).to eq(%i[medium high xhigh])
+      expect(Raif.llm(:open_ai_gpt_4o).reasoning_effort_levels).to eq([])
+    end
+
+    it "raises for a level the OpenAI model does not accept" do
+      expect { Raif.llm(:open_ai_gpt_5_5).chat(message: "hi", reasoning_effort: :low) }.to raise_error(ArgumentError, /does not accept/)
+      expect { Raif.llm(:open_ai_responses_gpt_5_5).chat(message: "hi", reasoning_effort: :max) }.to raise_error(ArgumentError, /does not accept/)
+      expect { Raif.llm(:open_ai_gpt_6_astra).chat(message: "hi", reasoning_effort: :none) }.to raise_error(ArgumentError)
+      expect { Raif.llm(:open_ai_gpt_6_sol).chat(message: "hi", reasoning_effort: :max) }.to raise_error(ArgumentError, /does not accept/)
     end
   end
 
@@ -777,17 +798,27 @@ RSpec.describe Raif::Llm, type: :model do
       expect(llm.accepts_reasoning_effort?(nil)).to be(false)
     end
 
-    it "carries the Gemini 4 levels from the manifest" do
+    it "carries the Gemini 4 and Helium levels from the manifest" do
       expect(Raif.llm(:google_gemini_4_carbon).reasoning_effort_levels).to eq([:low, :medium, :high])
-      expect(Raif.llm(:google_gemini_4_argon).reasoning_effort_levels).to eq([:low, :medium, :high])
       expect(Raif.llm(:google_gemini_4_neon).reasoning_effort_levels).to eq([:low, :medium, :high, :xhigh])
       expect(Raif.llm(:google_gemini_4_hydrogen).reasoning_effort_levels).to eq([:low, :medium, :high, :xhigh])
+      expect(Raif.llm(:google_gemini_helium).reasoning_effort_levels).to eq([:minimal, :low, :medium, :high, :xhigh])
     end
 
     it "is supported only by adapters that send a level" do
       expect(described_class.supports_reasoning_effort?).to be(false)
       expect(Raif::Llms::Anthropic.supports_reasoning_effort?).to be(false)
       expect(Raif::Llms::Google.supports_reasoning_effort?).to be(true)
+      expect(Raif::Llms::OpenAiCompletions.supports_reasoning_effort?).to be(true)
+      expect(Raif::Llms::OpenAiResponses.supports_reasoning_effort?).to be(true)
+      expect(Raif::Llms::OpenAiBase.supports_reasoning_effort?).to be(false)
+    end
+
+    it "is invalid on a host subclass of Raif::Llms::OpenAiBase, which inherits no request builder that sends a level" do
+      stub_const("HostOpenAiAdapter", Class.new(Raif::Llms::OpenAiBase))
+      llm = HostOpenAiAdapter.new(key: :custom, api_name: "custom-model", capabilities: { reasoning_effort_levels: [:low] })
+      expect(llm).not_to be_valid
+      expect(llm.errors.full_messages.join).to include("does not send a reasoning effort")
     end
 
     it "is invalid when an adapter that would drop the level declares one" do
@@ -854,10 +885,20 @@ RSpec.describe Raif::Llm, type: :model do
       expect(model_completion.request_settings).not_to have_key("reasoning_effort")
     end
 
+    it "names :none as a level when it is the only one the model accepts" do
+      expect { Raif.llm(:open_ai_gpt_5_5).chat(message: "Hi", reasoning_effort: :high) }
+        .to raise_error(ArgumentError, "open_ai_gpt_5_5 does not accept reasoning effort :high. Accepted levels: :none")
+    end
+
+    it "says a model that declares no levels has none declared" do
+      expect { Raif.llm(:open_ai_gpt_4o).chat(message: "Hi", reasoning_effort: :high) }
+        .to raise_error(ArgumentError, "open_ai_gpt_4o does not accept reasoning effort :high. Accepted levels: none declared")
+    end
+
     it "raises before creating a completion for a level the model does not accept" do
       expect do
         expect { llm.chat(message: "Hi", reasoning_effort: :none) }
-          .to raise_error(ArgumentError, /google_gemini_4_carbon does not accept reasoning effort :none.*low, medium, high/)
+          .to raise_error(ArgumentError, /google_gemini_4_carbon does not accept reasoning effort :none.*:low, :medium, :high/)
       end.not_to change(Raif::ModelCompletion, :count)
     end
 
@@ -1065,7 +1106,7 @@ RSpec.describe Raif::Llm, type: :model do
     end
 
     it "reads the cap from the manifest" do
-      %i[google_gemini_4_carbon google_gemini_4_argon open_router_gemini_4_argon open_router_gemini_4_carbon].each do |key|
+      %i[google_gemini_4_carbon open_router_gemini_4_carbon].each do |key|
         llm = Raif.llm(key)
         expect([llm.default_max_completion_tokens, llm.non_streaming_max_completion_tokens]).to eq([65_536, 32_768])
       end
@@ -1075,10 +1116,12 @@ RSpec.describe Raif::Llm, type: :model do
   describe "saved temperature" do
     let(:messages) { [{ role: "user", content: "Hello" }] }
     let(:supports_temperature) { true }
+    let(:registered_temperature) { nil }
     let(:test_llm) do
       Raif::Llms::TestLlm.new(
         key: :raif_test_llm,
         api_name: "test_api",
+        temperature: registered_temperature,
         model_provider_settings: { supports_temperature: supports_temperature }
       )
     end
@@ -1090,16 +1133,40 @@ RSpec.describe Raif::Llm, type: :model do
     end
 
     context "when the model accepts a temperature" do
-      it "saves the default when the caller passes none" do
-        expect(test_llm.chat(messages: messages).temperature).to eq(0.7)
+      it "saves no temperature when nothing sets one" do
+        expect(test_llm.chat(messages: messages).reload.temperature).to be_nil
       end
 
       it "saves the caller's temperature" do
         expect(test_llm.chat(messages: messages, temperature: 0.2).temperature).to eq(0.2)
       end
 
-      it "saves the default on a completion built for later submission" do
-        expect(test_llm.build_pending_model_completion(messages: messages).temperature).to eq(0.7)
+      it "saves a caller's 0.0" do
+        expect(test_llm.chat(messages: messages, temperature: 0.0).reload.temperature).to eq(0.0)
+      end
+
+      it "saves Raif.config.default_llm_temperature when nothing else sets one" do
+        allow(Raif.config).to receive(:default_llm_temperature).and_return(0.3)
+
+        expect(test_llm.chat(messages: messages).reload.temperature).to eq(0.3)
+      end
+
+      it "saves no temperature on a completion built for later submission when nothing sets one" do
+        expect(test_llm.build_pending_model_completion(messages: messages).reload.temperature).to be_nil
+      end
+
+      context "when the registration sets a temperature" do
+        let(:registered_temperature) { 0.4 }
+
+        it "saves the registration's temperature over the config default" do
+          allow(Raif.config).to receive(:default_llm_temperature).and_return(0.3)
+
+          expect(test_llm.chat(messages: messages).reload.temperature).to eq(0.4)
+        end
+
+        it "saves the caller's temperature over the registration's" do
+          expect(test_llm.chat(messages: messages, temperature: 0.1).reload.temperature).to eq(0.1)
+        end
       end
     end
 
@@ -1136,11 +1203,42 @@ RSpec.describe Raif::Llm, type: :model do
         expect(Raif.logger).to have_received(:warn).with(/requested temperature \(0\.2\)/).once
       end
 
-      it "does not warn when the caller passes no temperature or the default" do
+      it "does not warn when nothing sets a temperature, including the config default" do
+        allow(Raif.config).to receive(:default_llm_temperature).and_return(0.3)
         test_llm.chat(messages: messages)
-        test_llm.chat(messages: messages, temperature: 0.7)
 
         expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
+      end
+
+      it "treats a false temperature as unset" do
+        expect(test_llm.chat(messages: messages, temperature: false).reload.temperature).to be_nil
+        expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
+      end
+
+      context "when the registration sets a temperature" do
+        let(:registered_temperature) { 0.7 }
+
+        it "does not warn when the caller passes the registered temperature" do
+          test_llm.chat(messages: messages, temperature: 0.7)
+
+          expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
+        end
+
+        it "warns when the caller passes 0.0" do
+          test_llm.chat(messages: messages, temperature: 0.0)
+
+          expect(Raif.logger).to have_received(:warn).with(/requested temperature \(0\.0\)/)
+        end
+      end
+
+      context "when the registration sets its temperature as a string" do
+        let(:registered_temperature) { "0.7" }
+
+        it "does not warn when the caller passes the same value as a number" do
+          test_llm.chat(messages: messages, temperature: 0.7)
+
+          expect(Raif.logger).not_to have_received(:warn).with(/does not accept a temperature/)
+        end
       end
     end
   end

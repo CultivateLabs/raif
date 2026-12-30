@@ -96,7 +96,7 @@ private
       next if accepted.include?(level)
 
       raise ArgumentError, "#{self.class.name}.llm_reasoning_effort: #{model_key} does not accept #{level.inspect}. " \
-        "Accepted levels: #{accepted.any? ? accepted.join(", ") : "none declared"}"
+        "Accepted levels: #{Raif::ReasoningEffort.describe_levels(accepted)}"
     end
 
     self.class.instance_variable_set(:@checked_reasoning_effort_declaration, declaration)

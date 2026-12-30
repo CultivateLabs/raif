@@ -67,7 +67,7 @@ module Raif
       @display_name = display_name
       @provider_settings = model_provider_settings
       @supports_native_tool_use = supports_native_tool_use
-      @default_temperature = temperature || 0.7
+      @default_temperature = temperature
       @default_max_completion_tokens = max_completion_tokens
       @batch_max_completion_tokens = batch_max_completion_tokens
       @non_streaming_max_completion_tokens = non_streaming_max_completion_tokens
@@ -90,6 +90,13 @@ module Raif
       false
     end
 
+    # True on adapters whose API refuses tool_choice "required" when a provider-managed
+    # tool is in the request. Such a request sends no tool_choice instead, and only an
+    # agent checks that the reply calls a tool.
+    def self.rejects_required_tool_choice_with_provider_managed_tools?
+      false
+    end
+
     def reasoning_effort_levels
       @reasoning_effort_levels ||= Array(capabilities&.dig(:reasoning_effort_levels)).map { |level| level.to_s.downcase.to_sym }
     end
@@ -103,8 +110,9 @@ module Raif
     end
 
     # Manifest lifecycle conveniences. status is :active or :deprecated for
-    # models Raif ships (retired entries are never registered) and nil for a
-    # model a host app registered itself. The flat deprecated/retirement_date/
+    # the models Raif registers as usable, :retired for an instance built from
+    # Raif.retired_llm_registry (Raif.llm with allow_retired: true), and nil for
+    # a model a host app registered itself. The flat deprecated/retirement_date/
     # replacement_key/migration_note keyword arguments are what deprecated?
     # and the warnings read; lifecycle is the manifest record and can be
     # empty for a host-registered model.
@@ -132,6 +140,14 @@ module Raif
       details = +""
       details << " and will be removed after #{retirement_date}" if retirement_date
       details << "."
+      details << " Use :#{replacement_key} instead." if replacement_key
+      details << " #{migration_note}" if migration_note.present?
+      details
+    end
+
+    # The clause for a model that is already retired: " was retired on <date>. Use :<replacement> instead."
+    def self.retirement_details(retirement_date:, replacement_key:, migration_note: nil)
+      details = retirement_date ? +" was retired on #{retirement_date}." : +" has been retired."
       details << " Use :#{replacement_key} instead." if replacement_key
       details << " #{migration_note}" if migration_note.present?
       details
@@ -244,7 +260,7 @@ module Raif
       long_decode = long_decode && supports_long_decode?
 
       # Some models stop a non-streaming response short of the limit they allow when streamed
-      # (Gemini 4 Carbon and Argon: 32,768 vs 65,536), so the completion records the limit
+      # (Gemini 4 Carbon: 32,768 vs 65,536), so the completion records the limit
       # that actually applies, unless long decode continues the response across hops.
       if !stream_response && non_streaming_max_completion_tokens && !long_decode
         max_completion_tokens = [max_completion_tokens, non_streaming_max_completion_tokens].compact.min
@@ -337,10 +353,10 @@ module Raif
       stream_response: false, open_ai_store_responses: nil, open_router_data_collection: nil, open_router_zdr: nil,
       raif_model_completion_batch: nil, batch_custom_id: nil, reasoning_effort: nil, long_decode: false)
       reasoning_effort = resolve_reasoning_effort!(reasoning_effort)
-      temperature = supports_temperature? ? (temperature || default_temperature) : nil
+      temperature = supports_temperature? ? (temperature || fallback_temperature) : nil
       max_completion_tokens ||= default_max_completion_tokens
       # Some Batch APIs accept fewer output tokens than the synchronous endpoint for the
-      # same model (Gemini 4 Argon: 32,768 vs 65,536), so batch entries are clamped here
+      # same model (Gemini 4 Carbon: 32,768 vs 65,536), so batch entries are clamped here
       # and the persisted completion records the value actually sent. A completion built
       # without a batch and attached later is clamped at submission instead, in
       # SupportsBatchInference#submittable_batch_completions.
@@ -463,6 +479,13 @@ module Raif
       provider_settings.fetch(:supports_temperature, true)
     end
 
+    # The temperature a request uses when its caller sets none: this model's
+    # registered temperature:, else Raif.config.default_llm_temperature. nil means
+    # the request leaves the field out and the provider applies its own default.
+    def fallback_temperature
+      default_temperature.nil? ? Raif.config.default_llm_temperature : default_temperature
+    end
+
     def supports_structured_outputs?
       provider_settings.fetch(:supports_structured_outputs, true)
     end
@@ -479,6 +502,14 @@ module Raif
       provider_settings.fetch(:supports_strict_structured_outputs, false)
     end
 
+    def log_required_tool_choice_fallback(model_completion)
+      Raif.logger.warn(
+        "#{self.class.name.demodulize} cannot faithfully enforce tool_choice: :required when provider-managed tools are present. " \
+          "Sending no tool_choice for #{model_completion.model_api_name} " \
+          "(tools: #{model_completion.available_model_tools_map.keys.join(", ")})"
+      )
+    end
+
     def validate_tool_choice_support!(choice)
       supported = choice == :required ? supports_required_tool_choice? : supports_forced_tool_choice?
       return if supported
@@ -490,7 +521,13 @@ module Raif
     # the given tool set. Override in subclasses when a provider can only
     # enforce required tool use for some tool types.
     def supports_faithful_required_tool_choice?(available_model_tools)
-      supports_required_tool_choice? && available_model_tools.present?
+      return false unless supports_required_tool_choice? && available_model_tools.present?
+      return true unless self.class.rejects_required_tool_choice_with_provider_managed_tools?
+
+      Array(available_model_tools).none? do |tool|
+        tool_class = tool.is_a?(String) ? tool.constantize : tool
+        tool_class.provider_managed?
+      end
     end
 
     # Whether this model can handle being asked to make multiple tool calls in a
@@ -517,8 +554,8 @@ module Raif
       return if level.nil?
       return level if accepts_reasoning_effort?(level)
 
-      accepted = reasoning_effort_levels.any? ? reasoning_effort_levels.join(", ") : "none declared"
-      raise ArgumentError, "#{key} does not accept reasoning effort #{level.inspect}. Accepted levels: #{accepted}"
+      raise ArgumentError, "#{key} does not accept reasoning effort #{level.inspect}. " \
+        "Accepted levels: #{Raif::ReasoningEffort.describe_levels(reasoning_effort_levels)}"
     end
 
     def reasoning_effort_levels_are_sendable
@@ -590,6 +627,14 @@ module Raif
             "(finish reason: #{model_completion.response_finish_reason})"
       end
 
+      # Also before the early return: the content can hold cut-off JSON, or the tool calls that
+      # preceded the one that did not match.
+      if schema_failure_finish_reasons.include?(model_completion.response_finish_reason.to_s)
+        raise Raif::Errors::SchemaEnforcementError,
+          "Model completion #{model_completion.id} did not produce output that matches the requested schema " \
+            "(finish reason: #{model_completion.response_finish_reason})"
+      end
+
       # response_array/raw provider data may still be present for debugging even when
       # the normalized response has no text or tool calls. A generated image (e.g. an
       # OpenAI image_generation_call) is output on its own, even with no text.
@@ -621,11 +666,25 @@ module Raif
       []
     end
 
-    # Raif::Task passes its llm_temperature on every call (0.7 by default, 0.0 for
-    # Raif::Evals::LlmJudge), so this skips the default and warns once per process
-    # for each model and temperature rather than on every request.
+    # Provider finish reasons that raise SchemaEnforcementError. Override per provider.
+    def schema_failure_finish_reasons
+      []
+    end
+
+    # The temperature to send for this completion as a Float, or nil to leave the field
+    # out. Callers must check for nil rather than call to_f, which turns nil into 0.0.
+    def request_temperature(model_completion)
+      return unless supports_temperature?
+
+      (model_completion.temperature || fallback_temperature)&.to_f
+    end
+
+    # A task passes its llm_temperature on every call (0.0 for Raif::Evals::LlmJudge), so
+    # this skips the registered temperature and warns once per process per model and value.
+    # default_temperature is checked for nil because nil.to_f is 0.0, which would hide a 0.0 request.
     def warn_unsent_temperature(temperature)
-      return if supports_temperature? || temperature.blank? || temperature.to_f == default_temperature.to_f
+      return if supports_temperature? || temperature.blank?
+      return if !default_temperature.nil? && temperature.to_f == default_temperature.to_f
       return unless UNSENT_TEMPERATURE_WARNINGS.add?([key.to_s, temperature.to_f])
 
       Raif.logger.warn("Raif::Llm - #{key} does not accept a temperature, so the requested temperature (#{temperature}) is not sent")

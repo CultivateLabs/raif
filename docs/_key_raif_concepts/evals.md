@@ -531,13 +531,26 @@ Full capture includes every prompt, message, and response, which for a [dataset]
 ```ruby
 Raif.configure do |config|
   # :full (default) - prompts, messages, and responses, plus tokens and cost
-  # :summary        - tokens and cost only
+  # :summary        - tokens and cost, plus each tool call's name and arguments
   # :none           - omit the model_completions array entirely
   config.evals_capture_model_completions = :summary
 end
 ```
 
-The per-eval `usage` object and the run's `summary` totals are the same under all three modes; only the per-call prompt and response text is dropped. The effective mode is recorded in the results `configuration` block, so a later reader can tell a deliberately trimmed capture from a run that made no LLM calls at all.
+The per-eval `usage` object and the run's `summary` totals are the same under all three modes; only the per-call prompt and response text is dropped. Under `:summary`, a call that asked for tools keeps a `response_tool_calls` array of each call's `name` and `arguments`, without provider metadata such as encrypted reasoning, so the results still show what the model did. The effective mode is recorded in the results `configuration` block, so a later reader can tell a deliberately trimmed capture from a run that made no LLM calls at all.
+
+### Writing Transcripts to a Separate Directory
+
+To keep results small but still be able to read every prompt and response when an eval fails, set a transcripts directory:
+
+```ruby
+Raif.configure do |config|
+  config.evals_capture_model_completions = :summary
+  config.evals_transcripts_dir = Rails.root.join("tmp", "eval_transcripts")
+end
+```
+
+Each run then also writes `<run>.transcripts.jsonl` to that directory, named after its results file, whatever the capture mode. It holds one line per eval execution: the eval set, `description`, `eval_id`, `case_id`, `run_index`, and the full `model_completions` of that execution, judge calls included. Concurrent runs write every worker's executions to the one file, and `--resume` appends to it. The console prints the file's path after the results path. Nothing reads the file back, so the directory can be cleaned up on any schedule without affecting reports, comparisons, or resumes. The default, `nil`, writes no transcripts.
 
 # Datasets
 
@@ -1454,7 +1467,12 @@ The page opens with the run's header - the model, the judge that actually graded
 - **Scores**, one row per score name per eval, with the mean, the median, and the [spread](#scored-evaluations) it was measured over.
 - **Every eval**, as collapsed blocks carrying each execution's expectations, its scores against their gates, its usage, and its [captured LLM calls](#captured-llm-calls).
 
-Two things to know before you forward the file. Under the default `full` capture the results file holds prompts and responses, so the page renders them and its footer says which capture mode produced it - a page of prompts is a different thing to pass around than a page of token counts. Set `Raif.config.evals_capture_model_completions` to `:summary` for a report carrying model, token counts, and cost alone.
+Two things to know before you forward the file. Under the default `full` capture the results file holds prompts and responses, so the page renders them and its footer says which capture mode produced it - a page of prompts is a different thing to pass around than a page of token counts. [`Raif.config.evals_capture_model_completions`](#limiting-what-is-captured) sets what the next run captures:
+
+- `:summary` leaves out prompts and responses, but keeps each tool call's name and arguments. Arguments can contain text from your eval data, such as a search query.
+- `:none` leaves out every per-call detail and keeps only usage totals.
+
+In every mode the report shows each expectation's description, error, and metadata, whether it passed or failed. The metadata includes your `result_metadata`, an LLM judge's reasoning, and the tool names and arguments that `expect_tool_invocation` records, so check it before you share the report.
 
 A run that stopped early writes no results file at all, only its `.partial.jsonl` log. `evals:report` recognizes the log and points you at [`--resume`](#resuming-an-interrupted-run), which finishes the run and writes the file this command reads.
 

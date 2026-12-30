@@ -6,12 +6,12 @@ http_interactions:
     body:
       encoding: UTF-8
       string: '{"model":"gpt-4o","input":[{"role":"user","content":[{"type":"input_text","text":"What
-        are the latest developments in Ruby on Rails?"}]}],"store":false,"temperature":0.7,"tools":[{"type":"web_search_preview"}],"include":["web_search_call.action.sources"]}'
+        are the latest developments in Ruby on Rails?"}]}],"store":false,"tools":[{"type":"web_search_preview"}],"include":["web_search_call.action.sources"]}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.13.1
+      - Faraday v2.15.1
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -24,43 +24,49 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Wed, 04 Jun 2025 17:04:04 GMT
+      - Tue, 08 Dec 2026 17:23:15 GMT
       Content-Type:
       - application/json
       Transfer-Encoding:
       - chunked
       Connection:
       - keep-alive
+      Cf-Ray:
+      - a66d74dc49be609a-ORD
+      Cf-Cache-Status:
+      - DYNAMIC
+      Server:
+      - cloudflare
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains; preload
+      X-Content-Type-Options:
+      - nosniff
+      Access-Control-Expose-Headers:
+      - CF-Ray
+      - CF-Ray
+      - X-Request-ID, Server-Timing-Total, X-OpenAI-Inference-Capacity-Reason
+      Openai-Organization:
+      - "<OPENAI_ORGANIZATION>"
+      Openai-Processing-Ms:
+      - '4338'
+      Openai-Project:
+      - "<OPENAI_PROJECT_ID>"
+      Openai-Version:
+      - '2020-10-01'
       X-Ratelimit-Limit-Requests:
       - '10000'
       X-Ratelimit-Limit-Tokens:
-      - '2000000'
+      - '30000000'
       X-Ratelimit-Remaining-Requests:
       - '9999'
       X-Ratelimit-Remaining-Tokens:
-      - '1999669'
+      - '29999670'
       X-Ratelimit-Reset-Requests:
       - 6ms
       X-Ratelimit-Reset-Tokens:
-      - 9ms
-      Openai-Version:
-      - '2020-10-01'
-      Openai-Organization:
-      - "<OPENAI_ORGANIZATION>"
+      - 0s
       X-Request-Id:
       - "<REQUEST_ID>"
-      Openai-Processing-Ms:
-      - '10717'
-      Strict-Transport-Security:
-      - max-age=31536000; includeSubDomains; preload
-      Cf-Cache-Status:
-      - DYNAMIC
-      X-Content-Type-Options:
-      - nosniff
-      Server:
-      - cloudflare
-      Cf-Ray:
-      - 94a9019a3a7d44db-ATL
       Alt-Svc:
       - h3=":443"; ma=86400
     body:
@@ -69,19 +75,92 @@ http_interactions:
         {
           "id": "resp_abc123",
           "object": "response",
-          "created_at": 1749056634,
+          "created_at": 1796750591,
           "status": "completed",
+          "access_programs": null,
           "background": false,
+          "billing": {
+            "payer": "developer"
+          },
+          "completed_at": 1796750595,
           "error": null,
+          "frequency_penalty": 0.0,
+          "image": {
+            "context_compression": "disabled"
+          },
           "incomplete_details": null,
+          "input_transformations": [],
           "instructions": null,
           "max_output_tokens": null,
+          "max_tool_calls": null,
           "model": "gpt-4o-2024-08-06",
+          "moderation": null,
           "output": [
             {
               "id": "ws_abc123",
               "type": "web_search_call",
-              "status": "completed"
+              "status": "completed",
+              "action": {
+                "type": "search",
+                "queries": [
+                  "latest developments in Ruby on Rails 2023"
+                ],
+                "query": "latest developments in Ruby on Rails 2023",
+                "sources": [
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/category/releases?utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/blog/?utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/category/news.html?utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/?from_theconsensus=1&utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/category/news?utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/newsletter?utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/blog/page/2/?utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/blog/?trk=article-ssr-frontend-pulse_little-text-block&utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/2026/11/20/this-week-in-rails?utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/blog/page/3/?utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/category/foundation?utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://rubyonrails.org/blog/page/4/?utm_source=openai"
+                  },
+                  {
+                    "type": "url",
+                    "url": "https://www.youtube.com/watch?v=vDjW_dRyKXY&utm_source=openai"
+                  }
+                ]
+              }
             },
             {
               "id": "msg_abc123",
@@ -93,99 +172,99 @@ http_interactions:
                   "annotations": [
                     {
                       "type": "url_citation",
-                      "end_index": 920,
-                      "start_index": 805,
-                      "title": "Ruby on Rails 8.0: A New Era of Independent Development",
-                      "url": "https://zircon.tech/blog/ruby-on-rails-8-0-a-new-era-of-independent-development/?utm_source=openai"
+                      "end_index": 370,
+                      "start_index": 290,
+                      "title": "Ruby on Rails new release updates",
+                      "url": "https://rubyonrails.org/category/releases?utm_source=openai"
                     },
                     {
                       "type": "url_citation",
-                      "end_index": 1339,
-                      "start_index": 1213,
-                      "title": "Exploring Rails 8.0: Latest Features and Updates",
-                      "url": "https://www.21twelveinteractive.com/latest-features-and-updates-with-rails-8-0/?utm_source=openai"
-                    },
-                    {
-                      "type": "url_citation",
-                      "end_index": 1770,
-                      "start_index": 1644,
-                      "title": "Exploring Rails 8.0: Latest Features and Updates",
-                      "url": "https://www.21twelveinteractive.com/latest-features-and-updates-with-rails-8-0/?utm_source=openai"
-                    },
-                    {
-                      "type": "url_citation",
-                      "end_index": 2101,
-                      "start_index": 1975,
-                      "title": "Exploring Rails 8.0: Latest Features and Updates",
-                      "url": "https://www.21twelveinteractive.com/latest-features-and-updates-with-rails-8-0/?utm_source=openai"
-                    },
-                    {
-                      "type": "url_citation",
-                      "end_index": 2558,
-                      "start_index": 2465,
-                      "title": "Exciting Updates in Ruby on Rails 7",
-                      "url": "https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai"
-                    },
-                    {
-                      "type": "url_citation",
-                      "end_index": 2866,
-                      "start_index": 2773,
-                      "title": "Exciting Updates in Ruby on Rails 7",
-                      "url": "https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai"
-                    },
-                    {
-                      "type": "url_citation",
-                      "end_index": 3153,
-                      "start_index": 3060,
-                      "title": "Exciting Updates in Ruby on Rails 7",
-                      "url": "https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai"
-                    },
-                    {
-                      "type": "url_citation",
-                      "end_index": 3436,
-                      "start_index": 3343,
-                      "title": "Exciting Updates in Ruby on Rails 7",
-                      "url": "https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai"
-                    },
-                    {
-                      "type": "url_citation",
-                      "end_index": 3782,
-                      "start_index": 3714,
-                      "title": "Ruby on Rails \u2014 News",
+                      "end_index": 593,
+                      "start_index": 525,
+                      "title": "Latest Rails News & Release Notes",
                       "url": "https://rubyonrails.org/blog/?utm_source=openai"
                     },
                     {
                       "type": "url_citation",
-                      "end_index": 4040,
-                      "start_index": 3972,
-                      "title": "Ruby on Rails \u2014 News",
+                      "end_index": 816,
+                      "start_index": 748,
+                      "title": "Latest Rails News & Release Notes",
                       "url": "https://rubyonrails.org/blog/?utm_source=openai"
+                    },
+                    {
+                      "type": "url_citation",
+                      "end_index": 1115,
+                      "start_index": 1023,
+                      "title": "Securing Rails",
+                      "url": "https://rubyonrails.org/2026/11/20/this-week-in-rails?utm_source=openai"
+                    },
+                    {
+                      "type": "url_citation",
+                      "end_index": 1390,
+                      "start_index": 1308,
+                      "title": "The Rails Foundation News",
+                      "url": "https://rubyonrails.org/category/foundation?utm_source=openai"
+                    },
+                    {
+                      "type": "url_citation",
+                      "end_index": 1655,
+                      "start_index": 1552,
+                      "title": "Rails World 2026 Opening Keynote - DHH",
+                      "url": "https://www.youtube.com/watch?v=vDjW_dRyKXY&utm_source=openai"
                     }
                   ],
-                  "text": "As of June 2025, Ruby on Rails (Rails) has introduced several significant updates and features aimed at enhancing developer productivity, application performance, and deployment flexibility.\n\n**Rails 8.0 Release**\n\nReleased on November 7, 2024, Rails 8.0 marks a pivotal shift in the framework's evolution. This version emphasizes empowering individual developers to manage application deployment and maintenance independently, reducing reliance on Platform-as-a-Service (PaaS) providers. Key enhancements include:\n\n- **Integrated Deployment Tools**: Rails 8.0 introduces built-in deployment solutions that seamlessly integrate with popular cloud providers. This allows developers to deploy applications with minimal configuration, streamlining the transition from development to production environments. ([zircon.tech](https://zircon.tech/blog/ruby-on-rails-8-0-a-new-era-of-independent-development/?utm_source=openai))\n\n- **Reduced External Dependencies**: By minimizing reliance on third-party libraries, Rails 8.0 offers faster, more stable applications with fewer security vulnerabilities. Essential features are now integrated directly into the framework, enhancing performance and simplifying maintenance. ([21twelveinteractive.com](https://www.21twelveinteractive.com/latest-features-and-updates-with-rails-8-0/?utm_source=openai))\n\n- **Enhanced Background Processing and Caching**: The new background worker system is optimized for concurrency, enabling applications to handle multiple tasks simultaneously. Additionally, the improved caching system reduces database query frequency, leading to better load times and user experiences. ([21twelveinteractive.com](https://www.21twelveinteractive.com/latest-features-and-updates-with-rails-8-0/?utm_source=openai))\n\n- **Push Notifications Framework**: Rails 8.0 introduces a built-in push notifications framework, simplifying the process of sending real-time updates to users without the need for third-party services. ([21twelveinteractive.com](https://www.21twelveinteractive.com/latest-features-and-updates-with-rails-8-0/?utm_source=openai))\n\n**Rails 7.x Enhancements**\n\nPrior to the 8.0 release, Rails 7.x versions brought notable improvements:\n\n- **Hotwire Integration**: Rails 7 introduced Hotwire, comprising Turbo and Stimulus, to facilitate building reactive and real-time features with minimal JavaScript. Turbo Streams and Turbo Frames allow for dynamic content updates without full page reloads. ([hyscaler.com](https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai))\n\n- **JavaScript Modernization**: The framework moved away from Webpacker, adopting lightweight options like Importmaps, esbuild, and rollup for managing JavaScript assets, thereby simplifying frontend development. ([hyscaler.com](https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai))\n\n- **Asynchronous Query Loading**: Active Record now supports asynchronous querying, allowing multiple database queries to run in parallel, which is beneficial for data-intensive applications. ([hyscaler.com](https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai))\n\n- **Encrypted Attributes**: Rails 7 introduced built-in support for encrypted attributes, enabling developers to store sensitive data securely and comply with data protection regulations. ([hyscaler.com](https://hyscaler.com/insights/updates-in-ruby-on-rails-7/?utm_source=openai))\n\n**Community and Ecosystem Developments**\n\nThe Rails community continues to thrive, with ongoing contributions and events:\n\n- **Rails World 2025**: The Call for Papers for Rails World 2025 is open, inviting talks that highlight the framework's power and competitive advantage. ([rubyonrails.org](https://rubyonrails.org/blog/?utm_source=openai))\n\n- **Continuous Integration Enhancements**: Recent updates include the introduction of `bin/ci` to standardize continuous integration workflows, improving testing and deployment processes. ([rubyonrails.org](https://rubyonrails.org/blog/?utm_source=openai))\n\nThese developments reflect Rails' commitment to evolving with modern web development needs, focusing on developer empowerment, performance optimization, and streamlined deployment processes. "
+                  "logprobs": [],
+                  "text": "As of December 2026, Ruby on Rails has introduced several significant updates and enhancements:\n\n**Security Updates:**\n- On November 4, 2026, Rails versions 8.0.5.2 and 8.1.4.1 were released, addressing 21 security issues, including potential arbitrary file read and write vulnerabilities. ([rubyonrails.org](https://rubyonrails.org/category/releases?utm_source=openai))\n\n**Feature Enhancements:**\n- The default Bun version for new applications has been updated to 1.4.5, ensuring compatibility and performance improvements. ([rubyonrails.org](https://rubyonrails.org/blog/?utm_source=openai))\n- A new guide for integrating Hotwire with Rails has been added, providing developers with comprehensive instructions for building reactive applications. ([rubyonrails.org](https://rubyonrails.org/blog/?utm_source=openai))\n\n**Documentation and Guides:**\n- The \"Securing Rails\" guide has been rewritten to include updated sections on cookies and file uploads with Active Storage, enhancing the framework's security documentation. ([rubyonrails.org](https://rubyonrails.org/2026/11/20/this-week-in-rails?utm_source=openai))\n\n**Community and Events:**\n- Rails World 2026 was held in Austin, featuring keynotes and discussions on the future of Rails, including the integration of AI agents into development workflows. ([rubyonrails.org](https://rubyonrails.org/category/foundation?utm_source=openai))\n\nFor a deeper insight into the future of Rails and its integration with AI, you might find the following keynote by David Heinemeier Hansson (DHH) informative:\n\n[Rails World 2026 Opening Keynote - DHH](https://www.youtube.com/watch?v=vDjW_dRyKXY&utm_source=openai)\n "
                 }
               ],
               "role": "assistant"
             }
           ],
           "parallel_tool_calls": true,
+          "presence_penalty": 0.0,
           "previous_response_id": null,
+          "prompt_cache_key": null,
+          "prompt_cache_retention": "in_memory",
           "reasoning": {
+            "context": null,
             "effort": null,
             "summary": null
           },
+          "safety_identifier": null,
           "service_tier": "default",
-          "store": true,
-          "temperature": 0.7,
+          "store": false,
+          "temperature": 1.0,
           "text": {
             "format": {
               "type": "text"
-            }
+            },
+            "verbosity": "medium"
           },
           "tool_choice": "auto",
+          "tool_usage": {
+            "image_gen": {
+              "input_tokens": 0,
+              "input_tokens_details": {
+                "image_tokens": 0,
+                "text_tokens": 0
+              },
+              "output_tokens": 0,
+              "output_tokens_details": {
+                "image_tokens": 0,
+                "text_tokens": 0
+              },
+              "total_tokens": 0
+            },
+            "web_search": {
+              "num_requests": 1
+            }
+          },
           "tools": [
             {
               "type": "web_search_preview",
+              "search_content_types": [
+                "text"
+              ],
               "search_context_size": "medium",
               "user_location": {
                 "type": "approximate",
@@ -196,21 +275,27 @@ http_interactions:
               }
             }
           ],
+          "top_logprobs": 0,
           "top_p": 1.0,
           "truncation": "disabled",
           "usage": {
             "input_tokens": 311,
             "input_tokens_details": {
+              "cache_write_tokens": 0,
+              "cache_write_tokens_details": {
+                "ttl_12h_tokens": 0,
+                "ttl_30m_tokens": 0
+              },
               "cached_tokens": 0
             },
-            "output_tokens": 889,
+            "output_tokens": 397,
             "output_tokens_details": {
               "reasoning_tokens": 0
             },
-            "total_tokens": 1200
+            "total_tokens": 708
           },
           "user": null,
           "metadata": {}
         }
-  recorded_at: Wed, 04 Jun 2025 17:04:04 GMT
-recorded_with: VCR 6.3.1
+  recorded_at: Tue, 08 Dec 2026 17:23:15 GMT
+recorded_with: VCR 6.4.1

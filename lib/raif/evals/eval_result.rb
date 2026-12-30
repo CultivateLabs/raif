@@ -19,7 +19,7 @@ module Raif
       }.freeze
 
       attr_reader :description, :eval_id, :expectation_results, :model_completions, :run_index, :eval_index, :case_id, :scores, :usage,
-        :overhead_usage, :judge_usage
+        :overhead_usage, :judge_usage, :transcript
 
       # eval_id identifies the eval block that produced this result and survives the file being
       # edited around it; with case_id, the dataset input, it is the key evals:compare and --resume
@@ -78,15 +78,25 @@ module Raif
         # run's cost total must keep counting it. The split is for the comparison.
         @judge_usage = compute_usage(serialized.select { |mc| mc[:judge] })
         @model_completions_captured = capture_mode.to_sym != :none
+        # Kept whatever the capture mode, for Raif::Evals::RunLog to write beside the results file.
+        @transcript = serialized if transcripts_enabled?
 
         @model_completions = case capture_mode.to_sym
         when :none
           []
         when :summary
-          serialized.map { |mc| mc.except(*COMPLETION_TEXT_KEYS) }
+          serialized.map { |mc| summarize_completion(mc) }
         else
           serialized
         end
+      end
+
+      # The full prompts and responses of the eval's calls, for the transcripts file. Nil when no
+      # transcripts directory is configured or the eval never recorded its completions.
+      def transcript_h
+        return if transcript.nil?
+
+        { description: description, eval_id: eval_id, case_id: case_id, run_index: run_index, model_completions: transcript }.compact
       end
 
       def passed?
@@ -128,6 +138,22 @@ module Raif
       end
 
     private
+
+      # A summary drops the prompt and response text but keeps each tool call's name and arguments, which are
+      # small and say what the model did. Provider metadata, such as encrypted reasoning, is dropped with the text.
+      def summarize_completion(mc)
+        summary = mc.except(*COMPLETION_TEXT_KEYS)
+        tool_calls = Array(mc[:response_tool_calls]).map do |call|
+          call.to_h.transform_keys(&:to_s).slice("name", "arguments")
+        end
+        tool_calls.any? ? summary.merge(response_tool_calls: tool_calls) : summary
+      end
+
+      def transcripts_enabled?
+        Raif.config.evals_transcripts_dir.present?
+      rescue StandardError
+        false
+      end
 
       # Read defensively: this class is constructed in specs and by host apps that may not have
       # gone through Raif.configure, and a missing config is not a reason to fail an eval.

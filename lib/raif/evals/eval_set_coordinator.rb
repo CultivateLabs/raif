@@ -144,7 +144,7 @@ module Raif
 
           # Recorded the moment it completes, so the run's spend survives an interrupt that
           # never reaches the results file.
-          run_log&.record(eval_set: eval_set_class.name, result: eval_result)
+          run_log&.record(eval_set: eval_set_class.name, result: eval_result, transcript: eval_result.transcript_h)
         end
 
         eval_result
@@ -157,14 +157,19 @@ module Raif
         execution_output = StringIO.new
         eval_result = run_execution(execution, execution_output)
 
-        { output: execution_output.string, result: RunLog.json_round_trip(eval_result.to_h) }
+        transcript = eval_result.transcript_h
+        {
+          output: execution_output.string,
+          result: RunLog.json_round_trip(eval_result.to_h),
+          transcript: (JSON.parse(JSON.generate(transcript)) if transcript)
+        }
       end
 
       # The other half, in the parent, with what #run_in_worker returned.
       def record_from_worker(execution, value)
         writer.capture(headers: headers_for(execution)) do |execution_output|
           execution_output.write(value[:output])
-          run_log&.record(eval_set: eval_set_class.name, result: value[:result])
+          run_log&.record(eval_set: eval_set_class.name, result: value[:result], transcript: value[:transcript])
         end
       end
 

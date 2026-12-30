@@ -479,6 +479,43 @@
         "checked_at": "2026-11-12T16:02:13Z"
       }
     },
+    "bedrock_claude_5_6_sonnet": {
+      "completion": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-21T21:37:16Z"
+      },
+      "images": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-21T21:37:16Z"
+      },
+      "native_tool_use": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-21T21:37:16Z"
+      },
+      "pdfs": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-21T21:37:16Z"
+      },
+      "streaming": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-21T21:37:16Z"
+      },
+      "streaming_tool_calls": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-21T21:37:16Z"
+      },
+      "structured_outputs": {
+        "claimed": true,
+        "result": "pass",
+        "checked_at": "2026-12-21T21:37:16Z"
+      }
+    },
     "bedrock_claude_5_opus": {
       "completion": {
         "claimed": true,

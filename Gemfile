@@ -27,4 +27,4 @@ gem "yard"
 # the model's, which strips the label off every enum-backed integer column
 # (`default("text")` becomes `default(0)`).
 gem "annotaterb", "~> 4.26.0"
-gem "openssl", "4.0.2"
+gem "openssl", "4.1.0"

@@ -19,8 +19,8 @@ module Raif
 
       FORMATS = ["html"].freeze
 
-      # What Raif::Evals::EvalResult strips under `summary` capture and keeps under `full`. Present
-      # in the file only in the second case, which is why the footer says which one it was.
+      # What Raif::Evals::EvalResult keeps under `full` capture. Under `summary` only the names and
+      # arguments in response_tool_calls remain, which is why the footer says which mode it was.
       COMPLETION_TEXT_KEYS = ["system_prompt", "messages", "response", "response_array", "response_tool_calls"].freeze
 
       attr_reader :payload, :label

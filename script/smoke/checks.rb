@@ -167,11 +167,13 @@ module Smoke
     #   the caller can tell "skipped on purpose" apart from "omitted as claimed-false expensive".
     # iterations - per-path iteration count for streaming_tool_calls.
     # batch_timeout - seconds to poll batch_inference before giving up with status: :timeout.
+    # levels - nil, or reasoning effort levels: restricts the reasoning_effort check to the declared
+    #   levels among these (no effect on other capabilities).
     #
     # Returns { "capability" => { status:, detail: } } for the capabilities that ran or were
     # explicitly skipped. A claimed-false expensive capability not named in `only` is omitted
     # entirely rather than appearing with any status.
-    def self.run_for(entry, only: nil, skip: [], iterations: 1, batch_timeout: 600)
+    def self.run_for(entry, only: nil, skip: [], iterations: 1, batch_timeout: 600, levels: nil)
       only_list = only.nil? ? nil : Array(only).map(&:to_s)
       skip_list = Array(skip).map(&:to_s)
 
@@ -194,7 +196,7 @@ module Smoke
         next if !claimed && EXPENSIVE_CLAIMED_FALSE_SKIPPABLE.include?(capability) && !explicitly_requested
 
         observed_result = run_check(
-          entry, capability, claimed: claimed, iterations: iterations, batch_timeout: batch_timeout, only_list: only_list
+          entry, capability, claimed: claimed, iterations: iterations, batch_timeout: batch_timeout, only_list: only_list, levels: levels
         )
         results[capability] = verdict_for(claimed: claimed, observed_result: observed_result)
       end
@@ -233,7 +235,7 @@ module Smoke
       )
     end
 
-    def self.run_check(entry, capability, claimed:, iterations:, batch_timeout:, only_list:)
+    def self.run_check(entry, capability, claimed:, iterations:, batch_timeout:, only_list:, levels: nil)
       case capability
       when "completion" then check_completion(entry)
       when "temperature" then check_temperature(entry, claimed: claimed)
@@ -245,7 +247,7 @@ module Smoke
       when "images" then check_images(entry)
       when "pdfs" then check_pdfs(entry)
       when "provider_managed_tools" then check_provider_managed_tools(entry, only_list: only_list)
-      when "reasoning_effort" then check_reasoning_effort(entry)
+      when "reasoning_effort" then check_reasoning_effort(entry, levels: levels)
       else
         { status: :fail, detail: "no smoke check implemented for #{capability}" }
       end
@@ -483,9 +485,17 @@ module Smoke
     end
 
     # Every level runs even after one fails, so the detail has a verdict for each level.
-    def self.check_reasoning_effort(entry)
-      levels = Array(entry.capabilities[:reasoning_effort_levels])
-      return { status: :skip, detail: "declares no reasoning effort levels" } if levels.empty?
+    # A requested level the model does not declare is not sent; the check is a SKIP only when
+    # none of the requested levels are declared.
+    def self.check_reasoning_effort(entry, levels: nil)
+      declared = Array(entry.capabilities[:reasoning_effort_levels])
+      return { status: :skip, detail: "declares no reasoning effort levels" } if declared.empty?
+
+      requested = levels.nil? ? nil : Array(levels).map(&:to_sym)
+      levels = requested.nil? ? declared : declared & requested
+      if levels.empty?
+        return { status: :skip, detail: "declares none of the requested levels (#{requested.join(", ")}); declares #{declared.join(", ")}" }
+      end
 
       llm = Raif.llm(entry.key)
       per_level = levels.to_h do |level|

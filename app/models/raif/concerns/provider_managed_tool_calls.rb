@@ -3,6 +3,11 @@
 module Raif::Concerns::ProviderManagedToolCalls
   extend ActiveSupport::Concern
 
+  # Marks a call whose sources are the full result list of that one search, so the
+  # completion-wide citations are not merged into it. Mistral's citations are drawn from
+  # those lists, and merging them would list a page under searches that did not return it.
+  SOURCES_COMPLETE_KEY = "sources_complete"
+
   # Provider-managed tool data is not normalized by the provider SDKs the same
   # way developer-managed tool calls are. This method smooths those differences
   # into one admin-friendly structure for the model completion page.
@@ -15,6 +20,7 @@ module Raif::Concerns::ProviderManagedToolCalls
     tool_calls += inferred_provider_managed_tool_calls if tool_calls.none? { |call| call["tool_name"] == "web_search" }
 
     tool_calls.map do |tool_call|
+      next tool_call.except(SOURCES_COMPLETE_KEY) if tool_call[SOURCES_COMPLETE_KEY]
       next tool_call unless tool_call["tool_name"] == "web_search"
 
       # Search sources can come from explicit provider result blocks
@@ -76,6 +82,10 @@ private
         # OpenAI Responses persists provider-managed calls as top-level typed
         # blocks like `web_search_call`, `code_interpreter`, etc.
         build_provider_managed_tool_call_from_type(block)
+      when "tool.execution"
+        # Mistral's Conversations API records each built-in tool run as a
+        # `tool.execution` entry, with the search results in `info`.
+        build_mistral_tool_execution_call(block)
       else
         # Google has no `type`; its code execution shows up as an untyped
         # `executableCode` part followed by a `codeExecutionResult` part.
@@ -143,6 +153,23 @@ private
     }
   end
 
+  def build_mistral_tool_execution_call(block)
+    tool_name = normalize_provider_managed_tool_name(block["name"])
+    return unless provider_managed_tool_available?(tool_name)
+
+    arguments = Raif::Concerns::Llms::Mistral::ResponseParsing.parse_json_object(block["arguments"].to_s)
+    {
+      "tool_name" => tool_name,
+      "provider_tool_call_id" => block["id"],
+      "status" => "completed",
+      "arguments" => arguments.presence,
+      "sources" => tool_name == "web_search" ? Raif::Concerns::Llms::Mistral::ResponseParsing.search_results(block) : [],
+      "raw_result" => block["info"].presence,
+      "inferred" => false,
+      SOURCES_COMPLETE_KEY => true
+    }
+  end
+
   # OpenAI lists a search's pages in `action.sources` when the request asks for them. An
   # `open_page` or `find` action carries the one page it fetched in `action.url`.
   def open_ai_web_search_sources(block)
@@ -178,7 +205,7 @@ private
 
         {
           "title" => content_block["title"],
-          "url" => normalize_provider_managed_source_url(content_block["url"]),
+          "url" => Raif::Utils::HtmlFragmentProcessor.normalize_source_url(content_block["url"]),
           "page_age" => content_block["page_age"]
         }.compact
       end
@@ -191,7 +218,7 @@ private
 
       {
         "title" => source["title"],
-        "url" => normalize_provider_managed_source_url(source["url"]),
+        "url" => Raif::Utils::HtmlFragmentProcessor.normalize_source_url(source["url"]),
         "page_age" => source["page_age"]
       }.compact.presence
     end.uniq { |source| source["url"].presence || source["title"] }
@@ -212,14 +239,5 @@ private
     return false if tool_name.blank?
 
     available_model_tools_map[tool_name]&.provider_managed?
-  end
-
-  def normalize_provider_managed_source_url(url)
-    return if url.blank?
-
-    url = Raif::Utils::HtmlFragmentProcessor.strip_tracking_parameters(url)
-    return unless url.match?(%r{\Ahttps?://}i)
-
-    url
   end
 end

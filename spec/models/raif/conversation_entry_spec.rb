@@ -692,6 +692,151 @@ RSpec.describe Raif::ConversationEntry, type: :model do
         expect(entry.raif_model_completion).to eq(model_completion)
       end
     end
+
+    context "when the entry no longer validates" do
+      let(:invalid_tool_call) { [{ "name" => "test_model_tool", "arguments" => "garbage" }] }
+
+      def invalidate(entry)
+        entry.update_column(:execution_context, ["not an object"])
+        expect(entry).not_to be_valid
+      end
+
+      it "fails the entry when there is no model response" do
+        invalidate(entry)
+        allow(conversation).to receive(:prompt_model_for_entry_response).and_return(nil)
+
+        entry.process_entry!
+
+        expect(entry.reload.failed_at).to be_present
+      end
+
+      it "fails the entry when tool calls stay invalid after the last retry" do
+        invalidate(entry)
+        allow(Raif.config).to receive(:conversation_entry_max_retries).and_return(0)
+        stub_raif_conversation(conversation) do |_messages, model_completion|
+          model_completion.response_tool_calls = invalid_tool_call
+          ""
+        end
+
+        entry.process_entry!
+
+        expect(entry.reload.failed_at).to be_present
+      end
+
+      it "fails the entry when the retry loop raises" do
+        invalidate(entry)
+        stub_raif_conversation(conversation) do |_messages, model_completion|
+          model_completion.response_tool_calls = invalid_tool_call
+          ""
+        end
+        allow(entry).to receive(:validate_tool_call).and_raise(RuntimeError, "boom")
+
+        entry.process_entry!
+
+        expect(entry.reload.failed_at).to be_present
+      end
+
+      it "fails the entry when saving the response raises" do
+        invalidate(entry)
+        stub_raif_conversation(conversation) { |_messages| "Hello" }
+
+        entry.process_entry!
+
+        expect(entry.reload.failed_at).to be_present
+      end
+
+      it "fails the entry when the finalization hook raises" do
+        stub_raif_conversation(conversation) { |_messages| "Hello" }
+        allow(conversation).to receive(:on_entry_finalized) do |entry:|
+          entry.execution_context = ["not an object"]
+          raise "boom"
+        end
+
+        entry.process_entry!
+
+        expect(entry.reload.failed_at).to be_present
+      end
+    end
+  end
+
+  describe "#fail_without_validation!" do
+    include ActiveSupport::Testing::TimeHelpers
+
+    let(:conversation) { FB.create(:raif_test_conversation, creator: creator) }
+    let(:entry) { FB.create(:raif_conversation_entry, raif_conversation: conversation, creator: creator) }
+
+    it "saves failed_at on an entry that no longer validates" do
+      entry.update_column(:execution_context, ["not an object"])
+
+      expect(entry.fail_without_validation!).to be(true)
+
+      expect(entry.reload.failed_at).to be_present
+    end
+
+    it "writes only failed_at and updated_at on a valid entry with unsaved changes" do
+      entry.update_columns(updated_at: 1.hour.ago)
+      entry.model_response_message = "Unsaved"
+
+      expect(entry.fail_without_validation!).to be(true)
+
+      expect(entry.failed_at_changed?).to be(false)
+      expect(entry.model_response_message).to eq("Unsaved")
+      saved = described_class.find(entry.id)
+      expect(saved.failed_at).to be_present
+      expect(saved.updated_at).to be > 1.minute.ago
+      expect(saved.model_response_message).to be_nil
+    end
+
+    it "keeps the failed_at of an entry that already failed" do
+      failed_at = 1.hour.ago.change(usec: 0)
+      entry.update_columns(failed_at: failed_at)
+
+      expect(entry.fail_without_validation!).to be(false)
+
+      expect(entry.reload.failed_at).to eq(failed_at)
+    end
+
+    it "keeps the failed_at another instance saved after this one was loaded" do
+      first = described_class.find(entry.id)
+      second = described_class.find(entry.id)
+      first.fail_without_validation!
+      saved_failed_at = described_class.where(id: entry.id).pick(:failed_at)
+
+      travel_to(1.minute.from_now) do
+        expect(second.fail_without_validation!).to be(false)
+      end
+
+      expect(described_class.where(id: entry.id).pick(:failed_at)).to eq(saved_failed_at)
+      expect(second.failed_at).to eq(saved_failed_at)
+      expect(second.failed_at_changed?).to be(false)
+    end
+
+    it "reads back a failure saved by another instance with a current read" do
+      stale = described_class.find(entry.id)
+      described_class.find(entry.id).fail_without_validation!
+      allow(Raif::Concerns::ToolBarrier).to receive(:current_rows).and_call_original
+
+      stale.fail_without_validation!
+
+      expect(Raif::Concerns::ToolBarrier).to have_received(:current_rows)
+    end
+
+    it "saves a failed_at that was set only in memory" do
+      entry.failed_at = 1.hour.ago
+
+      expect(entry.fail_without_validation!).to be(true)
+
+      expect(entry.reload.failed_at).to be_within(1.minute).of(Time.current)
+    end
+
+    it "leaves an unsaved entry alone" do
+      unsaved = conversation.entries.build(creator: creator)
+
+      expect(unsaved.fail_without_validation!).to be(false)
+
+      expect(unsaved).to be_new_record
+      expect(unsaved.failed_at).to be_nil
+    end
   end
 
   describe ".backfill_denormalized_completion_fields!" do

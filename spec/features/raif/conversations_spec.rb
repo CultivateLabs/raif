@@ -58,16 +58,14 @@ RSpec.describe "Conversation interface", type: :feature do
 
     perform_enqueued_jobs
 
-    expect(page).to have_content("Certainly! Here’s a one-paragraph poem about forecasting:")
-
-    expect(page).to have_content("In whispers of the wind and charts aligned,")
-    expect(page).to have_content("We seek the secrets time has yet defined,")
-    expect(page).to have_content("A dance of numbers, patterns intertwined,")
-    expect(page).to have_content("Forecasting dreams the future’s frame designed.")
-    expect(page).to have_content("Through clouds of data, past and present cast,")
-    expect(page).to have_content("We glimpse tomorrow’s shadow, bright or vast,")
-    expect(page).to have_content("With hope and caution, visions hold us fast,")
-    expect(page).to have_content("To navigate the moments as they pass.")
+    expect(page).to have_content("Gazing through the mist of dawn’s first light,")
+    expect(page).to have_content("We chart the winds that whisper future’s song,")
+    expect(page).to have_content("In patterns traced where shadows blend with bright,")
+    expect(page).to have_content("A dance of data, subtle and yet strong.")
+    expect(page).to have_content("The clouds may shift, the tides may turn anew,")
+    expect(page).to have_content("Yet with each glimpse, our visions weave and thread,")
+    expect(page).to have_content("A tapestry of chances, bold and true,")
+    expect(page).to have_content("Forecasting paths where dreams and facts are wed.")
 
     conversation = Raif::Conversation.last
     expect(conversation.entries.count).to eq(1)
@@ -76,8 +74,8 @@ RSpec.describe "Conversation interface", type: :feature do
     user = Raif::TestUser.last
 
     expect(entry.user_message).to eq("Can you please write me a 1 paragraph poem about forecasting?")
-    expect(entry.model_response_message).to eq("Certainly! Here’s a one-paragraph poem about forecasting:\n\nIn whispers of the wind and charts aligned,  \nWe seek the secrets time has yet defined,  \nA dance of numbers, patterns intertwined,  \nForecasting dreams the future’s frame designed.  \nThrough clouds of data, past and present cast,  \nWe glimpse tomorrow’s shadow, bright or vast,  \nWith hope and caution, visions hold us fast,  \nTo navigate the moments as they pass.") # rubocop:disable Layout/LineLength
-    expect(entry.raw_response).to eq("Certainly! Here’s a one-paragraph poem about forecasting:\n\nIn whispers of the wind and charts aligned,  \nWe seek the secrets time has yet defined,  \nA dance of numbers, patterns intertwined,  \nForecasting dreams the future’s frame designed.  \nThrough clouds of data, past and present cast,  \nWe glimpse tomorrow’s shadow, bright or vast,  \nWith hope and caution, visions hold us fast,  \nTo navigate the moments as they pass.") # rubocop:disable Layout/LineLength
+    expect(entry.model_response_message).to eq("Gazing through the mist of dawn’s first light,  \nWe chart the winds that whisper future’s song,  \nIn patterns traced where shadows blend with bright,  \nA dance of data, subtle and yet strong.  \nThe clouds may shift, the tides may turn anew,  \nYet with each glimpse, our visions weave and thread,  \nA tapestry of chances, bold and true,  \nForecasting paths where dreams and facts are wed.") # rubocop:disable Layout/LineLength
+    expect(entry.raw_response).to eq("Gazing through the mist of dawn’s first light,  \nWe chart the winds that whisper future’s song,  \nIn patterns traced where shadows blend with bright,  \nA dance of data, subtle and yet strong.  \nThe clouds may shift, the tides may turn anew,  \nYet with each glimpse, our visions weave and thread,  \nA tapestry of chances, bold and true,  \nForecasting paths where dreams and facts are wed.") # rubocop:disable Layout/LineLength
     expect(entry).to be_completed
     expect(entry.creator).to eq(user)
     expect(entry.raif_user_tool_invocation).to be_nil
@@ -87,7 +85,7 @@ RSpec.describe "Conversation interface", type: :feature do
     mc = entry.raif_model_completion
     expect(mc.model_api_name).to eq("gpt-4.1-mini")
     expect(mc.llm_model_key).to eq("open_ai_responses_gpt_4_1_mini")
-    expect(mc.parsed_response).to eq("Certainly! Here’s a one-paragraph poem about forecasting:\n\nIn whispers of the wind and charts aligned,  \nWe seek the secrets time has yet defined,  \nA dance of numbers, patterns intertwined,  \nForecasting dreams the future’s frame designed.  \nThrough clouds of data, past and present cast,  \nWe glimpse tomorrow’s shadow, bright or vast,  \nWith hope and caution, visions hold us fast,  \nTo navigate the moments as they pass.") # rubocop:disable Layout/LineLength
+    expect(mc.parsed_response).to eq("Gazing through the mist of dawn’s first light,  \nWe chart the winds that whisper future’s song,  \nIn patterns traced where shadows blend with bright,  \nA dance of data, subtle and yet strong.  \nThe clouds may shift, the tides may turn anew,  \nYet with each glimpse, our visions weave and thread,  \nA tapestry of chances, bold and true,  \nForecasting paths where dreams and facts are wed.") # rubocop:disable Layout/LineLength
     expect(mc.stream_response?).to eq(true)
   end
 
@@ -113,43 +111,40 @@ RSpec.describe "Conversation interface", type: :feature do
     entry = conversation.entries.last
 
     song = <<~SONG
-      Title: "Sunshine in the Rain"
       Verse 1:
-      Woke up this morning, sky was grey,
-      But I felt a tune that chased away,
-      All the clouds that hung so low,
-      Like a secret only I could know.
+      Woke up this morning, with the sunshine in my eyes,
+      Thought about the laughter, and all those sweet goodbyes,
+      London streets are calling, hear the melody so clear,
+      Wake me to the magic, of the moments we hold dear.
       Chorus:
-      Sunshine in the rain, dancing in my mind,
-      Every little moment, love’s the tie that binds,
-      Hand in hand we’ll find, through the storm and pain,
-      There’s a light that shines, sunshine in the rain.
+      Oh, come along and sing with me,
+      Underneath the apple tree,
+      Love is all we need to be,
+      In this song, oh can't you see?
       Verse 2:
-      Whispered words in melodies,
-      Floating on a gentle breeze,
-      Time stands still and hearts align,
-      In this song, you're forever mine.
+      Strawberry fields and penny lanes, they dance inside my mind,
+      Yesterday’s a memory, tomorrow’s just a find,
+      Hold my hand and let’s go flying, over worlds we’ve never known,
+      Every heart a beat in time, together we’ve grown.
       Chorus:
-      Sunshine in the rain, dancing in my mind,
-      Every little moment, love’s the tie that binds,
-      Hand in hand we’ll find, through the storm and pain,
-      There’s a light that shines, sunshine in the rain.
+      Oh, come along and sing with me,
+      Underneath the apple tree,
+      Love is all we need to be,
+      In this song, oh can't you see?
       Bridge:
-      Oh, the world keeps turning, seasons come and go,
-      But in your eyes, I see a glow,
-      That keeps me warm, through cold and grey,
-      Our song will never fade away.
-      Chorus:
-      Sunshine in the rain, dancing in my mind,
-      Every little moment, love’s the tie that binds,
-      Hand in hand we’ll find, through the storm and pain,
-      There’s a light that shines, sunshine in the rain.
+      Twist and shout, the night is young,
+      In harmony our lives are sung,
+      Hey Jude, let it be,
+      Magic moments, you and me.
+      Outro:
+      So let the music play on, through the highs and lows,
+      With love and peace, we’ll find the way wherever the wind blows.
     SONG
 
     expect(page).to have_content(song)
 
     expect(entry.user_message).to eq("Can you please write me a song in the style of the Beatles?")
-    expect(entry.model_response_message).to eq("<p><strong>Title: \"Sunshine in the Rain\"</strong></p><p><em>Verse 1:</em></p><p>Woke up this morning, sky was grey,</p><p>But I felt a tune that chased away,</p><p>All the clouds that hung so low,</p><p>Like a secret only I could know.</p><p><em>Chorus:</em></p><p>Sunshine in the rain, dancing in my mind,</p><p>Every little moment, love’s the tie that binds,</p><p>Hand in hand we’ll find, through the storm and pain,</p><p>There’s a light that shines, sunshine in the rain.</p><p><em>Verse 2:</em></p><p>Whispered words in melodies,</p><p>Floating on a gentle breeze,</p><p>Time stands still and hearts align,</p><p>In this song, you're forever mine.</p><p><em>Chorus:</em></p><p>Sunshine in the rain, dancing in my mind,</p><p>Every little moment, love’s the tie that binds,</p><p>Hand in hand we’ll find, through the storm and pain,</p><p>There’s a light that shines, sunshine in the rain.</p><p><em>Bridge:</em></p><p>Oh, the world keeps turning, seasons come and go,</p><p>But in your eyes, I see a glow,</p><p>That keeps me warm, through cold and grey,</p><p>Our song will never fade away.</p><p><em>Chorus:</em></p><p>Sunshine in the rain, dancing in my mind,</p><p>Every little moment, love’s the tie that binds,</p><p>Hand in hand we’ll find, through the storm and pain,</p><p>There’s a light that shines, sunshine in the rain.</p>") # rubocop:disable Layout/LineLength
+    expect(entry.model_response_message).to eq("<p><strong>Verse 1:</strong></p><p>Woke up this morning, with the sunshine in my eyes,</p><p>Thought about the laughter, and all those sweet goodbyes,</p><p>London streets are calling, hear the melody so clear,</p><p>Wake me to the magic, of the moments we hold dear.</p><p><strong>Chorus:</strong></p><p>Oh, come along and sing with me,</p><p>Underneath the apple tree,</p><p>Love is all we need to be,</p><p>In this song, oh can't you see?</p><p><strong>Verse 2:</strong></p><p>Strawberry fields and penny lanes, they dance inside my mind,</p><p>Yesterday’s a memory, tomorrow’s just a find,</p><p>Hold my hand and let’s go flying, over worlds we’ve never known,</p><p>Every heart a beat in time, together we’ve grown.</p><p><strong>Chorus:</strong></p><p>Oh, come along and sing with me,</p><p>Underneath the apple tree,</p><p>Love is all we need to be,</p><p>In this song, oh can't you see?</p><p><strong>Bridge:</strong></p><p>Twist and shout, the night is young,</p><p>In harmony our lives are sung,</p><p>Hey Jude, let it be,</p><p>Magic moments, you and me.</p><p><strong>Outro:</strong></p><p>So let the music play on, through the highs and lows,</p><p>With love and peace, we’ll find the way wherever the wind blows.</p>") # rubocop:disable Layout/LineLength
   end
 
   it "displays conversations index" do

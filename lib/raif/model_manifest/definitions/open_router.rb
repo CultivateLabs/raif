@@ -39,14 +39,7 @@ provider :open_router do |p|
     display_name: "Gemini 4 Carbon (via OpenRouter)",
     max_completion_tokens: 65_536,
     non_streaming_max_completion_tokens: 32_768,
-    pricing: {
-      cache_read_per_million: 0.1,
-      input_per_million: 2.0,
-      output_per_million: 10.0,
-      note: "Mirrors Google's introductory rate through 2026-11-30; followed_by is Google's standard rate from 2026-12-01",
-      valid_until: Date.new(2026, 11, 30),
-      followed_by: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 }
-    },
+    pricing: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 },
     capabilities: {
       temperature: false,
       structured_outputs: true,
@@ -88,13 +81,12 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       added_on: Date.new(2026, 10, 14),
       deprecated_on: Date.new(2026, 12, 1),
       retirement_date: Date.new(2026, 12, 15),
       replacement_key: :open_router_gemini_4_carbon,
-      migration_note: "Google routes gemini-4-argon to gemini-4-carbon from 2026-12-15. OpenRouter listed no " \
-        "expiration for google/gemini-4-argon on 2026-12-02; Raif removes this key after 2026-12-15."
+      migration_note: "Retired on 2026-12-15, when Google began to route gemini-4-argon requests to gemini-4-carbon."
     }
   )
 
@@ -124,6 +116,54 @@ provider :open_router do |p|
     lifecycle: {
       status: :active,
       added_on: Date.new(2026, 9, 14)
+    }
+  )
+
+  p.model(
+    key: :open_router_claude_5_6_opus,
+    api_name: "anthropic/claude-opus-5.6",
+    display_name: "Anthropic Claude 5.6 Opus (via OpenRouter)",
+    max_completion_tokens: 128_000,
+    pricing: { cache_read_per_million: 0.2, input_per_million: 4.0, output_per_million: 20.0 },
+    capabilities: {
+      temperature: false,
+      structured_outputs: true,
+      native_tool_use: true,
+      forced_tool_choice: false,
+      required_tool_choice: false,
+      streaming: true,
+      batch_inference: false,
+      images: true,
+      pdfs: true,
+      provider_managed_tools: []
+    },
+    lifecycle: {
+      status: :active,
+      added_on: Date.new(2026, 12, 21)
+    }
+  )
+
+  p.model(
+    key: :open_router_claude_5_6_sonnet,
+    api_name: "anthropic/claude-sonnet-5.6",
+    display_name: "Anthropic Claude 5.6 Sonnet (via OpenRouter)",
+    max_completion_tokens: 128_000,
+    pricing: { cache_read_per_million: 0.1, input_per_million: 2.0, output_per_million: 10.0 },
+    capabilities: {
+      temperature: false,
+      structured_outputs: true,
+      native_tool_use: true,
+      forced_tool_choice: false,
+      required_tool_choice: false,
+      streaming: true,
+      batch_inference: false,
+      images: true,
+      pdfs: true,
+      provider_managed_tools: []
+    },
+    lifecycle: {
+      status: :active,
+      added_on: Date.new(2026, 12, 21)
     }
   )
 
@@ -399,14 +439,13 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       added_on: Date.new(2026, 8, 26),
       deprecated_on: Date.new(2026, 11, 10),
       retirement_date: Date.new(2026, 12, 1),
       replacement_key: :open_router_gemini_3_8_flash,
-      migration_note: "OpenRouter serves this model through Google. As of 2026-11-10, Google's deprecations page says requests to " \
-        "gemini-3.7-flash are routed to gemini-3.8-flash, and its pricing page no longer lists gemini-3.7-flash. " \
-        "Google gives no shutdown date; Raif removes this key after 2026-12-01."
+      migration_note: "Retired on 2026-12-01. OpenRouter serves this model through Google, which routes gemini-3.7-flash " \
+        "requests to gemini-3.8-flash and gives no shutdown date."
     }
   )
 
@@ -454,13 +493,12 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 11, 10),
       retirement_date: Date.new(2026, 12, 1),
       replacement_key: :open_router_gemini_3_6_flash,
-      migration_note: "OpenRouter serves this model through Google. As of 2026-11-10, Google's deprecations page says requests to " \
-        "gemini-3.5-flash are routed to gemini-3.6-flash, and its pricing page no longer lists gemini-3.5-flash. " \
-        "Google gives no shutdown date; Raif removes this key after 2026-12-01."
+      migration_note: "Retired on 2026-12-01. OpenRouter serves this model through Google, which routes gemini-3.5-flash " \
+        "requests to gemini-3.6-flash and gives no shutdown date."
     }
   )
 
@@ -558,10 +596,12 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 9, 28),
       retirement_date: Date.new(2026, 10, 28),
-      replacement_key: :open_router_gemini_3_5_flash_lite
+      replacement_key: :open_router_gemini_3_5_flash_lite,
+      migration_note: "Google shut down gemini-3.1-flash-lite-preview on 2026-05-25. OpenRouter still listed it on 2026-12-18, " \
+        "with an expiration date of 2026-12-28."
     }
   )
 
@@ -891,7 +931,12 @@ provider :open_router do |p|
       provider_managed_tools: []
     },
     lifecycle: {
-      status: :active
+      status: :deprecated,
+      deprecated_on: Date.new(2026, 10, 31),
+      retirement_date: Date.new(2027, 4, 30),
+      migration_note: "Mistral deprecated mistral-large-2512 on 2026-10-31 and retires it on 2027-04-30, naming " \
+        "Mistral Large 4 as the replacement. Raif has Mistral Large 4 on the Mistral API as mistral_large_4 and " \
+        "has no OpenRouter key for it."
     }
   )
 
@@ -913,10 +958,11 @@ provider :open_router do |p|
     lifecycle: {
       status: :deprecated,
       added_on: Date.new(2026, 9, 1),
-      deprecated_on: Date.new(2026, 11, 23),
-      retirement_date: Date.new(2027, 1, 31),
-      migration_note: "OpenRouter lists an expiration date of 2027-01-31 for mistralai/mistral-medium-3-5 and names no " \
-        "direct successor."
+      deprecated_on: Date.new(2026, 10, 31),
+      retirement_date: Date.new(2027, 4, 30),
+      migration_note: "Mistral deprecated mistral-medium-3-5 on 2026-10-31 and retires it on 2027-04-30, naming " \
+        "Mistral Large 4 as the replacement. Raif has Mistral Large 4 on the Mistral API as mistral_large_4 and " \
+        "has no OpenRouter key for it. OpenRouter listed no expiration date for mistralai/mistral-medium-3-5 on 2026-12-21."
     }
   )
 

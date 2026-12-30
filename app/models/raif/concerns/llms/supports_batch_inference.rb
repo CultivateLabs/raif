@@ -52,6 +52,12 @@ module Raif::Concerns::Llms::SupportsBatchInference
     )
   end
 
+  # Whether this adapter can submit and collect the given batch.
+  # @param batch [Raif::ModelCompletionBatch]
+  def batch_compatible?(batch)
+    batch.is_a?(batch_class)
+  end
+
   # Submits a Raif::ModelCompletionBatch (with its child Raif::ModelCompletion records already
   # built and persisted) to the provider's Batch API. Should populate provider_batch_id,
   # provider_response, status, and submitted_at on the batch.
@@ -112,6 +118,51 @@ module Raif::Concerns::Llms::SupportsBatchInference
 
 protected
 
+  # Errors that mean a batch entry's response is not a usable answer. They are the
+  # synchronous path's checks; a batch entry cannot be retried, so each one fails the
+  # entry rather than raising.
+  BATCH_ENTRY_FAILURES = [
+    Raif::Errors::BlankResponseError,
+    Raif::Errors::RefusalError,
+    Raif::Errors::AbortedResponseError,
+    Raif::Errors::TruncatedResponseError,
+    Raif::Errors::InvalidJsonResponseError,
+    Raif::Errors::SchemaEnforcementError
+  ].freeze
+
+  # Every adapter's #apply_batch_result calls this for an entry the provider reports as successful.
+  def complete_batch_entry!(model_completion, response_body)
+    update_model_completion(model_completion, response_body)
+    ensure_model_completion_present!(model_completion)
+    model_completion.completed!
+  rescue *BATCH_ENTRY_FAILURES => e
+    model_completion.record_failure!(e)
+  end
+
+  # For an entry the provider rejected or could not run. `code` is the provider's
+  # status, error code or result type, where it gives one.
+  def fail_batch_entry!(model_completion, message, code: nil)
+    reason = message.presence || "unknown failure"
+    reason = "#{reason} (code: #{code})" if code.present?
+    model_completion.record_failure!(Raif::Errors::BatchEntryRejectedError.new(reason))
+  end
+
+  # Fails every completion the results never mentioned (possible when a batch expired
+  # or was canceled mid-flight), so the workflow can advance, then totals the batch's costs.
+  def finish_batch_results!(batch, completions)
+    completions.each do |mc|
+      mc.reload
+      next if mc.completed? || mc.failed?
+
+      mc.started_at ||= batch.started_at
+      mc.record_failure!(Raif::Errors::BatchEntryMissingError.new("Result not present in the batch results (batch ##{batch.id})"))
+    end
+
+    preload_inference_cost_events(completions)
+    batch.recalculate_costs!
+    batch
+  end
+
   # Wraps a single batch-API HTTP call in Raif's standard transient-error
   # retry (Raif.config.llm_request_max_retries on
   # Raif.config.llm_request_retriable_exceptions). Adapters call this around
@@ -129,7 +180,7 @@ protected
   end
 
   # Loads each completion's cost event in one query, for the cost event sync
-  # that runs when each completion's save commits. Adapters call this after the
+  # that runs when each completion's save commits. It runs after the
   # missing-entry sweep: the sweep's reload clears association caches, and under
   # Raif::ModelCompletionBatch#finalize!'s lock the syncs run only after it.
   def preload_inference_cost_events(completions)
@@ -146,14 +197,28 @@ protected
   # here. A completion with no limit at all gets the cap too, since the provider
   # default can exceed it. The temperature is also matched to the model's
   # current setting, which can change between build and submission: cleared if
-  # the model does not accept one, else defaulted if missing.
+  # the model does not accept one, else given the fallback if missing. A saved
+  # reasoning effort the model no longer declares raises instead, since there is
+  # no level to substitute and the provider would reject that entry.
   # Both changes are made in memory only; the adapter saves them with
   # #persist_batch_completion_settings! once the provider accepts the batch.
   def submittable_batch_completions(batch)
+    batch.assert_model_not_retired!
     batch.assert_submittable!
 
     completions = batch.raif_model_completions.to_a
     raise Raif::Errors::InvalidBatchError, "Batch ##{batch.id} has no child completions" if completions.empty?
+
+    # A completion attached through build_pending_model_completion can name its own key.
+    completions.map(&:llm_model_key).uniq.each { |key| Raif.ensure_llm_key_not_retired!(key) }
+
+    unaccepted = completions.select { |mc| mc.reasoning_effort.present? && !accepts_reasoning_effort?(mc.reasoning_effort) }
+    if unaccepted.any?
+      ids = unaccepted.map { |mc| "##{mc.id} (#{mc.reasoning_effort.inspect})" }.join(", ")
+      accepted = Raif::ReasoningEffort.describe_levels(reasoning_effort_levels)
+      raise Raif::Errors::InvalidBatchError,
+        "Batch ##{batch.id}: #{key} does not accept the reasoning effort saved on completion #{ids}; it accepts: #{accepted}"
+    end
 
     if batch_max_completion_tokens
       completions.each do |mc|
@@ -162,7 +227,7 @@ protected
       end
     end
 
-    completions.each { |mc| mc.temperature = supports_temperature? ? (mc.temperature || default_temperature) : nil }
+    completions.each { |mc| mc.temperature = supports_temperature? ? (mc.temperature || fallback_temperature) : nil }
 
     completions
   end

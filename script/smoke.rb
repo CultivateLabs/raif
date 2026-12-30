@@ -70,7 +70,8 @@ def run_entry(entry, options, explicit_keys, missing_credentials:)
   end
 
   capabilities = Smoke::Checks.run_for(
-    entry, only: options[:only], skip: options[:skip], iterations: options[:iterations], batch_timeout: options[:batch_timeout]
+    entry, only: options[:only], skip: options[:skip], iterations: options[:iterations], batch_timeout: options[:batch_timeout],
+    levels: options[:levels]
   )
 
   { key: key, explicit: explicit, capabilities: capabilities }
@@ -152,6 +153,7 @@ end
 options = {
   only: nil,
   skip: [],
+  levels: nil,
   stale_days: nil,
   record: false,
   strict: false,
@@ -171,6 +173,18 @@ parser = OptionParser.new do |opts|
 
   opts.on("--skip CAP[,CAP]", "Skip these capabilities") do |value|
     options[:skip] = value.split(",").map(&:strip)
+  end
+
+  opts.on(
+    "--levels LEVEL[,LEVEL]",
+    "Run the reasoning_effort check at only these levels (default: every declared level); requires " \
+    "--only reasoning_effort. A named model that declares none of these levels is a SKIP, which fails the run"
+  ) do |value|
+    options[:levels] = value.split(",").map(&:strip).reject(&:empty?).map do |level|
+      Raif::ReasoningEffort.normalize(level)
+    rescue ArgumentError => e
+      opts.abort("--levels: #{e.message}")
+    end
   end
 
   opts.on("--stale DAYS", Integer, "Also include models with unverified or stale capabilities") do |value|
@@ -251,6 +265,7 @@ if selectors.empty? && options[:stale_days].nil?
   puts "  bin/smoke x_ai --only batch_inference"
   puts "  bin/smoke mistral --only reasoning_effort"
   puts "  bin/smoke google --only reasoning_effort   # opt-in: one request per declared level, never recorded"
+  puts "  bin/smoke open_ai_responses_gpt_5_5_pro --only reasoning_effort --levels medium"
   puts "  bin/smoke anthropic_claude_5_sonnet --record"
   exit 1
 end

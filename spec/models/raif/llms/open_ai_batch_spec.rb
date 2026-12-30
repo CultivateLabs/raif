@@ -127,6 +127,32 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
       expect(batch.endpoint).to eq("/v1/responses")
     end
 
+    it "leaves the temperature out for a completion that has none, and sends an explicit 0.0" do
+      task1.raif_model_completion.update_column(:temperature, nil)
+      task2.raif_model_completion.update_column(:temperature, 0.0)
+
+      stub_request(:post, "#{base_url}/files").to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { id: "file-input-temp", object: "file", purpose: "batch" }.to_json
+      )
+      stub_request(:post, "#{base_url}/batches").to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { id: "batch_temp", status: "validating", request_counts: {} }.to_json
+      )
+
+      llm.submit_batch!(batch)
+
+      upload_signature = WebMock::RequestRegistry.instance.requested_signatures.hash.keys.find do |sig|
+        sig.uri.to_s.end_with?("/files") && sig.method == :post
+      end
+      jsonl = upload_signature.body[/Content-Disposition: form-data; name="file".*?\r\n\r\n(.+?)\r\n--/m, 1].to_s.strip
+      temperatures = jsonl.lines.to_h { |line| JSON.parse(line).then { |entry| [entry["custom_id"], entry["body"].fetch("temperature", :omitted)] } }
+      expect(temperatures).to eq("task_a" => :omitted, "task_b" => 0.0)
+      expect(task1.raif_model_completion.reload.temperature).to be_nil
+    end
+
     context "when the model does not accept a temperature" do
       let(:llm) { Raif.llm(:open_ai_responses_gpt_6_1_terra) }
       let(:batch) do
@@ -206,6 +232,31 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
       expect(batch.input_file_id).to eq("file-input-abc")
     end
   end
+
+  describe "#submit_batch! with a saved reasoning effort the model does not accept" do
+    let(:llm) { Raif.llm(:open_ai_gpt_6_sol) }
+    let(:batch) do
+      FB.create(:raif_model_completion_batch_open_ai_completions, llm_model_key: "open_ai_gpt_6_sol", model_api_name: llm.api_name)
+    end
+    let!(:task) do
+      Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "task_a", creator: creator, llm_model_key: "open_ai_gpt_6_sol")
+    end
+
+    it "raises before uploading, naming the completion, its level and the accepted levels" do
+      completion = task.raif_model_completion
+      completion.update_column(:request_settings, completion.request_settings.merge("reasoning_effort" => "max"))
+      file_stub = stub_request(:post, "#{base_url}/files")
+      batch_stub = stub_request(:post, "#{base_url}/batches")
+
+      expect { llm.submit_batch!(batch) }.to raise_error(Raif::Errors::InvalidBatchError) { |error|
+        expect(error.message).to include("open_ai_gpt_6_sol does not accept the reasoning effort saved on completion ##{completion.id} (:max)")
+        expect(error.message).to include("it accepts: :none, :low, :medium, :high, :xhigh")
+      }
+      expect(file_stub).not_to have_been_requested
+      expect(batch_stub).not_to have_been_requested
+    end
+  end
+
 
   describe "#fetch_batch_status!" do
     let(:llm) { Raif.llm(:open_ai_responses_gpt_4o) }
@@ -408,6 +459,7 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
 
       bad = task_failure.raif_model_completion.reload
       expect(bad.failed?).to be(true)
+      expect(bad.failure_error).to eq("Raif::Errors::BatchEntryRejectedError")
       expect(bad.failure_reason).to include("Sample 400")
     end
 
@@ -421,7 +473,7 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
 
       missing = task_failure.raif_model_completion.reload
       expect(missing.failed?).to be(true)
-      expect(missing.failure_error).to include("missing")
+      expect(missing.failure_error).to eq("Raif::Errors::BatchEntryMissingError")
     end
 
     it "logs and skips an unknown custom_id without raising" do
@@ -492,6 +544,29 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
           stub_request(:get, "#{base_url}/files/file-out/content").to_return(status: 200, body: body)
         end
       end
+    end
+  end
+
+  describe "reasoning effort in the JSONL body" do
+    def jsonl_body(llm_key, api_name, factory)
+      llm = Raif.llm(llm_key)
+      batch = FB.create(factory, llm_model_key: llm_key.to_s, model_api_name: api_name)
+      task = Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "effort_a", creator: creator, llm_model_key: llm_key.to_s)
+      completion = task.raif_model_completion
+      completion.reasoning_effort = "high"
+      JSON.parse(llm.send(:build_batch_jsonl, [completion]).lines.first)["body"]
+    end
+
+    it "sends reasoning_effort for a Chat Completions LLM" do
+      body = jsonl_body(:open_ai_gpt_4o, "gpt-4o", :raif_model_completion_batch_open_ai_completions)
+
+      expect(body["reasoning_effort"]).to eq("high")
+    end
+
+    it "sends reasoning.effort for a Responses LLM" do
+      body = jsonl_body(:open_ai_responses_gpt_4o, "gpt-4o", :raif_model_completion_batch_open_ai_responses)
+
+      expect(body["reasoning"]).to eq({ "effort" => "high" })
     end
   end
 
