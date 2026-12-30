@@ -14,6 +14,13 @@ RSpec.describe Raif::EmbeddingModel, type: :model do
     expect(Raif.default_embedding_model_key).to eq(:raif_test_embedding_model)
   end
 
+  it "defaults to the configured embedding model when evals run in the test environment" do
+    allow(Raif).to receive(:running_evals?).and_return(true)
+
+    expect(Raif.default_embedding_model_key).to eq(Raif.config.default_embedding_model_key)
+    expect(Raif.embedding_model(Raif.default_embedding_model_key)).not_to be_a(Raif::EmbeddingModels::Test)
+  end
+
   it "names every built in embedding model from its manifest display_name" do
     Raif.default_embedding_models.values.flatten.each do |embedding_model_config|
       embedding_model = Raif.embedding_model(embedding_model_config[:key])
