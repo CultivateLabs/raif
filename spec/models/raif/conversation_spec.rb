@@ -262,7 +262,7 @@ RSpec.describe Raif::Conversation, type: :model do
 
         expect(conversation.llm_messages.drop(3)).to eq([
           { "role" => "assistant", "content" => entry.model_response_message },
-          { "role" => "assistant", "content" => "Tool exchange withheld." },
+          { "role" => "user", "content" => "Tool exchange withheld." },
           second.as_tool_call_message,
           second.as_tool_call_result_message(result: second.format_result_for_llm)
         ])
@@ -272,8 +272,15 @@ RSpec.describe Raif::Conversation, type: :model do
         conversation.define_singleton_method(:llm_assistant_message_content) { |_entry| nil }
         conversation.define_singleton_method(:llm_tool_call_arguments) { |_invocation| nil }
 
-        withheld = { "role" => "assistant", "content" => "Tool exchange withheld." }
+        withheld = { "role" => "user", "content" => "Tool exchange withheld." }
         expect(conversation.llm_messages.drop(2)).to eq([withheld, withheld])
+      end
+
+      it "ends on a user message when a follow-up entry comes after a withheld call" do
+        FB.create(:raif_conversation_entry, raif_conversation: conversation, creator: creator, user_message: nil)
+        conversation.define_singleton_method(:llm_tool_call_arguments) { |_invocation| nil }
+
+        expect(conversation.reload.llm_messages.last).to eq({ "role" => "user", "content" => "Tool exchange withheld." })
       end
 
       it "also withholds an unsafe later call and its result" do
@@ -284,7 +291,7 @@ RSpec.describe Raif::Conversation, type: :model do
         expect(conversation.llm_messages.drop(3)).to eq([
           first.as_tool_call_message(assistant_message: entry.model_response_message),
           first.as_tool_call_result_message(result: first.format_result_for_llm),
-          { "role" => "assistant", "content" => "Tool exchange withheld." }
+          { "role" => "user", "content" => "Tool exchange withheld." }
         ])
       end
     end

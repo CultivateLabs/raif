@@ -229,7 +229,8 @@ class Raif::Conversation < Raif::ApplicationRecord
         arguments = llm_tool_call_arguments(invocation)
         unless arguments.is_a?(Hash)
           messages << Raif::Messages::AssistantMessage.new(content: assistant_message).to_h if index.zero? && assistant_message
-          messages << Raif::Messages::AssistantMessage.new(content: "Tool exchange withheld.").to_h
+          # A user message, like the tool result it replaces: some providers reject a request that ends with an assistant message.
+          messages << Raif::Messages::UserMessage.new(content: "Tool exchange withheld.").to_h
           next
         end
 
