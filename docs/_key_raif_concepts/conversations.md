@@ -256,6 +256,15 @@ Raif calls this method for every entry it replays, including older entries whose
 
 Every later prompt replays earlier messages through this method, so return the same text for an entry each time. Build the text from what the entry stored, not from records that can change afterwards: a provider's prompt cache only reuses a history whose earlier messages are unchanged.
 
+# Filtering Replies and Tool Calls on Replay {#filtering-replies-and-tool-calls}
+
+Override these methods on your conversation subclass to control what a later prompt includes. Both return the stored values by default. The saved conversation and the messages shown in chat stay unchanged.
+
+- `llm_assistant_message_content(entry)` returns the assistant's reply or the text before its first tool call. Return a replacement string, or return `nil` or a blank string to omit the text.
+- `llm_tool_call_arguments(invocation)` returns a hash for each tool call, including calls after the first. An empty hash sends an empty argument object. Return `nil` to replace that call and its result with the user message "Tool exchange withheld." Other calls keep their order and their paired results. The text before the first call is still sent, so if it could reveal a withheld call, omit it with `llm_assistant_message_content` too.
+
+Changing arguments leaves tool results alone. A tool's `format_result_for_llm` still receives the original invocation and may repeat its arguments. Return a nonblank replacement from that formatter to hide a result. A blank return or a formatter error falls back to the stored result. Withhold the whole exchange if you cannot safely replay the result.
+
 # Pre-processing Conversation Entry Responses
 
 You may want to manipulate the LLM's response before it's displayed to the user. For example, say your system prompt instructs the LLM to include citations in its response, formatted like `[DocumentID 123]`. You then want to replace those citations with links to the relevant documents.

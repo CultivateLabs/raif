@@ -218,25 +218,24 @@ class Raif::Conversation < Raif::ApplicationRecord
 
       next unless entry.completed?
 
+      assistant_message = llm_assistant_message_content(entry).presence
       tool_invocations = entry.tool_invocations_in_call_order
+      if tool_invocations.empty?
+        messages << Raif::Messages::AssistantMessage.new(content: assistant_message).to_h if assistant_message
+        next
+      end
 
-      if tool_invocations.any?
-        # First tool call includes the assistant's message (if any).
-        # For the result payload we send the model-facing observation when the tool
-        # opts into observations, while keeping the raw invocation.result persisted
-        # for admin/UI rendering.
-        first_invocation = tool_invocations.shift
-        messages << first_invocation.as_tool_call_message(assistant_message: entry.model_response_message.presence)
-        messages << first_invocation.as_tool_call_result_message(result: tool_result_for_llm(first_invocation))
-
-        # Remaining tool calls (if multiple)
-        tool_invocations.each do |tool_invocation|
-          messages << tool_invocation.as_tool_call_message
-          messages << tool_invocation.as_tool_call_result_message(result: tool_result_for_llm(tool_invocation))
+      tool_invocations.each_with_index do |invocation, index|
+        arguments = llm_tool_call_arguments(invocation)
+        unless arguments.is_a?(Hash)
+          messages << Raif::Messages::AssistantMessage.new(content: assistant_message).to_h if index.zero? && assistant_message
+          # A user message, like the tool result it replaces: some providers reject a request that ends with an assistant message.
+          messages << Raif::Messages::UserMessage.new(content: "Tool exchange withheld.").to_h
+          next
         end
-      elsif entry.model_response_message.present?
-        # No tool calls, just a regular assistant response
-        messages << Raif::Messages::AssistantMessage.new(content: entry.model_response_message).to_h
+
+        messages << invocation.as_tool_call_message(arguments: arguments, assistant_message: index.zero? ? assistant_message : nil)
+        messages << invocation.as_tool_call_result_message(result: tool_result_for_llm(invocation))
       end
     end
 
@@ -253,6 +252,18 @@ class Raif::Conversation < Raif::ApplicationRecord
   # including older entries whose execution_context is nil.
   def llm_user_message_content(entry)
     entry.user_message
+  end
+
+  # Return blank to omit the reply or the preface to the first tool call.
+  def llm_assistant_message_content(entry)
+    entry.model_response_message
+  end
+
+  # Return nil to withhold the call and its paired result. The text before the
+  # first call is still sent; #llm_assistant_message_content controls it. An
+  # empty hash is a valid set of arguments for a tool with no parameters.
+  def llm_tool_call_arguments(invocation)
+    invocation.tool_arguments
   end
 
   def available_user_tool_classes
