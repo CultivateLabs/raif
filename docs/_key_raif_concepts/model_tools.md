@@ -216,6 +216,7 @@ Current provider-managed tool support:
 | AWS Bedrock (Claude)   | ❌        | ❌            | ❌               |
 | OpenRouter             | ❌        | ❌            | ❌               |
 | Google AI              | ✅        | ✅            | ❌               |
+| Mistral                | ✅ (Large 4, Small 4) | ❌ | ❌               |
 
 To use provider-managed tools, include them in the `available_model_tools` array, just like any other model tool:
 
@@ -263,6 +264,7 @@ The URLs have no tracking parameters, and URLs that are not http or https are om
 | OpenAI Responses API | The cited pages, every page a search returned, and every page the model opened. Raif sends `include: ["web_search_call.action.sources"]` to get them. |
 | Anthropic Claude     | The cited pages and every page in the `web_search_tool_result` blocks. |
 | Google AI            | The cited pages only. Gemini's stored response lists no uncited pages. |
+| Mistral              | Every page in the `tool.execution` entries' search results. `citations` holds the ones the answer links to. |
 
 Note for Google AI: Gemini's provider-side `"require any tool"` enforcement only applies to declared function tools. If you use `tool_choice: :required` with Google provider-managed tools, or mix provider-managed and developer-managed tools, Raif logs a warning and falls back to runtime validation instead of provider-enforced required-tool selection.
 

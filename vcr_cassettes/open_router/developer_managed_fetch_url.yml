@@ -6,14 +6,14 @@ http_interactions:
     body:
       encoding: UTF-8
       string: '{"model":"meta-llama/llama-3.1-8b-instruct","messages":[{"role":"user","content":[{"type":"text","text":"What''s
-        on the homepage of https://www.wsj.com today?"}]}],"provider":{"data_collection":"deny"},"temperature":0.7,"max_tokens":null,"tools":[{"type":"function","function":{"name":"fetch_url","description":"Fetch
+        on the homepage of https://www.wsj.com today?"}]}],"provider":{"data_collection":"deny"},"max_tokens":null,"tools":[{"type":"function","function":{"name":"fetch_url","description":"Fetch
         a URL and return the page content as markdown","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The
         URL to fetch content from"}},"required":["url"]}}}]}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.13.1
+      - Faraday v2.15.1
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -26,7 +26,7 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Tue, 10 Jun 2025 19:50:45 GMT
+      - Thu, 03 Dec 2026 21:49:11 GMT
       Content-Type:
       - application/json
       Transfer-Encoding:
@@ -35,15 +35,25 @@ http_interactions:
       - keep-alive
       Access-Control-Allow-Origin:
       - "*"
-      Vary:
-      - Accept-Encoding
+      Access-Control-Expose-Headers:
+      - WWW-Authenticate,PAYMENT-REQUIRED,Payment-Receipt,PAYMENT-RESPONSE,Location,X-Generation-Id,x-openrouter-error-origin,x-openrouter-error-tool,X-Provider-Name,request-id,x-openrouter-subscription-passthrough,anthropic-ratelimit-unified-status,Retry-After,cf-ray
+      X-Openrouter-Release:
+      - api;2723e6f2-c644-4f7a-a2b8-56f67d50f184
+      Permissions-Policy:
+      - payment=(self "https://checkout.stripe.com" "https://connect-js.stripe.com"
+        "https://js.stripe.com" "https://*.js.stripe.com" "https://hooks.stripe.com")
+      Referrer-Policy:
+      - no-referrer, strict-origin-when-cross-origin
+      X-Content-Type-Options:
+      - nosniff
       Server:
       - cloudflare
       Cf-Ray:
-      - 94db6643eaa5ed7d-MIA
+      - a645c7a3bb652911-ORD
+      Alt-Svc:
+      - h3=":443"; ma=86400
     body:
       encoding: ASCII-8BIT
-      string: "\n         \n\n         \n{\"id\":\"gen-abc123\",\"provider\":\"DeepInfra\",\"model\":\"meta-llama/llama-3.1-8b-instruct\",\"object\":\"chat.completion\",\"created\":1749585045,\"choices\":[{\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"refusal\":null,\"reasoning\":null,\"tool_calls\":[{\"index\":0,\"id\":\"call_abc123\",\"function\":{\"arguments\":\"{\\\"url\\\":
-        \\\"https://www.wsj.com\\\"}\",\"name\":\"fetch_url\"},\"type\":\"function\"}]}}],\"usage\":{\"prompt_tokens\":248,\"completion_tokens\":19,\"total_tokens\":267}}"
-  recorded_at: Tue, 10 Jun 2025 19:50:46 GMT
-recorded_with: VCR 6.3.1
+      string: '{"id":"gen-abc123","object":"chat.completion","created":1796334551,"model":"meta-llama/llama-3.1-8b-instruct","provider":"Groq","system_fingerprint":"fp_abc123","service_tier":"flex","choices":[{"index":0,"logprobs":null,"finish_reason":"tool_calls","native_finish_reason":"tool_calls","message":{"role":"assistant","content":null,"refusal":null,"reasoning":null,"tool_calls":[{"type":"function","index":0,"id":"rhss4vm4a","function":{"name":"fetch_url","arguments":"{\"url\":\"https://www.wsj.com\"}"}}]}}],"usage":{"prompt_tokens":248,"completion_tokens":20,"total_tokens":268,"cost":0.000014,"is_byok":false,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":0,"audio_tokens":0,"video_tokens":0},"cost_details":{"upstream_inference_cost":0.000014,"upstream_inference_prompt_cost":0.0000124,"upstream_inference_completions_cost":0.0000016},"completion_tokens_details":{"reasoning_tokens":0,"image_tokens":0,"audio_tokens":0}}}'
+  recorded_at: Thu, 03 Dec 2026 21:49:11 GMT
+recorded_with: VCR 6.4.1

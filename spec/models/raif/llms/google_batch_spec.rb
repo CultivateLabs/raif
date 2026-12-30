@@ -116,6 +116,42 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       end
     end
 
+    context "on a model that claims temperature" do
+      let(:llm) { Raif.llm(:google_gemini_3_1_pro) }
+      let(:batch) do
+        FB.create(:raif_model_completion_batch_google, llm_model_key: "google_gemini_3_1_pro", model_api_name: llm.api_name)
+      end
+      let!(:task1) do
+        Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "task_1", creator: creator, llm_model_key: "google_gemini_3_1_pro")
+      end
+      let!(:task2) do
+        Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "task_2", creator: creator, llm_model_key: "google_gemini_3_1_pro")
+      end
+
+      it "leaves the temperature out for a completion that has none, and sends an explicit 0.0" do
+        task1.raif_model_completion.update_column(:temperature, nil)
+        task2.raif_model_completion.update_column(:temperature, 0.0)
+
+        sent_body = nil
+        stub_request(:post, "#{base_url}/models/#{llm.api_name}:batchGenerateContent").to_return do |request|
+          sent_body = JSON.parse(request.body)
+          {
+            status: 200,
+            headers: { "Content-Type" => "application/json" },
+            body: { name: "batches/op_temp", metadata: { state: "JOB_STATE_PENDING" }, done: false }.to_json
+          }
+        end
+
+        llm.submit_batch!(batch)
+
+        temperatures = sent_body.dig("batch", "input_config", "requests", "requests").to_h do |r|
+          [r.dig("metadata", "key"), r.dig("request", "generationConfig").fetch("temperature", :omitted)]
+        end
+        expect(temperatures).to eq("task_1" => :omitted, "task_2" => 0.0)
+        expect(task1.raif_model_completion.reload.temperature).to be_nil
+      end
+    end
+
     context "on a model that does not claim temperature" do
       let(:llm) { Raif.llm(:google_gemini_4_hydrogen) }
       let(:batch) do
@@ -501,8 +537,8 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
 
       lose_mc = task_failure.raif_model_completion.reload
       expect(lose_mc.failed?).to be(true)
-      expect(lose_mc.failure_error).to include("code: 400")
-      expect(lose_mc.failure_reason).to include("Sample failure")
+      expect(lose_mc.failure_error).to eq("Raif::Errors::BatchEntryRejectedError")
+      expect(lose_mc.failure_reason).to eq("Sample failure for batch test (code: 400)")
 
       batch.reload
       expect(batch.total_cost.to_f).to be_within(1e-9).of(win_mc.total_cost.to_f)
@@ -552,8 +588,8 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       [task_success, task_failure].each do |t|
         mc = t.raif_model_completion.reload
         expect(mc.failed?).to be(true)
-        expect(mc.failure_error).to include("missing")
-        expect(mc.failure_reason).to include("not present in inlinedResponses")
+        expect(mc.failure_error).to eq("Raif::Errors::BatchEntryMissingError")
+        expect(mc.failure_reason).to include("not present in the batch results")
       end
     end
 
@@ -577,8 +613,8 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
 
       lose_mc = task_failure.raif_model_completion.reload
       expect(lose_mc.failed?).to be(true)
-      expect(lose_mc.failure_error).to include("missing")
-      expect(lose_mc.failure_reason).to include("not present in inlinedResponses")
+      expect(lose_mc.failure_error).to eq("Raif::Errors::BatchEntryMissingError")
+      expect(lose_mc.failure_reason).to include("not present in the batch results")
     end
 
     it "tolerates a flat (un-doubled) inlinedResponses array shape" do
@@ -605,9 +641,8 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       expect(task_failure.raif_model_completion.reload.failed?).to be(true)
     end
 
-    # The prompt-block and finish-reason errors are raised only on the #chat path, so batch
-    # results still apply every entry.
-    it "completes a blocked or refused entry without raising and still applies the rest" do
+    # A batch entry cannot be retried, so it fails where #chat would raise.
+    it "fails a blocked or aborted entry without raising and still applies the rest" do
       payload = {
         "inlinedResponses" => [
           {
@@ -628,11 +663,13 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       expect { llm.fetch_batch_results!(batch) }.not_to raise_error
 
       blocked_mc = task_success.raif_model_completion.reload
-      expect(blocked_mc.completed?).to be(true)
+      expect(blocked_mc.failed?).to be(true)
+      expect(blocked_mc.failure_error).to eq("Raif::Errors::RefusalError")
       expect(blocked_mc.response_finish_reason).to be_nil
 
       aborted_mc = task_failure.raif_model_completion.reload
-      expect(aborted_mc.completed?).to be(true)
+      expect(aborted_mc.failed?).to be(true)
+      expect(aborted_mc.failure_error).to eq("Raif::Errors::AbortedResponseError")
       expect(aborted_mc.response_finish_reason).to eq("TOO_MANY_TOOL_CALLS")
     end
 
@@ -658,8 +695,8 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
     end
   end
   describe "batch_max_completion_tokens" do
-    # Gemini 4 Argon declares max_completion_tokens 65,536 and batch_max_completion_tokens 32,768 in the manifest.
-    let(:capped_llm) { Raif.llm(:google_gemini_4_argon) }
+    # Gemini 4 Carbon declares max_completion_tokens 65,536 and batch_max_completion_tokens 32,768 in the manifest.
+    let(:capped_llm) { Raif.llm(:google_gemini_4_carbon) }
 
     def build(llm, batch: nil, max_completion_tokens: nil)
       llm.build_pending_model_completion(
@@ -700,7 +737,7 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
       under_cap.update!(raif_model_completion_batch: capped_batch, batch_custom_id: "under_cap")
 
       sent_limits = nil
-      stub_request(:post, "#{base_url}/models/gemini-4-argon:batchGenerateContent")
+      stub_request(:post, "#{base_url}/models/gemini-4-carbon:batchGenerateContent")
         .with { |request|
           requests = JSON.parse(request.body).dig("batch", "input_config", "requests", "requests")
           sent_limits = requests.to_h { |entry| [entry.dig("metadata", "key"), entry.dig("request", "generationConfig", "maxOutputTokens")] }
@@ -740,7 +777,7 @@ RSpec.describe Raif::Llms::Google, "batch inference" do
         unlimited = build(capped_llm)
         unlimited.update!(raif_model_completion_batch: capped_batch, batch_custom_id: "unlimited")
 
-        stub_request(:post, "#{base_url}/models/gemini-4-argon:batchGenerateContent")
+        stub_request(:post, "#{base_url}/models/gemini-4-carbon:batchGenerateContent")
           .with { |request|
             entry = JSON.parse(request.body).dig("batch", "input_config", "requests", "requests", 0)
             entry.dig("request", "generationConfig", "maxOutputTokens") == 32_768

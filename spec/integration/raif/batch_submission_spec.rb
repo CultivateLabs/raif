@@ -6,7 +6,7 @@ RSpec.describe "Batch submission", type: :model do
   include ActiveSupport::Testing::TimeHelpers
 
   let(:headers) { { "Content-Type" => "application/json" } }
-  let(:create_url) { %r{/(batches|[^/]+:batchGenerateContent)\z} }
+  let(:create_url) { %r{/(batches|batch/jobs|[^/]+:batchGenerateContent)\z} }
   let(:cost_events) { Raif::InferenceCostEvent.where(raif_model_completion_batch_id: batch.id) }
 
   before do
@@ -35,6 +35,11 @@ RSpec.describe "Batch submission", type: :model do
       result = { batch_request_id: "one", batch_result: { response: { chat_get_completion: chat } } }
       stub_request(:get, %r{/batches/accepted/results\z}).to_return(headers: headers, body: { results: [result] }.to_json)
       { state: { num_requests: 1, num_pending: 0, num_success: 1 } }
+    when :mistral
+      body = { outputs: [{ type: "message.output", role: "assistant", content: "ok" }], usage: { prompt_tokens: 2, completion_tokens: 3 } }
+      line = { custom_id: "one", response: { status_code: 200, body: body } }
+      stub_request(:get, %r{/files/file_output/content\z}).to_return(body: line.to_json)
+      { status: "SUCCESS", output_file: "file_output" }
     else
       output = [{ type: "message", content: [{ type: "output_text", text: "ok" }] }]
       body = provider == :open_ai_responses ? { output: output, usage: message[:usage] } : chat
@@ -43,7 +48,7 @@ RSpec.describe "Batch submission", type: :model do
       { status: "completed", output_file_id: "file_output" }
     end
 
-    stub_request(:get, %r{/batches/accepted\z}).to_return(
+    stub_request(:get, %r{/(batches|batch/jobs)/accepted\z}).to_return(
       { status: 503 },
       { headers: headers, body: status.to_json }
     )
@@ -177,7 +182,7 @@ RSpec.describe "Batch submission", type: :model do
     let(:batch) { FB.create(:raif_model_completion_batch_anthropic) }
 
     after do
-      batch.raif_model_completions.delete_all
+      Raif::ModelCompletion.where(raif_model_completion_batch: batch).delete_all
       batch.destroy!
     end
 
@@ -208,7 +213,8 @@ RSpec.describe "Batch submission", type: :model do
     google: { name: "batches/accepted", state: "JOB_STATE_PENDING" },
     open_ai_responses: { id: "accepted", status: "validating" },
     open_ai_completions: { id: "accepted", status: "validating" },
-    x_ai: { batch_id: "accepted" }
+    x_ai: { batch_id: "accepted" },
+    mistral: { id: "accepted", status: "QUEUED" }
   }.each do |provider, accepted|
     context "with #{provider}" do
       let(:batch) { FB.create(:"raif_model_completion_batch_#{provider}") }

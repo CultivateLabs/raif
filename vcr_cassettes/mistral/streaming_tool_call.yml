@@ -1,0 +1,119 @@
+---
+http_interactions:
+- request:
+    method: post
+    uri: https://api.mistral.ai/v1/conversations
+    body:
+      encoding: UTF-8
+      string: '{"model":"mistral-large-4-0","inputs":[{"role":"user","content":[{"type":"text","text":"What''s
+        on the homepage of https://www.wsj.com today?"}]}],"store":false,"tools":[{"type":"function","function":{"name":"fetch_url","description":"Fetch
+        a URL and return the page content as markdown","parameters":{"type":"object","additionalProperties":false,"properties":{"url":{"type":"string","description":"The
+        URL to fetch content from"}},"required":["url"]}}}],"completion_args":{"temperature":0.7,"tool_choice":"required"},"stream":true}'
+    headers:
+      Authorization:
+      - "<PLACEHOLDER_AUTHORIZATION>"
+      User-Agent:
+      - Faraday v2.16.0
+      Content-Type:
+      - application/json
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - "*/*"
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Date:
+      - Fri, 18 Dec 2026 21:08:41 GMT
+      Content-Type:
+      - text/event-stream; charset=utf-8
+      Transfer-Encoding:
+      - chunked
+      Connection:
+      - keep-alive
+      Mistral-Correlation-Id:
+      - "<KONG_REQUEST_ID>"
+      X-Kong-Request-Id:
+      - "<KONG_REQUEST_ID>"
+      X-Envoy-Upstream-Service-Time:
+      - '416'
+      Server:
+      - cloudflare
+      Access-Control-Allow-Origin:
+      - "*"
+      X-Kong-Upstream-Latency:
+      - '425'
+      X-Kong-Proxy-Latency:
+      - '12'
+      X-Content-Type-Options:
+      - nosniff
+      Cf-Cache-Status:
+      - DYNAMIC
+      Strict-Transport-Security:
+      - max-age=15552000; includeSubDomains; preload
+      Cf-Ray:
+      - a6c124ede82df730-CVG
+      Alt-Svc:
+      - h3=":443"; ma=86400
+    body:
+      encoding: UTF-8
+      string: |+
+        event: conversation.response.started
+        data: {"type":"conversation.response.started","created_at":"2026-12-18T21:08:41.788661Z","conversation_id":"conv_abc123"}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.801808Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":"The user wants"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.819948Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" to know what's"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.836939Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" on the homepage of"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.855050Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" https://www.ws"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.872281Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":"j.com today."}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.889620Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" I should fetch the"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.908456Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" URL to see the"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.923561Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" current content. Let"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.942135Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" me use"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.958581Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" the fetch_url tool"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.975925Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" to get the homepage"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.993767Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" content."}],"closed":true}}
+
+        event: function.call.delta
+        data: {"type":"function.call.delta","created_at":"2026-12-18T21:08:42.014710Z","output_index":1,"id":"fc_abc123","model":"mistral-large-4-0","name":"fetch_url","tool_call_id":"tc_abc123","arguments":"{\""}
+
+        event: function.call.delta
+        data: {"type":"function.call.delta","created_at":"2026-12-18T21:08:42.035497Z","output_index":1,"id":"fc_abc123","model":"mistral-large-4-0","name":"fetch_url","tool_call_id":"tc_abc123","arguments":"url\": \"https"}
+
+        event: function.call.delta
+        data: {"type":"function.call.delta","created_at":"2026-12-18T21:08:42.046902Z","output_index":1,"id":"fc_abc123","model":"mistral-large-4-0","name":"fetch_url","tool_call_id":"tc_abc123","arguments":"://www.wsj"}
+
+        event: function.call.delta
+        data: {"type":"function.call.delta","created_at":"2026-12-18T21:08:42.066980Z","output_index":1,"id":"fc_abc123","model":"mistral-large-4-0","name":"fetch_url","tool_call_id":"tc_abc123","arguments":".com\"}"}
+
+        event: conversation.response.done
+        data: {"type":"conversation.response.done","created_at":"2026-12-18T21:08:42.070559Z","usage":{"prompt_tokens":99,"completion_tokens":61,"total_tokens":160}}
+
+  recorded_at: Fri, 18 Dec 2026 21:08:42 GMT
+recorded_with: VCR 6.4.1
+...

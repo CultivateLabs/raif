@@ -19,6 +19,12 @@ VCR_OPEN_ROUTER_GENERATION_ID = /(?:(?<!\w)|(?<=\\[nrtbf]))gen-(?:\d{6,}|abc123)
 # fails on any match.
 VCR_OPENAI_PROJECT_ID = /proj_\w+/
 
+# Hyphenated tool call ids: call-<uuid>, sometimes with a -<n> suffix. before_record replaces the
+# whole id with call-abc123, and spec/vcr_cassettes_spec.rb fails on any match. Matching only a
+# standalone id leaves text such as "call-me-maybe" or "recall-<uuid>" in request bodies intact so
+# they still replay. The lookbehind lets a JSON escape such as \n precede an id.
+VCR_HYPHENATED_CALL_ID = /(?:(?<![\w-])|(?<=\\[nrtbf]))call-\h{8}-\h{4}-\h{4}-\h{4}-\h{12}(?:-\d+)?(?![\w-])/
+
 VCR.configure do |config|
   config.cassette_library_dir = "vcr_cassettes"
   config.hook_into :webmock
@@ -115,15 +121,22 @@ VCR.configure do |config|
       next unless body
 
       # For anything with an underscore (e.g. resp_abc123), replace the value with a placeholder
-      ["resp", "msg", "fc", "call", "ws", "toolu", "fp", "tooluse"].each do |prefix|
+      ["resp", "msg", "fc", "call", "ws", "toolu", "fp", "tooluse", "conv", "tool_exec"].each do |prefix|
         body.gsub!(/#{prefix}_[\w\d]+/) do |match|
           match.end_with?("_id") ? match : "#{prefix}_abc123"
         end
       end
 
+      # Mistral tool call ids carry no prefix, so they are matched by their JSON key. Other providers
+      # return the id under "id", so rewriting only its echo in the next request would break replay.
+      if URI(interaction.request.uri).host == "api.mistral.ai"
+        body.gsub!(/"tool_call_id":\s*"[^"]+"/, '"tool_call_id":"tc_abc123"')
+      end
+
       # For anything with a dash (e.g. chatcmpl-abc123), replace the value with a placeholder
       body.gsub!(/chatcmpl-[\w\d]+/, "chatcmpl-abc123")
       body.gsub!(VCR_OPEN_ROUTER_GENERATION_ID, "gen-abc123")
+      body.gsub!(VCR_HYPHENATED_CALL_ID, "call-abc123")
     end
 
     # Scrubbing changes the response body length. Keep Content-Length in sync, otherwise
@@ -140,6 +153,7 @@ VCR.configure do |config|
     interaction.response.headers.delete("Request-Id")
     interaction.response.headers.delete("X-Generation-Id")
     interaction.response.headers.delete("Anthropic-Organization-Id")
+    interaction.response.headers.delete("Anthropic-Workspace-Id")
     # Replace the header in place. filter_sensitive_data would also rewrite any request body
     # text equal to the header's value, and that body would then never match on replay.
     project_header = interaction.response.headers.keys.find { |name| name.casecmp?("Openai-Project") }

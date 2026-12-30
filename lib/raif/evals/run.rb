@@ -531,6 +531,8 @@ module Raif
         run_log.discard!
 
         output.puts "\nResults exported to: #{filename}"
+        transcripts = run_log.transcripts_path
+        output.puts "Transcripts written to: #{transcripts}" if transcripts&.exist?
 
         return unless live_report&.complete! { RunReport.new(payload, label: File.basename(filename)).render }
 

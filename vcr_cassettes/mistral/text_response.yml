@@ -2,16 +2,16 @@
 http_interactions:
 - request:
     method: post
-    uri: https://api.mistral.ai/v1/responses
+    uri: https://api.mistral.ai/v1/conversations
     body:
       encoding: UTF-8
-      string: '{"model":"mistral-large-4-0","input":[{"role":"user","content":[{"type":"input_text","text":"Hello"}]}],"store":false,"temperature":0.7,"instructions":"You
-        are a helpful assistant."}'
+      string: '{"model":"mistral-large-4-0","inputs":[{"role":"user","content":[{"type":"text","text":"Hello"}]}],"store":false,"instructions":"You
+        are a helpful assistant.","completion_args":{"temperature":0.7}}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.15.1
+      - Faraday v2.16.0
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -24,7 +24,7 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Tue, 08 Dec 2026 23:28:31 GMT
+      - Fri, 18 Dec 2026 21:08:21 GMT
       Content-Type:
       - application/json
       Transfer-Encoding:
@@ -32,29 +32,23 @@ http_interactions:
       Connection:
       - keep-alive
       Mistral-Correlation-Id:
-      - "<MISTRAL_CORRELATION_ID>"
+      - "<KONG_REQUEST_ID>"
       X-Kong-Request-Id:
       - "<KONG_REQUEST_ID>"
       X-Ratelimit-Limit-Tokens-Minute:
       - '15000000'
       X-Ratelimit-Remaining-Tokens-Minute:
-      - '14999287'
-      X-Ratelimit-Tokens-Query-Cost:
-      - '82'
-      X-Ratelimit-Limit-Req-Minute:
-      - '1000'
-      X-Ratelimit-Remaining-Req-Minute:
-      - '995'
+      - '14998871'
       X-Envoy-Upstream-Service-Time:
-      - '4223'
+      - '1695'
       Server:
       - cloudflare
       Access-Control-Allow-Origin:
       - "*"
       X-Kong-Upstream-Latency:
-      - '4224'
+      - '1700'
       X-Kong-Proxy-Latency:
-      - '12'
+      - '15'
       X-Content-Type-Options:
       - nosniff
       Cf-Cache-Status:
@@ -62,16 +56,21 @@ http_interactions:
       Strict-Transport-Security:
       - max-age=15552000; includeSubDomains; preload
       Cf-Ray:
-      - a66f8bec7df5bebb-CVG
+      - a6c124660b51c8d0-CVG
       Alt-Svc:
       - h3=":443"; ma=86400
     body:
       encoding: ASCII-8BIT
-      string: '{"id":"resp_abc123","access_programs":null,"created_at":1796772507.0,"error":null,"incomplete_details":null,"instructions":"You
-        are a helpful assistant.","metadata":{},"model":"mistral-large-4-0","object":"response","output":[{"id":"rs_3bc8f4b2f6474b59a5ddd14c5ed8e76a","summary":[],"type":"reasoning","content":[{"text":"The
+      string: '{"object":"conversation.response","conversation_id":"conv_abc123","outputs":[{"object":"entry","type":"message.output","created_at":"2026-12-18T21:08:20.085961Z","completed_at":"2026-12-18T21:08:21.293508Z","model":"mistral-large-4-0","id":"msg_abc123","role":"assistant","content":[{"type":"thinking","thinking":[{"type":"text","text":"The
         user said \"Hello\". This is a simple greeting. I should respond in a friendly,
-        helpful manner. Since there''s no specific question or task, I''ll just greet
-        them back and ask how I can help them today.","type":"reasoning_text"}],"encrypted_content":null,"status":"completed"},{"id":"msg_abc123","content":[{"annotations":[],"text":"Hello!
-        How can I help you today?","type":"output_text","logprobs":null}],"role":"assistant","status":"completed","type":"message","phase":null}],"parallel_tool_calls":true,"temperature":0.7,"tool_choice":"auto","tools":[],"top_p":null,"background":false,"completed_at":1796772511.0,"conversation":null,"max_output_tokens":null,"max_tool_calls":null,"moderation":null,"previous_response_id":null,"prompt":null,"prompt_cache_diagnostics":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"reasoning":{"context":null,"effort":null,"generate_summary":null,"mode":null,"summary":null},"safety_identifier":null,"service_tier":null,"status":"completed","text":{"format":{"type":"text"},"verbosity":null},"tool_usage":null,"top_logprobs":null,"truncation":"disabled","usage":{"input_tokens":24,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":58,"output_tokens_details":{"reasoning_tokens":46},"total_tokens":82},"user":null,"store":false}'
-  recorded_at: Tue, 08 Dec 2026 23:28:31 GMT
+        welcoming manner while being succinct and helpful as per my instructions.
+        I should introduce myself briefly if appropriate, but since they just said
+        hello, a warm greeting back is appropriate. I should keep it conversational
+        and ask how I can help them today to keep the conversation moving forward.\n\nLet
+        me craft a response:\n- Greeting back\n- Brief intro (I''m Mistral)\n- Ask
+        how I can help\n\nSomething like: \"Hello! I''m Mistral, an AI assistant created
+        by Mistral AI. How can I help you today?\"\n\nThis is succinct, direct, and
+        invites the user to share what they need."}],"closed":true},{"type":"text","text":"Hello!
+        I''m Mistral, an AI assistant created by Mistral AI. How can I help you today?"}]}],"usage":{"prompt_tokens":24,"completion_tokens":167,"total_tokens":191},"guardrails":null}'
+  recorded_at: Fri, 18 Dec 2026 21:08:21 GMT
 recorded_with: VCR 6.4.1

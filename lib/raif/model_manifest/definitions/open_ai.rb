@@ -9,6 +9,55 @@ provider :open_ai do |p|
   )
 
   p.model(
+    key_base: :gpt_6_3_astra,
+    api_name: "gpt-6.3-astra",
+    display_name: "OpenAI GPT-6.3 Astra",
+    max_completion_tokens: 128_000,
+    pricing: {
+      cache_read_per_million: 0.4,
+      input_per_million: 8.0,
+      output_per_million: 40.0,
+      note: "Above 272K input tokens, input and cache rates double to 16.00 input / 0.80 cached input per million " \
+        "and output rises to 60.00 per million."
+    },
+    lifecycle: {
+      status: :active,
+      added_on: Date.new(2026, 12, 21)
+    },
+    endpoints: {
+      completions: {
+        capabilities: {
+          temperature: false,
+          structured_outputs: true,
+          native_tool_use: false,
+          streaming: true,
+          batch_inference: true,
+          images: true,
+          pdfs: false,
+          provider_managed_tools: [],
+          # Smoke 2026-12-22: Chat Completions accepted low through xhigh and rejected max.
+          reasoning_effort_levels: %i[low medium high xhigh]
+        }
+      },
+      responses: {
+        capabilities: {
+          temperature: false,
+          encrypted_reasoning: true,
+          structured_outputs: true,
+          native_tool_use: true,
+          streaming: true,
+          batch_inference: true,
+          images: true,
+          pdfs: true,
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models/gpt-6.3-astra, checked 2026-12-22.
+          reasoning_effort_levels: %i[low medium high xhigh max]
+        }
+      }
+    }
+  )
+
+  p.model(
     key_base: :gpt_6_2_astra,
     api_name: "gpt-6.2-astra",
     display_name: "OpenAI GPT-6.2 Astra",
@@ -34,7 +83,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Probed 2026-12-18: Chat Completions accepts low through xhigh and rejects none and max.
+          reasoning_effort_levels: %i[low medium high xhigh]
         }
       },
       responses: {
@@ -47,7 +98,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/guides/deployment-checklist, checked 2026-12-18.
+          reasoning_effort_levels: %i[low medium high xhigh max]
         }
       }
     }
@@ -79,7 +132,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Probed 2026-12-18: Chat Completions accepts low through xhigh and rejects none and max.
+          reasoning_effort_levels: %i[low medium high xhigh]
         }
       },
       responses: {
@@ -92,7 +147,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/guides/deployment-checklist, checked 2026-12-18.
+          reasoning_effort_levels: %i[low medium high xhigh max]
         }
       }
     }
@@ -123,7 +180,10 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
+          # showed Chat Completions rejected max, which Responses accepts.
+          reasoning_effort_levels: %i[low medium high xhigh]
         }
       },
       responses: {
@@ -136,7 +196,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[low medium high xhigh max]
         }
       }
     }
@@ -168,7 +230,10 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
+          # showed Chat Completions rejected max, which Responses accepts.
+          reasoning_effort_levels: %i[low medium high xhigh]
         }
       },
       responses: {
@@ -181,7 +246,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[low medium high xhigh max]
         }
       }
     }
@@ -213,7 +280,10 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
+          # showed Chat Completions rejected max, which Responses accepts.
+          reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
       responses: {
@@ -226,7 +296,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[none low medium high xhigh max]
         }
       }
     }
@@ -258,7 +330,10 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
+          # showed Chat Completions rejected max, which Responses accepts.
+          reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
       responses: {
@@ -271,7 +346,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[none low medium high xhigh max]
         }
       }
     }
@@ -303,7 +380,10 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
+          # showed Chat Completions rejected max, which Responses accepts.
+          reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
       responses: {
@@ -316,7 +396,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[none low medium high xhigh max]
         }
       }
     }
@@ -327,12 +409,10 @@ provider :open_ai do |p|
     api_name: "gpt-5.6-sol",
     display_name: "OpenAI GPT-5.6 Sol",
     pricing: {
-      cache_read_per_million: 0.4,
-      input_per_million: 4.0,
-      output_per_million: 20.0,
-      note: "Promotional rate; OpenAI does not state the rate that follows. Above 272K input tokens " \
-        "the full request bills at 8.00 input / 0.80 cached input / 30.00 output per million.",
-      valid_until: Date.new(2026, 11, 30)
+      cache_read_per_million: 0.5,
+      input_per_million: 5.0,
+      output_per_million: 30.0,
+      note: "Above 272K input tokens the full request bills at 10.00 input / 1.00 cached input / 45.00 output per million."
     },
     lifecycle: {
       status: :active
@@ -347,7 +427,10 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
+          # showed Chat Completions rejected max, which Responses accepts.
+          reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
       responses: {
@@ -360,7 +443,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[none low medium high xhigh max]
         }
       }
     }
@@ -384,7 +469,10 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
+          # showed Chat Completions rejected max, which Responses accepts.
+          reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
       responses: {
@@ -397,7 +485,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[none low medium high xhigh max]
         }
       }
     }
@@ -421,7 +511,10 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18; a live smoke on 2026-12-21
+          # showed Chat Completions rejected max, which Responses accepts.
+          reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
       responses: {
@@ -434,7 +527,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[none low medium high xhigh max]
         }
       }
     }
@@ -464,7 +559,10 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Probed 2026-12-18: Chat Completions rejects function tools at any reasoning effort other than none,
+          # so only none is declared here; the Responses key accepts none through xhigh.
+          reasoning_effort_levels: %i[none]
         }
       },
       responses: {
@@ -477,7 +575,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[none low medium high xhigh]
         }
       }
     }
@@ -507,7 +607,10 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Probed 2026-12-18: Chat Completions rejects function tools at any reasoning effort other than none,
+          # so only none is declared here; the Responses key accepts none through xhigh.
+          reasoning_effort_levels: %i[none]
         }
       },
       responses: {
@@ -520,7 +623,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[none low medium high xhigh]
         }
       }
     }
@@ -544,7 +649,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[none low medium high xhigh]
         }
       },
       responses: {
@@ -557,7 +664,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[none low medium high xhigh]
         }
       }
     }
@@ -652,7 +761,7 @@ provider :open_ai do |p|
     display_name: "OpenAI GPT-5",
     pricing: { cache_read_per_million: 0.125, input_per_million: 1.25, output_per_million: 10.0 },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
       replacement_key: :open_ai_responses_gpt_6_2_sol,
@@ -707,7 +816,10 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: false,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Probed 2026-12-18: Chat Completions rejects function tools at any reasoning effort other than none,
+          # so only none is declared here; the Responses key accepts none through xhigh.
+          reasoning_effort_levels: %i[none]
         }
       },
       responses: {
@@ -720,7 +832,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: %i[web_search code_execution image_generation]
+          provider_managed_tools: %i[web_search code_execution image_generation],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[none low medium high xhigh]
         }
       }
     }
@@ -775,7 +889,7 @@ provider :open_ai do |p|
     display_name: "OpenAI GPT-5 Mini",
     pricing: { cache_read_per_million: 0.025, input_per_million: 0.25, output_per_million: 2.0 },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
       replacement_key: :open_ai_responses_gpt_6_1_terra,
@@ -818,7 +932,7 @@ provider :open_ai do |p|
     display_name: "OpenAI GPT-5 Nano",
     pricing: { cache_read_per_million: 0.005, input_per_million: 0.05, output_per_million: 0.4 },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
       replacement_key: :open_ai_responses_gpt_6_luna,
@@ -1153,7 +1267,7 @@ provider :open_ai do |p|
     display_name: "OpenAI o3",
     pricing: { cache_read_per_million: 0.5, input_per_million: 2.0, output_per_million: 8.0 },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
       replacement_key: :open_ai_responses_gpt_6_2_sol,
@@ -1309,11 +1423,11 @@ provider :open_ai do |p|
     display_name: "OpenAI o3 Pro",
     pricing: { input_per_million: 20.0, output_per_million: 80.0 },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
       replacement_key: :open_ai_responses_gpt_6_2_sol,
-      migration_note: "Use gpt-6.2-sol on the Responses API with reasoning.mode set to pro."
+      migration_note: "OpenAI suggests gpt-6.2-sol on the Responses API with reasoning.mode set to pro, a mode raif does not send."
     },
     endpoints: {
       responses: {
@@ -1338,11 +1452,11 @@ provider :open_ai do |p|
     display_name: "OpenAI GPT-5 Pro",
     pricing: { input_per_million: 15.0, output_per_million: 120.0 },
     lifecycle: {
-      status: :deprecated,
+      status: :retired,
       deprecated_on: Date.new(2026, 6, 11),
       retirement_date: Date.new(2026, 12, 11),
       replacement_key: :open_ai_responses_gpt_6_2_sol,
-      migration_note: "Use gpt-6.2-sol on the Responses API with reasoning.mode set to pro."
+      migration_note: "OpenAI suggests gpt-6.2-sol on the Responses API with reasoning.mode set to pro, a mode raif does not send."
     },
     endpoints: {
       responses: {
@@ -1380,7 +1494,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[medium high xhigh]
         }
       }
     }
@@ -1405,7 +1521,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[medium high xhigh]
         }
       }
     }
@@ -1430,7 +1548,9 @@ provider :open_ai do |p|
           batch_inference: true,
           images: true,
           pdfs: true,
-          provider_managed_tools: []
+          provider_managed_tools: [],
+          # Per https://developers.openai.com/api/docs/models, checked 2026-12-18.
+          reasoning_effort_levels: %i[medium high xhigh]
         }
       }
     }

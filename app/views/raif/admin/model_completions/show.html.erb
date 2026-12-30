@@ -144,16 +144,16 @@
     <div class="card-body">
       <% @model_completion.messages.each do |message| %>
         <div class="mb-3">
-          <% if message["type"] == "function_call" %>
+          <% if message["type"].in?(%w[function_call function.call]) %>
             <strong><%= t("raif.admin.common.tool_call") %>:</strong>
             <div class="border rounded p-2 mt-2 bg-light">
               <div><strong><%= t("raif.admin.common.tool_name") %>:</strong> <%= message["name"] %></div>
               <div><strong><%= t("raif.admin.common.arguments") %>:</strong></div>
               <pre class="mb-0 mt-1"><%= pretty_json(message["arguments"]) %></pre>
             </div>
-          <% elsif message["type"] == "function_call_output" %>
+          <% elsif message["type"].in?(%w[function_call_output function.result]) %>
             <strong><%= t("raif.admin.common.tool_result") %>:</strong>
-            <pre class="mt-2"><%= pretty_json(message["output"]) %></pre>
+            <pre class="mt-2"><%= pretty_json(message["output"] || message["result"]) %></pre>
           <% else %>
             <% if message["role"].present? %>
               <strong><%= message["role"].titleize %>:</strong>

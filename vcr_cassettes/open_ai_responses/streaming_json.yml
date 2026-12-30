@@ -6,7 +6,7 @@ http_interactions:
     body:
       encoding: UTF-8
       string: '{"model":"gpt-4o","input":[{"role":"user","content":[{"type":"input_text","text":"Can
-        you you tell me a joke? Respond in json."}]}],"store":false,"temperature":0.7,"stream":true,"instructions":"You
+        you you tell me a joke? Respond in json."}]}],"store":false,"stream":true,"instructions":"You
         are a helpful assistant who specializes in telling jokes. Your response should
         be a properly formatted JSON object containing a single `joke` key. Do not
         include any other text in your response outside the JSON object. Return your
@@ -15,7 +15,7 @@ http_interactions:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.13.1
+      - Faraday v2.15.1
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -28,126 +28,138 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Mon, 09 Jun 2025 19:53:01 GMT
+      - Thu, 03 Dec 2026 21:49:01 GMT
       Content-Type:
       - text/event-stream; charset=utf-8
       Transfer-Encoding:
       - chunked
       Connection:
       - keep-alive
-      Openai-Version:
-      - '2020-10-01'
-      Openai-Organization:
-      - "<OPENAI_ORGANIZATION>"
-      X-Request-Id:
-      - "<REQUEST_ID>"
-      Openai-Processing-Ms:
-      - '143'
-      Strict-Transport-Security:
-      - max-age=31536000; includeSubDomains; preload
+      Cf-Ray:
+      - a645c762cd0b10ff-ORD
       Cf-Cache-Status:
       - DYNAMIC
-      X-Content-Type-Options:
-      - nosniff
       Server:
       - cloudflare
-      Cf-Ray:
-      - 94d32c35585c4509-ATL
+      Strict-Transport-Security:
+      - max-age=31536000; includeSubDomains; preload
+      X-Content-Type-Options:
+      - nosniff
+      Access-Control-Expose-Headers:
+      - CF-Ray
+      - CF-Ray
+      - X-Request-ID, Server-Timing-Total, X-OpenAI-Inference-Capacity-Reason
+      Openai-Organization:
+      - "<OPENAI_ORGANIZATION>"
+      Openai-Processing-Ms:
+      - '492'
+      Openai-Project:
+      - "<OPENAI_PROJECT_ID>"
+      Openai-Version:
+      - '2020-10-01'
+      X-Ratelimit-Limit-Requests:
+      - '10000'
+      X-Ratelimit-Limit-Tokens:
+      - '30000000'
+      X-Ratelimit-Remaining-Requests:
+      - '9999'
+      X-Ratelimit-Remaining-Tokens:
+      - '29999909'
+      X-Ratelimit-Reset-Requests:
+      - 6ms
+      X-Ratelimit-Reset-Tokens:
+      - 0s
+      X-Request-Id:
+      - "<REQUEST_ID>"
       Alt-Svc:
       - h3=":443"; ma=86400
     body:
       encoding: UTF-8
       string: |+
         event: response.created
-        data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_abc123","object":"response","created_at":1749498781,"status":"in_progress","background":false,"error":null,"incomplete_details":null,"instructions":"You are a helpful assistant who specializes in telling jokes. Your response should be a properly formatted JSON object containing a single `joke` key. Do not include any other text in your response outside the JSON object. Return your response as JSON.","max_output_tokens":null,"model":"gpt-4o-2024-08-06","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"service_tier":"auto","store":true,"temperature":0.7,"text":{"format":{"type":"json_object"}},"tool_choice":"auto","tools":[],"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}}}
+        data: {"type":"response.created","response":{"id":"resp_abc123","object":"response","created_at":1796334541,"status":"in_progress","access_programs":null,"background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":"You are a helpful assistant who specializes in telling jokes. Your response should be a properly formatted JSON object containing a single `joke` key. Do not include any other text in your response outside the JSON object. Return your response as JSON.","max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4o-2024-08-06","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"json_object"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":0}
 
         event: response.in_progress
-        data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"resp_abc123","object":"response","created_at":1749498781,"status":"in_progress","background":false,"error":null,"incomplete_details":null,"instructions":"You are a helpful assistant who specializes in telling jokes. Your response should be a properly formatted JSON object containing a single `joke` key. Do not include any other text in your response outside the JSON object. Return your response as JSON.","max_output_tokens":null,"model":"gpt-4o-2024-08-06","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"service_tier":"auto","store":true,"temperature":0.7,"text":{"format":{"type":"json_object"}},"tool_choice":"auto","tools":[],"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}}}
+        data: {"type":"response.in_progress","response":{"id":"resp_abc123","object":"response","created_at":1796334541,"status":"in_progress","access_programs":null,"background":false,"completed_at":null,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":"You are a helpful assistant who specializes in telling jokes. Your response should be a properly formatted JSON object containing a single `joke` key. Do not include any other text in your response outside the JSON object. Return your response as JSON.","max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4o-2024-08-06","moderation":null,"output":[],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"auto","store":false,"temperature":1.0,"text":{"format":{"type":"json_object"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}},"sequence_number":1}
 
         event: response.output_item.added
-        data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"msg_abc123","type":"message","status":"in_progress","content":[],"role":"assistant"}}
+        data: {"type":"response.output_item.added","item":{"id":"msg_abc123","type":"message","status":"in_progress","content":[],"role":"assistant"},"output_index":0,"sequence_number":2}
 
         event: response.content_part.added
-        data: {"type":"response.content_part.added","sequence_number":3,"item_id":"msg_abc123","output_index":0,"content_index":0,"part":{"type":"output_text","annotations":[],"text":""}}
+        data: {"type":"response.content_part.added","content_index":0,"item_id":"msg_abc123","output_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":""},"sequence_number":3}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":4,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":"{\n"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"{\n","item_id":"msg_abc123","logprobs":[],"obfuscation":"M7371rgeg2Ha7F","output_index":0,"sequence_number":4}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":5,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":"   "}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"   ","item_id":"msg_abc123","logprobs":[],"obfuscation":"Vaao5Cd75rBBo","output_index":0,"sequence_number":5}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":6,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" \""}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" \"","item_id":"msg_abc123","logprobs":[],"obfuscation":"folku1Tikqtz47","output_index":0,"sequence_number":6}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":7,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":"j"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"j","item_id":"msg_abc123","logprobs":[],"obfuscation":"JN4DuwumGicefwb","output_index":0,"sequence_number":7}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":8,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":"oke"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"oke","item_id":"msg_abc123","logprobs":[],"obfuscation":"2QA4nyxgEFwKm","output_index":0,"sequence_number":8}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":9,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":"\":"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"\":","item_id":"msg_abc123","logprobs":[],"obfuscation":"tXc2PUSiaRuNWU","output_index":0,"sequence_number":9}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":10,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" \""}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" \"","item_id":"msg_abc123","logprobs":[],"obfuscation":"c9zs8B80scXEKf","output_index":0,"sequence_number":10}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":11,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":"Why"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"Why","item_id":"msg_abc123","logprobs":[],"obfuscation":"MzsExYCQCX62E","output_index":0,"sequence_number":11}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":12,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" don't"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" don't","item_id":"msg_abc123","logprobs":[],"obfuscation":"OArkIuHBLo","output_index":0,"sequence_number":12}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":13,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" skeleton"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" scientists","item_id":"msg_abc123","logprobs":[],"obfuscation":"AMj3P","output_index":0,"sequence_number":13}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":14,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":"s"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" trust","item_id":"msg_abc123","logprobs":[],"obfuscation":"ncxGHIB89J","output_index":0,"sequence_number":14}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":15,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" fight"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" atoms","item_id":"msg_abc123","logprobs":[],"obfuscation":"34BDqSa2FZ","output_index":0,"sequence_number":15}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":16,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" each"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"?","item_id":"msg_abc123","logprobs":[],"obfuscation":"RCQ9dlXhmqxAW4F","output_index":0,"sequence_number":16}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":17,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" other"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" Because","item_id":"msg_abc123","logprobs":[],"obfuscation":"TfBYWbSO","output_index":0,"sequence_number":17}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":18,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":"?"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" they","item_id":"msg_abc123","logprobs":[],"obfuscation":"J53SIJYgVeK","output_index":0,"sequence_number":18}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":19,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" They"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" make","item_id":"msg_abc123","logprobs":[],"obfuscation":"QrEMeppCLGX","output_index":0,"sequence_number":19}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":20,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" don't"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" up","item_id":"msg_abc123","logprobs":[],"obfuscation":"NBYVCQbWpOIkH","output_index":0,"sequence_number":20}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":21,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" have"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":" everything","item_id":"msg_abc123","logprobs":[],"obfuscation":"tdX4s","output_index":0,"sequence_number":21}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":22,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" the"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"!\"\n","item_id":"msg_abc123","logprobs":[],"obfuscation":"kRoalel7L0Z0a","output_index":0,"sequence_number":22}
 
         event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":23,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":" guts"}
-
-        event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":24,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":".\"\n"}
-
-        event: response.output_text.delta
-        data: {"type":"response.output_text.delta","sequence_number":25,"item_id":"msg_abc123","output_index":0,"content_index":0,"delta":"}"}
+        data: {"type":"response.output_text.delta","content_index":0,"delta":"}","item_id":"msg_abc123","logprobs":[],"obfuscation":"XTpiJ3uvFEemovu","output_index":0,"sequence_number":23}
 
         event: response.output_text.done
-        data: {"type":"response.output_text.done","sequence_number":26,"item_id":"msg_abc123","output_index":0,"content_index":0,"text":"{\n    \"joke\": \"Why don't skeletons fight each other? They don't have the guts.\"\n}"}
+        data: {"type":"response.output_text.done","content_index":0,"item_id":"msg_abc123","logprobs":[],"output_index":0,"sequence_number":24,"text":"{\n    \"joke\": \"Why don't scientists trust atoms? Because they make up everything!\"\n}"}
 
         event: response.content_part.done
-        data: {"type":"response.content_part.done","sequence_number":27,"item_id":"msg_abc123","output_index":0,"content_index":0,"part":{"type":"output_text","annotations":[],"text":"{\n    \"joke\": \"Why don't skeletons fight each other? They don't have the guts.\"\n}"}}
+        data: {"type":"response.content_part.done","content_index":0,"item_id":"msg_abc123","output_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":"{\n    \"joke\": \"Why don't scientists trust atoms? Because they make up everything!\"\n}"},"sequence_number":25}
 
         event: response.output_item.done
-        data: {"type":"response.output_item.done","sequence_number":28,"output_index":0,"item":{"id":"msg_abc123","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"text":"{\n    \"joke\": \"Why don't skeletons fight each other? They don't have the guts.\"\n}"}],"role":"assistant"}}
+        data: {"type":"response.output_item.done","item":{"id":"msg_abc123","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"{\n    \"joke\": \"Why don't scientists trust atoms? Because they make up everything!\"\n}"}],"role":"assistant"},"output_index":0,"sequence_number":26}
 
         event: response.completed
-        data: {"type":"response.completed","sequence_number":29,"response":{"id":"resp_abc123","object":"response","created_at":1749498781,"status":"completed","background":false,"error":null,"incomplete_details":null,"instructions":"You are a helpful assistant who specializes in telling jokes. Your response should be a properly formatted JSON object containing a single `joke` key. Do not include any other text in your response outside the JSON object. Return your response as JSON.","max_output_tokens":null,"model":"gpt-4o-2024-08-06","output":[{"id":"msg_abc123","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"text":"{\n    \"joke\": \"Why don't skeletons fight each other? They don't have the guts.\"\n}"}],"role":"assistant"}],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"service_tier":"default","store":true,"temperature":0.7,"text":{"format":{"type":"json_object"}},"tool_choice":"auto","tools":[],"top_p":1.0,"truncation":"disabled","usage":{"input_tokens":72,"input_tokens_details":{"cached_tokens":0},"output_tokens":23,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":95},"user":null,"metadata":{}}}
+        data: {"type":"response.completed","response":{"id":"resp_abc123","object":"response","created_at":1796334541,"status":"completed","access_programs":null,"background":false,"completed_at":1796334541,"error":null,"frequency_penalty":0.0,"image":{"context_compression":"disabled"},"incomplete_details":null,"input_transformations":[],"instructions":"You are a helpful assistant who specializes in telling jokes. Your response should be a properly formatted JSON object containing a single `joke` key. Do not include any other text in your response outside the JSON object. Return your response as JSON.","max_output_tokens":null,"max_tool_calls":null,"model":"gpt-4o-2024-08-06","moderation":null,"output":[{"id":"msg_abc123","type":"message","status":"completed","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"{\n    \"joke\": \"Why don't scientists trust atoms? Because they make up everything!\"\n}"}],"role":"assistant"}],"parallel_tool_calls":true,"presence_penalty":0.0,"previous_response_id":null,"prompt_cache_key":null,"prompt_cache_retention":"in_memory","reasoning":{"context":null,"effort":null,"summary":null},"safety_identifier":null,"service_tier":"default","store":false,"temperature":1.0,"text":{"format":{"type":"json_object"},"verbosity":"medium"},"tool_choice":"auto","tool_usage":{"image_gen":{"input_tokens":0,"input_tokens_details":{"image_tokens":0,"text_tokens":0},"output_tokens":0,"output_tokens_details":{"image_tokens":0,"text_tokens":0},"total_tokens":0},"web_search":{"num_requests":0}},"tools":[],"top_logprobs":0,"top_p":1.0,"truncation":"disabled","usage":{"input_tokens":72,"input_tokens_details":{"cache_write_tokens":0,"cache_write_tokens_details":{"ttl_12h_tokens":0,"ttl_30m_tokens":0},"cached_tokens":0},"output_tokens":21,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":93},"user":null,"metadata":{}},"sequence_number":27}
 
-  recorded_at: Mon, 09 Jun 2025 19:53:03 GMT
-recorded_with: VCR 6.3.1
+  recorded_at: Thu, 03 Dec 2026 21:49:02 GMT
+recorded_with: VCR 6.4.1
 ...

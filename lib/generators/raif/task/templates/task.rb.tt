@@ -3,7 +3,9 @@
     # Set the response format for the task. Options are :html, :text, or :json.
     llm_response_format :<%= options[:response_format] %>
 
-    # Set the temperature for the task
+    # Optional: Set the temperature for the task. When unset, the model's registered
+    # temperature or Raif.config.default_llm_temperature applies, and otherwise the
+    # provider's own default.
     # llm_temperature 0.7
 
     # Optional: Set the allowed tags for the task. Only relevant if response_format is :html.

@@ -169,6 +169,29 @@ RSpec.describe Raif::Task, type: :model do
       end
     end
 
+    context "when the model refuses the prompt" do
+      it "marks the task failed without reporting the refusal, and still reports other errors" do
+        allow(Rails.error).to receive(:report)
+        stub_raif_task(Raif::TestTask) { |_messages| raise Raif::Errors::RefusalError, "refused (finish reason: refusal)" }
+
+        task = Raif::TestTask.run(creator: user)
+
+        expect(task.reload).to be_failed
+        expect(Rails.error).not_to have_received(:report)
+
+        stub_raif_task(Raif::TestTask) { |_messages| raise Raif::Errors::AbortedResponseError, "stopped (finish reason: RECITATION)" }
+
+        Raif::TestTask.run(creator: user)
+
+        expect(Rails.error).to have_received(:report).with(
+          an_instance_of(Raif::Errors::AbortedResponseError),
+          handled: true,
+          severity: :error,
+          context: { component: "raif_task", action: "Raif::TestTask" }
+        )
+      end
+    end
+
     context "when populate_prompts makes the task invalid" do
       before do
         stub_raif_task(Raif::TestTask) do |_messages|
@@ -294,7 +317,7 @@ RSpec.describe Raif::Task, type: :model do
 
         expect(task.raif_model_completion).to be_persisted
         expect(task.raif_model_completion.source).to eq(task)
-        expect(task.raif_model_completion.temperature).to eq(0.7) # Raif::TestHtmlTask doesn't set a temperature, so it inherits the default
+        expect(task.raif_model_completion.temperature).to be_nil # Raif::TestHtmlTask sets no temperature, and neither does its model or the config
         expect(task.raif_model_completion.raw_response).to eq("<p>Why is a pirate's favorite letter 'R'?</p><p>Because, if you think about it, <strong style='color: red;'>'R'</strong> is the only letter that makes sense.</p>") # rubocop:disable Layout/LineLength
       end
     end

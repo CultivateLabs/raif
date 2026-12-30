@@ -385,8 +385,8 @@ RSpec.describe Raif::Llms::Bedrock, type: :model do
         expect(inference_config_for(0)).to eq(max_tokens: 8192, temperature: 0.0)
       end
 
-      it "sends the default temperature when the completion has none" do
-        expect(inference_config_for(nil)).to eq(max_tokens: 8192, temperature: 0.7)
+      it "leaves the temperature out when nothing sets one" do
+        expect(inference_config_for(nil)).to eq(max_tokens: 8192)
       end
     end
   end

@@ -17,6 +17,10 @@ module Raif
     @default_llms ||= Raif::ModelManifest::RegistryData.llm_configs(model_manifest).transform_keys(&:constantize)
   end
 
+  def self.default_retired_llms
+    @default_retired_llms ||= Raif::ModelManifest::RegistryData.retired_llm_configs(model_manifest).transform_keys(&:constantize)
+  end
+
   def self.default_embedding_models
     @default_embedding_models ||= Raif::ModelManifest::RegistryData.embedding_configs(model_manifest).transform_keys(&:constantize)
   end

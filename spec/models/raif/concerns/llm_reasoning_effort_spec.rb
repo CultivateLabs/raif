@@ -96,7 +96,8 @@ RSpec.describe Raif::Concerns::LlmReasoningEffort do
     it "raises on the first resolve, on any model, for a level the named model does not accept" do
       klass = declaring_class { llm_reasoning_effort google_gemini_4_carbon: :none }
 
-      expect { klass.new.reasoning_effort_for(haiku) }.to raise_error(ArgumentError, /google_gemini_4_carbon does not accept :none/)
+      expect { klass.new.reasoning_effort_for(haiku) }
+        .to raise_error(ArgumentError, /google_gemini_4_carbon does not accept :none.*:low, :medium, :high/)
     end
 
     it "checks a subclass's own declaration even after its parent passed" do
@@ -125,7 +126,7 @@ RSpec.describe Raif::Concerns::LlmReasoningEffort do
 
     it "raises at declaration for a nil level or for both a hash and keywords" do
       expect { declaring_class { llm_reasoning_effort google_gemini_4_carbon: nil } }.to raise_error(ArgumentError, /nil/)
-      expect { declaring_class { llm_reasoning_effort({ google_gemini_4_carbon: :low }, google_gemini_4_argon: :low) } }
+      expect { declaring_class { llm_reasoning_effort({ google_gemini_4_carbon: :low }, google_gemini_4_hydrogen: :low) } }
         .to raise_error(ArgumentError, /either/)
     end
   end

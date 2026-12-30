@@ -2,16 +2,16 @@
 http_interactions:
 - request:
     method: post
-    uri: https://api.mistral.ai/v1/responses
+    uri: https://api.mistral.ai/v1/conversations
     body:
       encoding: UTF-8
-      string: '{"model":"mistral-large-4-0","input":[{"role":"user","content":[{"type":"input_text","text":"Say
-        hello in one short sentence."}]}],"store":false,"temperature":0.7,"stream":true}'
+      string: '{"model":"mistral-large-4-0","inputs":[{"role":"user","content":[{"type":"text","text":"Say
+        hello in one short sentence."}]}],"store":false,"completion_args":{"temperature":0.7},"stream":true}'
     headers:
       Authorization:
       - "<PLACEHOLDER_AUTHORIZATION>"
       User-Agent:
-      - Faraday v2.15.1
+      - Faraday v2.16.0
       Content-Type:
       - application/json
       Accept-Encoding:
@@ -24,7 +24,7 @@ http_interactions:
       message: OK
     headers:
       Date:
-      - Tue, 08 Dec 2026 23:27:31 GMT
+      - Fri, 18 Dec 2026 21:08:37 GMT
       Content-Type:
       - text/event-stream; charset=utf-8
       Transfer-Encoding:
@@ -32,27 +32,19 @@ http_interactions:
       Connection:
       - keep-alive
       Mistral-Correlation-Id:
-      - "<MISTRAL_CORRELATION_ID>"
+      - "<KONG_REQUEST_ID>"
       X-Kong-Request-Id:
       - "<KONG_REQUEST_ID>"
-      X-Ratelimit-Limit-Req-Minute:
-      - '1000'
-      X-Ratelimit-Remaining-Req-Minute:
-      - '999'
-      X-Ratelimit-Limit-Tokens-Minute:
-      - '15000000'
-      X-Ratelimit-Remaining-Tokens-Minute:
-      - '15000000'
       X-Envoy-Upstream-Service-Time:
-      - '1874'
+      - '484'
       Server:
       - cloudflare
       Access-Control-Allow-Origin:
       - "*"
       X-Kong-Upstream-Latency:
-      - '1876'
+      - '489'
       X-Kong-Proxy-Latency:
-      - '12'
+      - '11'
       X-Content-Type-Options:
       - nosniff
       Cf-Cache-Status:
@@ -60,165 +52,183 @@ http_interactions:
       Strict-Transport-Security:
       - max-age=15552000; includeSubDomains; preload
       Cf-Ray:
-      - a66f8a839bd6f733-CVG
+      - a6c124d2bccdbebb-CVG
       Alt-Svc:
       - h3=":443"; ma=86400
     body:
       encoding: UTF-8
       string: |+
-        event: response.created
-        data: {"response":{"id":"resp_abc123","access_programs":null,"created_at":1796772451.0,"error":null,"incomplete_details":null,"instructions":null,"metadata":{},"model":"mistral-large-4-0","object":"response","output":[],"parallel_tool_calls":true,"temperature":0.7,"tool_choice":"auto","tools":[],"top_p":null,"background":false,"completed_at":null,"conversation":null,"max_output_tokens":null,"max_tool_calls":null,"moderation":null,"previous_response_id":null,"prompt":null,"prompt_cache_diagnostics":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"reasoning":{"context":null,"effort":null,"generate_summary":null,"mode":null,"summary":null},"safety_identifier":null,"service_tier":null,"status":"in_progress","text":{"format":{"type":"text"},"verbosity":null},"tool_usage":null,"top_logprobs":null,"truncation":"disabled","usage":null,"user":null,"store":false},"sequence_number":0,"type":"response.created"}
+        event: conversation.response.started
+        data: {"type":"conversation.response.started","created_at":"2026-12-18T21:08:37.477223Z","conversation_id":"conv_abc123"}
 
-        event: response.in_progress
-        data: {"response":{"id":"resp_abc123","access_programs":null,"created_at":1796772451.0,"error":null,"incomplete_details":null,"instructions":null,"metadata":{},"model":"mistral-large-4-0","object":"response","output":[],"parallel_tool_calls":true,"temperature":0.7,"tool_choice":"auto","tools":[],"top_p":null,"background":false,"completed_at":null,"conversation":null,"max_output_tokens":null,"max_tool_calls":null,"moderation":null,"previous_response_id":null,"prompt":null,"prompt_cache_diagnostics":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"reasoning":{"context":null,"effort":null,"generate_summary":null,"mode":null,"summary":null},"safety_identifier":null,"service_tier":null,"status":"in_progress","text":{"format":{"type":"text"},"verbosity":null},"tool_usage":null,"top_logprobs":null,"truncation":"disabled","usage":null,"user":null,"store":false},"sequence_number":1,"type":"response.in_progress"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:37.495905Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":"The user wants me"}],"closed":true}}
 
-        event: response.output_item.added
-        data: {"item":{"id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","summary":[],"type":"reasoning","content":[],"encrypted_content":null,"status":"in_progress"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:37.548272Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" to say hello in one short sentence."}],"closed":true}}
 
-        event: response.content_part.added
-        data: {"content_index":0,"item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"part":{"text":"","type":"reasoning_text"},"sequence_number":3,"type":"response.content_part.added"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:37.599372Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" This is a simple request. I should"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":"The user wants me","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":4,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:37.716921Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" respond with a brief greeting.\n\nPossible responses:\n-"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" to say hello in one short sentence.","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":5,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:37.776014Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" \"Hello there!\"\n- \"Hi!"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" This is a very simple request. I","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":6,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:37.843405Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" Nice to meet you.\"\n- \"Hello,"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" should provide a brief, friendly greeting in","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":7,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:37.934865Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" how can I help you today?\"\n- \"Hey"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" a single sentence.\n\nPossible responses:\n-","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":8,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:37.979264Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" there!\"\n\nI need to keep it to"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" \"Hello there!\"\n- \"Hi,","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":9,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.033460Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" one short sentence as requested. \"Hello"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" how are you?\"\n- \"Hello!","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":10,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.112547Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" there!\" or \"Hi! How can I help you"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" Nice to meet you.\"\n- \"Hey,","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":11,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.177044Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" today?\" both work. The second one is slightly"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" hello!\"\n\nI'll go with something simple","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":12,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.270967Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" longer but still one sentence and more helpful. But"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" and friendly like \"Hello there!\" or \"Hi","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":13,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.365123Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" the user just asked to say hello, not"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":"! How can I help you today?\" But","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":14,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.420181Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" necessarily to offer help. However, being helpful is"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" the user just said \"say hello\" so maybe just","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":15,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.528414Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" good.\n\nLet's go with something simple and friendly:"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" \"Hello!\" is sufficient, though that","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":16,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.574749Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" \"Hello! How can I help you"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":"'s very short. \"Hello, how are","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":17,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.655498Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" today?\" - that's one sentence.\n\nOr even"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" you?\" is one short sentence. Or","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":18,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.707843Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" shorter: \"Hello there!\"\n\nActually,"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" \"Hello there, friend!\"\n\nLet me keep it simple","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":19,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.812137Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" looking at the tone guidelines, I should be succ"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":": \"Hello! How are you today?\"","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":20,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.874556Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":"inct, active, and helpful. \"Hello!"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" - that's one sentence. Or just","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":21,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.957754Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" How can I help you today?\" fits"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" \"Hello there!\"\n\nActually, \"Hello","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":22,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:38.989210Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" well.\n\nWait, the user said \"one"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":"!\" is technically one short sentence, but maybe","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":23,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.039789Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" short sentence\" - so I should respect"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" too short. \"Hello, nice to meet you!\"","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":24,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.103147Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" that constraint strictly.\n\n\"Hello! How can I help"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" is good. I'll go with \"","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":25,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.122090Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" you today?\" is one sentence.\n\""}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":"Hello there!\" or \"Hi! How's","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":26,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.166529Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":"Hello there!\" is one sentence and shorter.\n\nI'll"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" it going?\"\n\nLet's do: \"Hello!","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":27,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.282921Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" go with: \"Hello! How can"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" How can I help you today?\" -","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":28,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.305540Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" I help you today?\" - it's friendly"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" that's friendly and one sentence.\n\nOr even","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":29,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.389395Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" and opens the conversation.\n\nActually, maybe"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" simpler: \"Hello there!\"\n\nI think","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":30,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.491103Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" just \"Hello!\" is too short? No"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" \"Hello! How are you doing today?\" works","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":31,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.702376Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":", it's fine. But \"Hello"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" well. But maybe the user wants just a","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":32,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.719454Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":"! How can I help you today?\""}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" greeting. Let's go with \"Hello there!\"","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":33,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.728842Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" is more engaging.\n\nLet me check: is"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" - it's warm and one short sentence.\n\n","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":34,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.741962Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" \"Hello! How can I help you today?\" considered"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":"Actually, looking at the constraint \"one","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":35,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.753755Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" one sentence? Yes, it has one"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" short sentence\" - \"Hello!\" is one","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":36,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.878910Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" question mark at the end, but actually"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" word, which is a sentence. But","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":37,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:39.943314Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" it has an exclamation and a question mark"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" \"Hello there!\" is better. Or \"Hi","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":38,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.024521Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":"... technically that's two sentences if we're being"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":", how are you?\"\n\nI'll provide:","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":39,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.135958Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" pedantic about punctuation, but grammatically it"}],"closed":true}}
 
-        event: response.reasoning_text.delta
-        data: {"content_index":0,"delta":" \"Hello! How are you today?\"","item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":40,"type":"response.reasoning_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.235912Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":"'s often considered one sentence with two clauses,"}],"closed":true}}
 
-        event: response.output_item.added
-        data: {"item":{"id":"msg_abc123","content":[],"role":"assistant","status":"in_progress","type":"message","phase":null},"output_index":1,"sequence_number":41,"type":"response.output_item.added"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.312370Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" or two sentences. To be safe, I"}],"closed":true}}
 
-        event: response.content_part.added
-        data: {"content_index":0,"item_id":"msg_abc123","output_index":1,"part":{"annotations":[],"text":"","type":"output_text","logprobs":null},"sequence_number":42,"type":"response.content_part.added"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.386287Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" should use one punctuation mark.\n\n\"Hello,"}],"closed":true}}
 
-        event: response.output_text.delta
-        data: {"content_index":0,"delta":"Hello! How are you today?","item_id":"msg_abc123","logprobs":[],"output_index":1,"sequence_number":43,"type":"response.output_text.delta"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.438040Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" how can I help you today?\" -"}],"closed":true}}
 
-        event: response.reasoning_text.done
-        data: {"content_index":0,"item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"sequence_number":44,"text":"The user wants me to say hello in one short sentence. This is a very simple request. I should provide a brief, friendly greeting in a single sentence.\n\nPossible responses:\n- \"Hello there!\"\n- \"Hi, how are you?\"\n- \"Hello! Nice to meet you.\"\n- \"Hey, hello!\"\n\nI'll go with something simple and friendly like \"Hello there!\" or \"Hi! How can I help you today?\" But the user just said \"say hello\" so maybe just \"Hello!\" is sufficient, though that's very short. \"Hello, how are you?\" is one short sentence. Or \"Hello there, friend!\"\n\nLet me keep it simple: \"Hello! How are you today?\" - that's one sentence. Or just \"Hello there!\"\n\nActually, \"Hello!\" is technically one short sentence, but maybe too short. \"Hello, nice to meet you!\" is good. I'll go with \"Hello there!\" or \"Hi! How's it going?\"\n\nLet's do: \"Hello! How can I help you today?\" - that's friendly and one sentence.\n\nOr even simpler: \"Hello there!\"\n\nI think \"Hello! How are you doing today?\" works well. But maybe the user wants just a greeting. Let's go with \"Hello there!\" - it's warm and one short sentence.\n\nActually, looking at the constraint \"one short sentence\" - \"Hello!\" is one word, which is a sentence. But \"Hello there!\" is better. Or \"Hi, how are you?\"\n\nI'll provide: \"Hello! How are you today?\"","type":"response.reasoning_text.done"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.511316Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" one sentence.\n\"Hello there!\" - one sentence.\n\n"}],"closed":true}}
 
-        event: response.content_part.done
-        data: {"content_index":0,"item_id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","output_index":0,"part":{"text":"The user wants me to say hello in one short sentence. This is a very simple request. I should provide a brief, friendly greeting in a single sentence.\n\nPossible responses:\n- \"Hello there!\"\n- \"Hi, how are you?\"\n- \"Hello! Nice to meet you.\"\n- \"Hey, hello!\"\n\nI'll go with something simple and friendly like \"Hello there!\" or \"Hi! How can I help you today?\" But the user just said \"say hello\" so maybe just \"Hello!\" is sufficient, though that's very short. \"Hello, how are you?\" is one short sentence. Or \"Hello there, friend!\"\n\nLet me keep it simple: \"Hello! How are you today?\" - that's one sentence. Or just \"Hello there!\"\n\nActually, \"Hello!\" is technically one short sentence, but maybe too short. \"Hello, nice to meet you!\" is good. I'll go with \"Hello there!\" or \"Hi! How's it going?\"\n\nLet's do: \"Hello! How can I help you today?\" - that's friendly and one sentence.\n\nOr even simpler: \"Hello there!\"\n\nI think \"Hello! How are you doing today?\" works well. But maybe the user wants just a greeting. Let's go with \"Hello there!\" - it's warm and one short sentence.\n\nActually, looking at the constraint \"one short sentence\" - \"Hello!\" is one word, which is a sentence. But \"Hello there!\" is better. Or \"Hi, how are you?\"\n\nI'll provide: \"Hello! How are you today?\"","type":"reasoning_text"},"sequence_number":45,"type":"response.content_part.done"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.609171Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":"I'll go with \"Hello! How can I help"}],"closed":true}}
 
-        event: response.output_item.done
-        data: {"item":{"id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","summary":[],"type":"reasoning","content":[{"text":"The user wants me to say hello in one short sentence. This is a very simple request. I should provide a brief, friendly greeting in a single sentence.\n\nPossible responses:\n- \"Hello there!\"\n- \"Hi, how are you?\"\n- \"Hello! Nice to meet you.\"\n- \"Hey, hello!\"\n\nI'll go with something simple and friendly like \"Hello there!\" or \"Hi! How can I help you today?\" But the user just said \"say hello\" so maybe just \"Hello!\" is sufficient, though that's very short. \"Hello, how are you?\" is one short sentence. Or \"Hello there, friend!\"\n\nLet me keep it simple: \"Hello! How are you today?\" - that's one sentence. Or just \"Hello there!\"\n\nActually, \"Hello!\" is technically one short sentence, but maybe too short. \"Hello, nice to meet you!\" is good. I'll go with \"Hello there!\" or \"Hi! How's it going?\"\n\nLet's do: \"Hello! How can I help you today?\" - that's friendly and one sentence.\n\nOr even simpler: \"Hello there!\"\n\nI think \"Hello! How are you doing today?\" works well. But maybe the user wants just a greeting. Let's go with \"Hello there!\" - it's warm and one short sentence.\n\nActually, looking at the constraint \"one short sentence\" - \"Hello!\" is one word, which is a sentence. But \"Hello there!\" is better. Or \"Hi, how are you?\"\n\nI'll provide: \"Hello! How are you today?\"","type":"reasoning_text"}],"encrypted_content":null,"status":"completed"},"output_index":0,"sequence_number":46,"type":"response.output_item.done"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.714219Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" you today?\" - even though it has two punctuation marks"}],"closed":true}}
 
-        event: response.output_text.done
-        data: {"content_index":0,"item_id":"msg_abc123","logprobs":[],"output_index":1,"sequence_number":47,"text":"Hello! How are you today?","type":"response.output_text.done"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.756749Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":", it's commonly treated as one convers"}],"closed":true}}
 
-        event: response.content_part.done
-        data: {"content_index":0,"item_id":"msg_abc123","output_index":1,"part":{"annotations":[],"text":"Hello! How are you today?","type":"output_text","logprobs":null},"sequence_number":48,"type":"response.content_part.done"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.842909Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":"ational unit. But to be strictly correct with"}],"closed":true}}
 
-        event: response.output_item.done
-        data: {"item":{"id":"msg_abc123","content":[{"annotations":[],"text":"Hello! How are you today?","type":"output_text","logprobs":null}],"role":"assistant","status":"completed","type":"message","phase":null},"output_index":1,"sequence_number":49,"type":"response.output_item.done"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.938808Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" \"one sentence,\" I should probably use: \"Hello"}],"closed":true}}
 
-        event: response.completed
-        data: {"response":{"id":"resp_abc123","access_programs":null,"created_at":1796772451.0,"error":null,"incomplete_details":null,"instructions":null,"metadata":{},"model":"mistral-large-4-0","object":"response","output":[{"id":"rs_a5bd88ce618e47a7b0f27bdc8b96a3a6","summary":[],"type":"reasoning","content":[{"text":"The user wants me to say hello in one short sentence. This is a very simple request. I should provide a brief, friendly greeting in a single sentence.\n\nPossible responses:\n- \"Hello there!\"\n- \"Hi, how are you?\"\n- \"Hello! Nice to meet you.\"\n- \"Hey, hello!\"\n\nI'll go with something simple and friendly like \"Hello there!\" or \"Hi! How can I help you today?\" But the user just said \"say hello\" so maybe just \"Hello!\" is sufficient, though that's very short. \"Hello, how are you?\" is one short sentence. Or \"Hello there, friend!\"\n\nLet me keep it simple: \"Hello! How are you today?\" - that's one sentence. Or just \"Hello there!\"\n\nActually, \"Hello!\" is technically one short sentence, but maybe too short. \"Hello, nice to meet you!\" is good. I'll go with \"Hello there!\" or \"Hi! How's it going?\"\n\nLet's do: \"Hello! How can I help you today?\" - that's friendly and one sentence.\n\nOr even simpler: \"Hello there!\"\n\nI think \"Hello! How are you doing today?\" works well. But maybe the user wants just a greeting. Let's go with \"Hello there!\" - it's warm and one short sentence.\n\nActually, looking at the constraint \"one short sentence\" - \"Hello!\" is one word, which is a sentence. But \"Hello there!\" is better. Or \"Hi, how are you?\"\n\nI'll provide: \"Hello! How are you today?\"","type":"reasoning_text"}],"encrypted_content":null,"status":"completed"},{"id":"msg_abc123","content":[{"annotations":[],"text":"Hello! How are you today?","type":"output_text","logprobs":null}],"role":"assistant","status":"completed","type":"message","phase":null}],"parallel_tool_calls":true,"temperature":0.7,"tool_choice":"auto","tools":[],"top_p":null,"background":false,"completed_at":1796772454.0,"conversation":null,"max_output_tokens":null,"max_tool_calls":null,"moderation":null,"previous_response_id":null,"prompt":null,"prompt_cache_diagnostics":null,"prompt_cache_key":null,"prompt_cache_options":null,"prompt_cache_retention":null,"reasoning":{"context":null,"effort":null,"generate_summary":null,"mode":null,"summary":null},"safety_identifier":null,"service_tier":null,"status":"completed","text":{"format":{"type":"text"},"verbosity":null},"tool_usage":null,"top_logprobs":null,"truncation":"disabled","usage":{"input_tokens":22,"input_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"output_tokens":332,"output_tokens_details":{"reasoning_tokens":322},"total_tokens":354},"user":null,"store":false},"sequence_number":50,"type":"response.completed"}
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:40.964228Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":", how can I help you today?\""}],"closed":true}}
 
-  recorded_at: Tue, 08 Dec 2026 23:27:34 GMT
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.025089Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" or just \"Hello there!\"\n\nLet's go with"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.068791Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":": \"Hello, how can I help"}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.108231Z","output_index":0,"id":"msg_abc123","content_index":0,"model":"mistral-large-4-0","role":"assistant","content":{"type":"thinking","thinking":[{"type":"text","text":" you today?\""}],"closed":true}}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.108252Z","output_index":0,"id":"msg_abc123","content_index":1,"model":"mistral-large-4-0","role":"assistant","content":"Hello, how can"}
+
+        event: message.output.delta
+        data: {"type":"message.output.delta","created_at":"2026-12-18T21:08:41.151226Z","output_index":0,"id":"msg_abc123","content_index":1,"model":"mistral-large-4-0","role":"assistant","content":" I help you today?"}
+
+        event: conversation.response.done
+        data: {"type":"conversation.response.done","created_at":"2026-12-18T21:08:41.154297Z","usage":{"prompt_tokens":22,"completion_tokens":487,"total_tokens":509}}
+
+  recorded_at: Fri, 18 Dec 2026 21:08:41 GMT
 recorded_with: VCR 6.4.1
 ...

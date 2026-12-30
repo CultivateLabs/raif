@@ -241,6 +241,35 @@ RSpec.describe Smoke::Checks do
       end
     end
 
+    context "with levels" do
+      it "sends only the requested level" do
+        result = described_class.run_for(effort_entry, only: "reasoning_effort", levels: [:medium])
+
+        expect(effort_llm.levels_sent).to eq([:medium])
+        expect(result["reasoning_effort"]).to eq(status: :pass, detail: "medium=PASS")
+      end
+
+      it "runs the declared subset in declared order when some requested levels are not declared" do
+        described_class.run_for(effort_entry, only: "reasoning_effort", levels: %i[high max low])
+
+        expect(effort_llm.levels_sent).to eq(%i[low high])
+      end
+
+      it "reports SKIP and sends nothing when none of the requested levels are declared" do
+        result = described_class.run_for(effort_entry, only: "reasoning_effort", levels: [:max]).fetch("reasoning_effort")
+
+        expect(effort_llm.levels_sent).to be_empty
+        expect(result[:status]).to eq(:skip)
+        expect(result[:detail]).to include("max")
+      end
+
+      it "runs every declared level when levels is nil" do
+        described_class.run_for(effort_entry, only: "reasoning_effort", levels: nil)
+
+        expect(effort_llm.levels_sent).to eq(%i[low medium high])
+      end
+    end
+
     it "reports SKIP for a model that declares no levels" do
       result = described_class.run_for(entry, only: "reasoning_effort")
 
