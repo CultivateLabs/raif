@@ -406,16 +406,15 @@ module Raif
       end
     end
 
-    # Gives up on a batch the provider never confirmed accepting, then runs its
-    # completion handler. Both happen in one transaction: the recovery sweep skips
-    # a batch with no provider ID, so a handler that raises must leave this one
-    # unresolved for the next expiry run.
+    # Gives up on a batch the provider never confirmed accepting. When the provider
+    # did return an ID and only saving it failed, follows that batch instead, since
+    # running the work again would pay for it twice.
     def expire_unconfirmed_submission!(timeout:)
       with_lock do
         next unless submission_unresolved? && submission_started_at <= timeout.ago
+        next if confirm_reported_batch!
 
         fail_unfinished!("The provider did not confirm the batch within #{timeout.inspect}")
-        dispatch_completion_handler!
       end
     end
 
@@ -495,6 +494,17 @@ module Raif
     end
 
   private
+
+    def confirm_reported_batch!
+      reported_id = provider_response["reported_batch_id"]
+      return false if reported_id.blank?
+
+      confirm_submission!(submission_key: submission_key, provider_batch_id: reported_id)
+      true
+    rescue Raif::Errors::InvalidBatchError
+      # An ID that fails the format check can never be polled.
+      false
+    end
 
     def fail_unfinished!(reason)
       reason_str = reason.to_s.truncate(255)

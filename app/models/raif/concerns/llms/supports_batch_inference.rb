@@ -190,10 +190,20 @@ protected
     end
     if batch.submission_unresolved?
       Raif.logger.error("Batch ##{batch.id} submission #{key} needs reconciliation after #{error.class}")
-    elsif attributes && batch.provider_batch_id.blank?
-      Raif.logger.error("Batch ##{batch.id} was given up on before the provider accepted it as #{attributes[:provider_batch_id]}")
+    elsif attributes && attributes[:provider_batch_id] != batch.provider_batch_id
+      report_untracked_batch(batch, attributes[:provider_batch_id])
     end
     batch
+  end
+
+  # The submission was settled while its create request was still running, by the
+  # submission timeout or by hand, so the work may already be running elsewhere.
+  def report_untracked_batch(batch, provider_batch_id)
+    message = "Batch ##{batch.id} was accepted by the provider as #{provider_batch_id} after its submission was settled " \
+      "(status=#{batch.status}). Raif is not tracking it, and it may be billed."
+    Raif.logger.error(message)
+    Rails.error.report(Raif::Errors::InvalidBatchError.new(message), handled: true, severity: :error,
+      context: { component: "raif_batch_submission", batch_id: batch.id, provider_batch_id: provider_batch_id })
   end
 
   def batch_create_not_accepted?(error)

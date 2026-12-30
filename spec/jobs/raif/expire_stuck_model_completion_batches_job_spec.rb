@@ -202,18 +202,47 @@ RSpec.describe Raif::ExpireStuckModelCompletionBatchesJob, type: :job do
       expect(batch.reload.status).to eq("submission_unknown")
     end
 
-    it "leaves the batch unresolved when its handler raises, so the next run tries again" do
+    it "commits the failure before the handler runs, and runs a handler that raised again on the next run" do
       batch
       allow(Rails.error).to receive(:report)
       allow(UnconfirmedHandlerStub).to receive(:handle_batch_completion).and_raise(StandardError, "synthetic handler failure")
       described_class.perform_now
-      expect(batch.reload.status).to eq("submission_unknown")
-      expect(completion.reload).not_to be_failed
+      expect(batch.reload).to have_attributes(status: "failed", handler_dispatched_at: nil)
+      expect(completion.reload).to be_failed
       expect(Rails.error).to have_received(:report).once
 
       allow(UnconfirmedHandlerStub).to receive(:handle_batch_completion).and_call_original
+      2.times { described_class.perform_now }
+      expect(handled).to eq([[batch.id, "failed"]])
+    end
+
+    it "stops running a raising handler once the batch failed longer ago than the max age" do
+      batch.update!(status: "failed", failed_at: 27.hours.ago, results_fetched_at: 27.hours.ago)
       described_class.perform_now
-      expect(batch.reload.status).to eq("failed")
+      expect(handled).to be_empty
+    end
+
+    it "does not run the handler of a pending batch the host app failed itself" do
+      batch.confirm_nonacceptance!(submission_key: "key")
+      batch.force_fail!(reason: "Host app gave up")
+      described_class.perform_now
+      expect(handled).to be_empty
+    end
+
+    it "follows the batch instead when the provider returned an ID that was never saved" do
+      batch.update!(provider_response: batch.provider_response.merge("reported_batch_id" => "msgbatch_known"))
+
+      expect { described_class.perform_now }.to have_enqueued_job(Raif::PollModelCompletionBatchJob).with(batch.id)
+
+      expect(batch.reload).to have_attributes(status: "submitted", provider_batch_id: "msgbatch_known", next_poll_at: be_present)
+      expect(completion).not_to be_failed
+      expect(handled).to be_empty
+    end
+
+    it "gives up when the reported ID is not usable" do
+      batch.update!(provider_response: batch.provider_response.merge("reported_batch_id" => "../not an id"))
+      described_class.perform_now
+      expect(batch.reload).to have_attributes(status: "failed", provider_batch_id: nil)
       expect(handled).to eq([[batch.id, "failed"]])
     end
 

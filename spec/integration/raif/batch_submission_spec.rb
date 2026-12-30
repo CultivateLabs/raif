@@ -162,10 +162,10 @@ RSpec.describe "Batch submission", type: :model do
     end
   end
 
-  it "logs the provider id when a batch is accepted after Raif gave up on it" do
+  it "reports the provider id when a batch is accepted after Raif gave up on it" do
     batch = FB.create(:raif_model_completion_batch_anthropic)
     Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "one", creator: FB.build(:raif_test_user))
-    allow(Raif.logger).to receive(:error)
+    allow(Rails.error).to receive(:report)
     stub_request(:post, create_url).to_return do
       travel(2.hours) { Raif::ExpireStuckModelCompletionBatchesJob.perform_now }
       { headers: headers, body: { id: "accepted", processing_status: "in_progress" }.to_json }
@@ -173,7 +173,10 @@ RSpec.describe "Batch submission", type: :model do
 
     expect { batch.submit! }.not_to have_enqueued_job(Raif::PollModelCompletionBatchJob)
     expect(batch.reload).to have_attributes(status: "failed", provider_batch_id: nil)
-    expect(Raif.logger).to have_received(:error).with(/given up on before the provider accepted it as accepted/)
+    expect(Rails.error).to have_received(:report).with(
+      an_object_having_attributes(message: /accepted by the provider as accepted after its submission was settled \(status=failed\)/),
+      hash_including(context: hash_including(batch_id: batch.id, provider_batch_id: "accepted"))
+    )
   end
 
   it "never polls a confirmation rolled back by the caller" do

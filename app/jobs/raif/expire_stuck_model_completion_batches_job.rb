@@ -35,6 +35,13 @@ module Raif
           end
         end
 
+      expire_unconfirmed_submissions
+      dispatch_unconfirmed_handlers(cutoff)
+    end
+
+  private
+
+    def expire_unconfirmed_submissions
       timeout = Raif.config.model_completion_batch_submission_timeout
       return if timeout.nil?
 
@@ -43,7 +50,19 @@ module Raif
       end
     end
 
-  private
+    # The recovery sweep skips a batch with no provider ID, so a handler that raised
+    # is run again here. The submission key tells these batches from ones the host
+    # app failed itself, whose handler it may have left out on purpose.
+    def dispatch_unconfirmed_handlers(cutoff)
+      Raif::ModelCompletionBatch.failed
+        .where(provider_batch_id: nil, handler_dispatched_at: nil, failed_at: cutoff..)
+        .where.not(completion_handler_class_name: [nil, ""])
+        .find_each do |batch|
+          next if batch.submission_key.blank?
+
+          rescue_per_batch(batch) { batch.dispatch_completion_handler! }
+        end
+    end
 
     # Per-batch rescue so a single bad handler (or a transient DB hiccup
     # mid-force_fail!) doesn't block expiry of every later batch in the
