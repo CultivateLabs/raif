@@ -70,7 +70,7 @@ Check `batch.submission_unresolved?` after `submit!`. A return from this method 
 | State | What to do |
 | --- | --- |
 | `provider_batch_id` present | Follow the existing batch. When automatic polling is enabled, Raif saves the first poll time together with the provider ID. |
-| `pending` after a local error or a definite rejection such as HTTP 429 | Handle the exception. Fix the request or wait as appropriate before submitting again. |
+| `pending` after a local error, a connection that never opened or a definite rejection such as HTTP 429 | Handle the exception. Fix the request or wait as appropriate before submitting again. |
 | `submitting` or `submission_unknown` | Keep the tasks pending. Avoid a replacement batch or synchronous fallback. Both can duplicate billable work. |
 
 ## One-call shortcut
@@ -92,7 +92,7 @@ Equivalent to the `new` + `add_task` pair above; reach for it when the loop body
 
 ## Reconciling a submission {#reconciling-a-submission}
 
-`Raif::ModelCompletionBatch.submission_unresolved` lists both unresolved states. A worker that stops during submission leaves `submitting` behind. A timeout, connection loss, server error or missing batch ID leaves `submission_unknown`. Raif keeps the original work in both cases and skips polling and expiry until acceptance is confirmed.
+`Raif::ModelCompletionBatch.submission_unresolved` lists both unresolved states. A worker that stops during the create request leaves `submitting` behind. A read timeout, connection reset, server error or missing batch ID leaves `submission_unknown`. A worker shutdown while preparing or uploading the input, or a connection that never opened (refused, failed DNS lookup or connect timeout), returns the batch to `pending` and raises. Raif keeps the original work in both cases and skips polling and expiry until acceptance is confirmed.
 
 1. Check that the submitting worker has stopped. Save `key = batch.submission_key` for the attempt you are investigating. In the admin batch details, **Provider response** includes this local key and the submission time. Look for `input_file_id` on file uploads or `reported_batch_id` if saving an accepted response failed.
 2. Verify the outcome with the provider. The local key guards against applying a decision to a later attempt. It does not guarantee that the provider can look up or deduplicate a request. An elapsed timeout or an empty search alone cannot prove rejection.

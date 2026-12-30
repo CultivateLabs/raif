@@ -144,6 +144,24 @@ RSpec.describe "Batch submission", type: :model do
     end
   end
 
+  [Interrupt.new, SignalException.new("TERM")].each do |shutdown|
+    it "lets a redelivered job submit after #{shutdown.class} stops the file upload" do
+      batch = FB.create(:raif_model_completion_batch_open_ai_responses)
+      Raif::TestTask.build_for_batch(batch: batch, batch_custom_id: "one", creator: FB.build(:raif_test_user))
+      upload = stub_request(:post, %r{/files\z}).to_raise(shutdown).then.to_return(headers: headers, body: { id: "file_input" }.to_json)
+      create = stub_request(:post, create_url).to_return(headers: headers, body: { id: "accepted", status: "validating" }.to_json)
+
+      expect { batch.submit! }.to raise_error(shutdown.class)
+      expect(batch.reload.status).to eq("pending")
+      expect(create).not_to have_been_requested
+
+      batch.class.find(batch.id).submit!
+      expect(batch.reload.provider_batch_id).to eq("accepted")
+      expect(upload).to have_been_requested.twice
+      expect(create).to have_been_requested.once
+    end
+  end
+
   it "never polls a confirmation rolled back by the caller" do
     batch = FB.create(:raif_model_completion_batch_anthropic, status: "submission_unknown", provider_response: { "submission_key" => "key" })
     batch.class.transaction(requires_new: true) do
@@ -251,11 +269,31 @@ RSpec.describe "Batch submission", type: :model do
       end
 
       it "does not issue a second create after a lost response" do
-        create = stub_request(:post, create_url).to_timeout.then.to_return(headers: headers, body: accepted.to_json)
+        create = stub_request(:post, create_url).to_raise(Net::ReadTimeout).then.to_return(headers: headers, body: accepted.to_json)
         batch.submit!
         expect(create).to have_been_requested.once
         expect(batch.reload.status).to eq("submission_unknown")
         expect(batch.provider_batch_id).to be_nil
+      end
+
+      it "treats a connection reset as a lost response" do
+        create = stub_request(:post, create_url).to_raise(Errno::ECONNRESET)
+        batch.submit!
+        expect(create).to have_been_requested.once
+        expect(batch.reload.status).to eq("submission_unknown")
+      end
+
+      [Errno::ECONNREFUSED, SocketError, Net::OpenTimeout].each do |error_class|
+        it "returns the batch to pending when #{error_class} stops the connection from opening" do
+          create = stub_request(:post, create_url).to_raise(error_class).then.to_return(headers: headers, body: accepted.to_json)
+          expect { batch.submit! }.to raise_error(Faraday::ConnectionFailed)
+          expect(batch.reload.status).to eq("pending")
+          expect(batch.submission_key).to be_nil
+
+          batch.submit!
+          expect(batch.reload.provider_batch_id).to eq("accepted")
+          expect(create).to have_been_requested.twice
+        end
       end
 
       it "checks the database before a stale submit or failure after acceptance" do

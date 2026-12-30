@@ -154,15 +154,20 @@ protected
       batch.update!(provider_response: batch.provider_response.merge("input_file_id" => input_file_id)) if input_file_id
       [path, body]
     end
-  rescue StandardError
-    # Even a failed file upload occurs before the batch create request.
+  rescue StandardError, SignalException
+    # Even a failed file upload occurs before the batch create request. A worker
+    # shutdown raises a SignalException, which StandardError does not cover.
     batch.reload.confirm_nonacceptance!(submission_key: key)
     raise
   end
 
-  # Only a direct rejection of the create request permits another send. A
-  # timeout, server error, malformed response or failed local write can all
-  # follow a successful create. Never wrap this POST in TransientRetry.
+  # Raised while opening the connection, so the create request was never written.
+  UNSENT_REQUEST_ERRORS = [Errno::ECONNREFUSED, SocketError, Net::OpenTimeout].freeze
+
+  # Only a direct rejection of the create request, or a connection that never
+  # opened, permits another send. A read timeout, connection reset, server error,
+  # malformed response or failed local write can all follow a successful create.
+  # Never wrap this POST in TransientRetry.
   def create_remote_batch!(batch, key, path, body)
     response = batch_connection.post(path, body)
     unless response.success? && response.body.is_a?(Hash)
@@ -172,7 +177,7 @@ protected
     attributes = batch_submission_attributes(response.body)
     batch.confirm_submission!(submission_key: key, enqueue_poll: false, **attributes)
   rescue StandardError => error
-    if response.nil? && error.is_a?(Faraday::ClientError) && [400, 401, 403, 404, 413, 415, 422, 429].include?(error.response_status)
+    if response.nil? && batch_create_not_accepted?(error)
       batch.confirm_nonacceptance!(submission_key: key)
       raise
     end
@@ -185,6 +190,15 @@ protected
     end
     Raif.logger.error("Batch ##{batch.id} submission #{key} needs reconciliation after #{error.class}") if batch.submission_unresolved?
     batch
+  end
+
+  def batch_create_not_accepted?(error)
+    case error
+    when Faraday::ClientError
+      [400, 401, 403, 404, 413, 415, 422, 429].include?(error.response_status)
+    when Faraday::ConnectionFailed
+      UNSENT_REQUEST_ERRORS.any? { |error_class| error.wrapped_exception.is_a?(error_class) }
+    end
   end
 
   # Errors that mean a batch entry's response is not a usable answer. They are the
