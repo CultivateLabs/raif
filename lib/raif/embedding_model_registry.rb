@@ -10,8 +10,9 @@ module Raif
     embedding_model.generate_embedding!(input, dimensions:)
   end
 
+  # The test model returns random vectors, so an eval that searches by embedding needs the configured one.
   def self.default_embedding_model_key
-    Rails.env.test? ? :raif_test_embedding_model : Raif.config.default_embedding_model_key
+    Rails.env.test? && !running_evals? ? :raif_test_embedding_model : Raif.config.default_embedding_model_key
   end
 
   def self.register_embedding_model(embedding_model_class, embedding_model_config)

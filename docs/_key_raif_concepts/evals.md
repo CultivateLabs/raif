@@ -158,6 +158,8 @@ bundle exec raif evals --open-live-report
 
 By default, evals are run in your Rails test environment, against a database of their own. Each eval is run in a database transaction, which will be rolled back at the end of the eval.
 
+Embeddings are real in an eval run, as model calls are. `Raif.generate_embedding!` uses `Raif.config.default_embedding_model_key`, so an eval that searches by embedding needs that model's provider enabled, with an API key. Your specs still use Raif's test embedding model, which returns random vectors.
+
 ### The Evals Database
 
 Evals boot in the test environment, because that is where your app loads its test-only gems (FactoryBot, WebMock, and so on), but they do not share its database. Sharing it means your test suite and an eval run block each other: a spec that inserts a row with the same unique key as an eval's uncommitted row waits until that eval rolls back, and a test run that purges or truncates the database does it under a running eval.
