@@ -241,12 +241,10 @@ RSpec.describe "bin/worktree" do
   end
 
   describe "worktree_databases" do
-    it "leaves another worktree's databases whose prefix starts with this one" do
+    it "leaves another worktree's databases whose prefix starts with this one, registered or not" do
       own = %w[raifwt_foo_abc123_development raifwt_foo_abc123_test-2 raifwt_foo_abc123_test_1
         raifwt_foo_abc123_raif_evals raifwt_foo_abc123_scratch]
       names = own + %w[raifwt_foo_abc123_x_def456_development raifwt_foo_abc123_x_def456_test]
-      registry = { "/wt/foo" => { "db_prefix" => "raifwt_foo_abc123" }, "/wt/x" => { "db_prefix" => "raifwt_foo_abc123_x_def456" } }
-      worktree.define_singleton_method(:with_registry) { |&block| block.call(registry) }
       worktree.define_singleton_method(:psql_value) do |sql|
         pattern = Regexp.new(sql[/~ '(.*)'/, 1])
         names.grep(pattern).join("\n")

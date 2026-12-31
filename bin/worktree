@@ -416,13 +416,12 @@ end
 
 # Every <prefix>_* database, whatever created it, except those of another
 # worktree whose prefix starts with this one: raifwt_foo_abc123 is a prefix of
-# raifwt_foo_abc123_x_def456. The prefix holds only [a-z0-9_], so it is safe in
-# the regex.
+# raifwt_foo_abc123_x_def456. The 6-digit hash that ends every prefix tells them
+# apart. The registry could not: it may lack the other worktree's entry. The
+# prefix holds only [a-z0-9_], so it is safe in the regex.
 def worktree_databases(prefix)
-  longer = with_registry { |registry| registry.values.map { |entry| entry["db_prefix"].to_s } }
-    .select { |other| other.start_with?("#{prefix}_") }
-  names = psql_value("SELECT datname FROM pg_database WHERE datname ~ '^#{prefix}_'").lines.map(&:strip).reject(&:empty?)
-  names.reject { |name| longer.any? { |other| name.start_with?("#{other}_") } }
+  psql_value("SELECT datname FROM pg_database WHERE datname ~ '^#{prefix}_'")
+    .lines.map(&:strip).reject { |name| name.empty? || name.delete_prefix(prefix).match?(/_\h{6}_/) }
 end
 
 # The slot is released only after its databases are gone, so a failed run
@@ -549,8 +548,9 @@ USAGE = <<~TEXT
                        setup, it evaluates the checkout's database.yml
                        (ERB included), so run it only for a trusted branch
     teardown [<path>] [--remove]
-                       Drop its databases, free its slot, and with --remove
-                       also delete the checkout
+                       Drop every <db prefix>_* database, made by hand or
+                       not, free its slot, and with --remove also delete
+                       the checkout
     prune              Tear down every environment whose checkout is gone
                        (setup also does this first)
     list               Show every worktree environment
