@@ -210,6 +210,42 @@ task = Raif::Tasks::DocumentSummarization.run(
 
 The current list of valid language keys can be found [here](https://github.com/CultivateLabs/raif/blob/main/lib/raif/languages.rb). A key can also carry a region, such as `en_gb`, `en-GB`, or `es-419`. Raif validates the language part and names the variant in the prompt, for example "British English". A region without its own name reads as the language plus the region, for example "English (NZ)".
 
+# Running a Task Again
+
+`re_run` sends a task's saved prompt and system prompt to its model again. It does not rebuild them, so the prompt template and `run_with` arguments are not read. Pass a block to stream the response, as with `run`.
+
+```ruby
+task = Raif::Tasks::DocumentSummarization.find(task_id)
+task.re_run
+task.parsed_response
+```
+
+When the re-run starts, Raif sets `started_at` and clears `completed_at` and `failed_at`. While it runs, `status` is `:in_progress` and the task is in the `in_progress` scope. The task then records the re-run's outcome as it records a first run's: `completed_at` on success, `failed_at` on failure.
+
+`Raif::Task.run` rescues the error that fails a run and returns the failed task. `re_run` raises it.
+
+`re_run` raises before it changes the task when the task cannot run again:
+
+| Task | Error |
+| --- | --- |
+| Redacted | `Raif::Errors::RedactedSourceError` |
+| Read-only | `ActiveRecord::ReadOnlyRecord` |
+| Invalid | `ActiveRecord::RecordInvalid` |
+| Its `llm_model_key` is not registered | `ArgumentError` |
+| Its `llm_model_key` is retired | `Raif::Errors::RetiredModelError` |
+| Waiting for the result of its [batch](../learn_more/task_batching) | `ArgumentError` |
+
+Any later error marks the task failed, even if its earlier run completed. That includes a veto from `Raif.config.model_completion_authorizer`.
+
+Before you use `re_run`, know what it does not do:
+
+- **It does not send images or files again.** Raif does not store them, so a task loaded from the database runs on its prompt alone and can still complete. Assign `task.images` and `task.files` first (both, using `[]` for none), or start a new task with `run`.
+- **It does not clear the earlier response.** `raw_response` keeps it until the re-run receives a response, so check `completed?` before you use `parsed_response`.
+- **It does not keep a history of attempts.** A successful re-run replaces the task's `raif_model_completion`. After a failed one, both completions remain and `raif_model_completion` can return either, so read the failure from `Raif::ModelCompletion.where(source: task).order(:id).last`. Tool invocations from every run stay on the task.
+- **It does not stop two re-runs of one task from overlapping.** Both call the model, so make sure only one runs at a time.
+
+To keep each attempt, create a new task with `run` instead.
+
 ---
 
 **Read next:** [Conversations](conversations)
