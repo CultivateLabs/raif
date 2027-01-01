@@ -29,9 +29,9 @@ RSpec.describe Raif::Evals::CliJudges::Claude do
     completion
   end
 
-  def run_judge(model_key = :claude_cli_sonnet_5_5, content: "Hello there.")
+  def run_judge(model_key = :claude_cli_sonnet_5_5)
     Raif::Evals::LlmJudges::Binary.run(
-      content_to_judge: content,
+      content_to_judge: "Hello there.",
       criteria: "The content is written in English.",
       llm_model_key: model_key
     )
@@ -151,10 +151,12 @@ RSpec.describe Raif::Evals::CliJudges::Claude do
     cli.respond(stdout: stream(result_event), sleep_before_stdin: 30)
     allow(Raif.config).to receive_messages(evals_cli_judge_timeout: 1, llm_request_max_retries: 0)
 
+    # Not through a judge run, which saves the prompt: MySQL's text columns hold less than this.
+    judge = Raif::Evals::LlmJudges::Binary.create!(llm_model_key: :claude_cli_sonnet_5_5)
+
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    task = run_judge(content: "x" * 200_000)
-    expect(task).to be_failed
-    expect(Raif::ModelCompletion.last.failure_error).to eq("Raif::Errors::CliJudgeTimeoutError")
+    expect { judge.llm.chat(message: "x" * 200_000, response_format: :json, source: judge) }
+      .to raise_error(Raif::Errors::CliJudgeTimeoutError)
     expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 10
   end
 
