@@ -463,6 +463,70 @@ RSpec.describe Raif::Llms::OpenAiBase, "batch inference" do
       expect(bad.failure_reason).to include("Sample 400")
     end
 
+    context "when an entry's response cannot be saved" do
+      let!(:task_after) do
+        Raif::TestTask.build_for_batch(
+          batch: batch,
+          batch_custom_id: "after_id",
+          creator: creator,
+          llm_model_key: "open_ai_responses_gpt_4o"
+        )
+      end
+
+      def entry(custom_id, text, annotations: [])
+        {
+          custom_id: custom_id,
+          response: { status_code: 200, body: {
+            id: "resp_#{custom_id}",
+            status: "completed",
+            output: [{ type: "message", content: [{ type: "output_text", text: text, annotations: annotations }] }],
+            usage: { input_tokens: 11, output_tokens: 7, total_tokens: 18 }
+          } }
+        }
+      end
+
+      def finalize_with(bad_entry)
+        body = [entry("ok_id", "First joke."), bad_entry, entry("after_id", "Last joke.")].map(&:to_json).join("\n")
+        stub_request(:get, "#{base_url}/files/file-out/content").to_return(status: 200, body: body)
+        batch.finalize!
+      end
+
+      def expect_only_the_bad_entry_failed
+        expect(batch.reload.results_fetched_at).to be_present
+        expect(task_success.raif_model_completion.reload).to have_attributes(completed?: true, raw_response: "First joke.")
+        expect(task_after.raif_model_completion.reload).to have_attributes(completed?: true, raw_response: "Last joke.")
+
+        bad = task_failure.raif_model_completion.reload
+        expect(bad).to have_attributes(failed?: true, completed?: false, raw_response: nil, response_array: [], completion_tokens: 7)
+        expect(bad.total_cost).to be > 0
+        expect(bad.raif_inference_cost_event).to have_attributes(completion_tokens: 7)
+      end
+
+      it "fails that entry and saves the ones before and after it" do
+        finalize_with(entry("bad_id", unsaveable_text))
+
+        expect_only_the_bad_entry_failed
+      end
+
+      # Unlike a null byte in a text column, which the adapter rejects before the
+      # query, this one fails in the database and aborts the open transaction.
+      it "does so when PostgreSQL rejects a null byte in a JSON column" do
+        skip "PostgreSQL only" if mysql?
+
+        finalize_with(entry("bad_id", "A joke.", annotations: [{ type: "url_citation", title: "a\u0000b", url: "https://example.com" }]))
+
+        expect_only_the_bad_entry_failed
+      end
+
+      it "raises any other database error, so the results are fetched again" do
+        allow_any_instance_of(Raif::ModelCompletion).to receive(:update!).and_raise(ActiveRecord::Deadlocked, "deadlock")
+
+        expect { finalize_with(entry("bad_id", "A joke.")) }.to raise_error(ActiveRecord::Deadlocked)
+        expect(batch.reload.results_fetched_at).to be_nil
+        expect(task_failure.raif_model_completion.reload).not_to be_failed
+      end
+    end
+
     it "fails any child completion that doesn't appear in the output_file or error_file" do
       stub_request(:get, "#{base_url}/files/file-out/content").to_return(
         status: 200,

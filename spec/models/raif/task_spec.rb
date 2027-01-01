@@ -464,6 +464,25 @@ RSpec.describe Raif::Task, type: :model do
     end
   end
 
+  describe "#fail_without_validation!" do
+    let(:task) { FB.create(:raif_test_task, started_at: Time.current) }
+
+    it "marks the task failed when its response cannot be saved, keeping the one saved before" do
+      task.update!(raw_response: "saved before")
+      task.raw_response = unsaveable_text
+
+      task.fail_without_validation!
+
+      expect(Raif::Task.find(task.id)).to have_attributes(failed_at: be_present, raw_response: "saved before")
+    end
+
+    it "raises a database error that is not about the response" do
+      allow(task).to receive(:update_columns).and_raise(ActiveRecord::Deadlocked, "deadlock")
+
+      expect { task.fail_without_validation! }.to raise_error(ActiveRecord::Deadlocked)
+    end
+  end
+
   describe "#process_completion!" do
     let(:task) { FB.create(:raif_test_task, started_at: Time.current) }
     let(:completion_attributes) { { llm_model_key: "raif_test_llm", model_api_name: "raif-test-llm", source: task } }
