@@ -34,7 +34,7 @@ MAX_SLOTS = 50
 # Postgres truncates identifiers past 63 bytes. The longest name built from the
 # prefix is a forked eval worker's database, <prefix>_raif_evals_<n>. Raif keeps
 # room for n up to 999 (Raif::EvalsDatabase::WORKER_SUFFIX_RESERVED_BYTES) and
-# shortens an evals name that leaves less, which teardown's pattern would miss.
+# shortens an evals name that leaves less, which teardown would miss.
 DB_PREFIX_MAX = 63 - "_raif_evals_999".length
 
 ENVRC_HEADER = "# Rebuilt by `bin/worktree setup` and `bin/worktree env` from the main checkout's .envrc.local. Edit that file instead."
@@ -414,14 +414,14 @@ def print_ready(env)
   puts "DB     #{env["RAIF_DB_PREFIX"]}_development, #{env["RAIF_DB_PREFIX"]}_test"
 end
 
-# The two databases setup creates, parallel test databases (_test2, _test-2)
-# and `raif evals` databases (_raif_evals, _raif_evals_2, ...). Only these
-# suffixes match, because another worktree's prefix can start with this one:
-# raifwt_foo_abc123 is a prefix of raifwt_foo_abc123_x_def456. The prefix holds
-# only [a-z0-9_], so it is safe in the regex.
+# Every <prefix>_* database, whatever created it, except those of another
+# worktree whose prefix starts with this one: raifwt_foo_abc123 is a prefix of
+# raifwt_foo_abc123_x_def456. The 6-digit hash that ends every prefix tells them
+# apart. The registry could not: it may lack the other worktree's entry. The
+# prefix holds only [a-z0-9_], so it is safe in the regex.
 def worktree_databases(prefix)
-  pattern = "^#{prefix}_(development|test(-?[0-9]+)?|raif_evals(_[0-9]+)?)$"
-  psql_value("SELECT datname FROM pg_database WHERE datname ~ '#{pattern}'").lines.map(&:strip).reject(&:empty?)
+  psql_value("SELECT datname FROM pg_database WHERE datname ~ '^#{prefix}_'")
+    .lines.map(&:strip).reject { |name| name.empty? || name.delete_prefix(prefix).match?(/_\h{6}_/) }
 end
 
 # The slot is released only after its databases are gone, so a failed run
@@ -548,8 +548,9 @@ USAGE = <<~TEXT
                        setup, it evaluates the checkout's database.yml
                        (ERB included), so run it only for a trusted branch
     teardown [<path>] [--remove]
-                       Drop its databases, free its slot, and with --remove
-                       also delete the checkout
+                       Drop every <db prefix>_* database, made by hand or
+                       not, free its slot, and with --remove also delete
+                       the checkout
     prune              Tear down every environment whose checkout is gone
                        (setup also does this first)
     list               Show every worktree environment

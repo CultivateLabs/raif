@@ -234,23 +234,23 @@ RSpec.describe "bin/worktree" do
 
       expect { worktree.release("/wt/x", "slot" => 1, "db_prefix" => "raifwt_x_abc123") }.to output(/Released slot 1/).to_stdout
 
-      expect(queries.first).to include("'^raifwt_x_abc123_(development|")
+      expect(queries.first).to include("'^raifwt_x_abc123_'")
       expect(commands.select { |cmd| cmd.first == "dropdb" }.map(&:last))
         .to eq(%w[raifwt_x_abc123_development raifwt_x_abc123_test raifwt_x_abc123_test2 raifwt_x_abc123_raif_evals_2])
     end
   end
 
   describe "worktree_databases" do
-    it "leaves another worktree's databases whose prefix starts with this one" do
-      names = %w[raifwt_foo_abc123_development raifwt_foo_abc123_test-2 raifwt_foo_abc123_raif_evals
-        raifwt_foo_abc123_x_def456_development raifwt_foo_abc123_x_def456_test]
+    it "leaves another worktree's databases whose prefix starts with this one, registered or not" do
+      own = %w[raifwt_foo_abc123_development raifwt_foo_abc123_test-2 raifwt_foo_abc123_test_1
+        raifwt_foo_abc123_raif_evals raifwt_foo_abc123_scratch]
+      names = own + %w[raifwt_foo_abc123_x_def456_development raifwt_foo_abc123_x_def456_test]
       worktree.define_singleton_method(:psql_value) do |sql|
         pattern = Regexp.new(sql[/~ '(.*)'/, 1])
         names.grep(pattern).join("\n")
       end
 
-      expect(worktree.worktree_databases("raifwt_foo_abc123"))
-        .to eq(%w[raifwt_foo_abc123_development raifwt_foo_abc123_test-2 raifwt_foo_abc123_raif_evals])
+      expect(worktree.worktree_databases("raifwt_foo_abc123")).to eq(own)
     end
 
     it "says so when it finds no databases to drop" do
