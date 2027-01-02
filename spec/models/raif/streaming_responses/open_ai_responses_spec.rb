@@ -39,6 +39,29 @@ RSpec.describe Raif::StreamingResponses::OpenAiResponses, type: :model do
     expect(model_completion).to be_truncated
   end
 
+  it "raises a streaming error when the response fails" do
+    streaming_response.process_streaming_event("response.created", { "type" => "response.created", "response" => { "id" => "resp_1" } })
+
+    expect do
+      streaming_response.process_streaming_event("response.failed", {
+        "type" => "response.failed",
+        "response" => {
+          "id" => "resp_1",
+          "status" => "failed",
+          "error" => {
+            "message" => "The response failed",
+            "code" => "server_error"
+          }
+        }
+      })
+    end.to raise_error(Raif::Errors::StreamingError) do |error|
+      expect(error.message).to start_with("[response.failed] The response failed (code=server_error, event=")
+      expect(error.type).to eq("response.failed")
+      expect(error.code).to eq("server_error")
+      expect(error.event.dig("response", "error", "message")).to eq("The response failed")
+    end
+  end
+
   it "surfaces a completed stream without flagging it as truncated" do
     streaming_response.process_streaming_event("response.created", { "type" => "response.created", "response" => { "id" => "resp_1" } })
     streaming_response.process_streaming_event("response.completed", {
