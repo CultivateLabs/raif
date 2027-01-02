@@ -40,6 +40,14 @@ class Raif::StreamingResponses::OpenAiResponses
       @status = event.dig("response", "status")
       @incomplete_details = event.dig("response", "incomplete_details")
       @finish_reason = "stop"
+    when "response.failed"
+      error = event.dig("response", "error") || {}
+      raise Raif::Errors::StreamingError.new(
+        message: error["message"],
+        type: event["type"],
+        code: error["code"],
+        event: event
+      )
     when "error"
       raise Raif::Errors::StreamingError.new(
         message: event["message"],
